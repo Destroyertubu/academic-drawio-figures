@@ -1,0 +1,6011 @@
+#!/usr/bin/env python3
+"""
+drawio_toolkit.py (v12) — Reusable Pure-Vector Draw.io Builder ("Strict 2-Hue
+Harmony, Prose-to-Figure Explanatory Archetypes & Anti-Box-itis") with 111
+Handcrafted Morandi Duotone Systems/DB/AI/Multimodal Icons, Empirically Calibrated
+Container-to-Text Proportions (21 SIGMOD/VLDB papers, n=577 boxes + 30 OSDI/SOSP/
+NSDI/SIGMOD/VLDB/FAST/ASPLOS systems-paper prose-to-figure corpus), 13-Gate
+Academic Auditor (incl. automated `hue_clutter_warning` enforcing `<= 2` hue
+sectors per diagram), Unified 6-Theme Whole-Paper Palette + 7 Strict 2-Hue Diagram
+Presets (`get_figure_palette`), Native Draw.io Mechanism Primitives, 2x Retina PNG
+Renderer, and 0-Raster PDF Exporter.
+
+Key v11 Capabilities (100% backward compatible with v7/v8/v9/v10):
+  - Uncompressed native <mxfile> XML editable in Draw.io Desktop / VS Code / diagrams.net
+  - v11 Prose-to-Figure Mechanism Primitives (empirically backed by 30 systems papers):
+      * add_sequence_diagram()  — Multi-party RPC/2PC/migration lifelines, slanted arrows,
+                                  activation bars, self-loops, step badges & phase spans
+      * add_contrast_pair()     — Side-by-side / stacked Baseline-vs-Ours contrast wrapper
+                                  with status badges, bridge arrow & aligned subcaptions
+      * add_status_badge()      — Pure-vector Morandi `✓`/`✗`/`!`/`⊘` icons & verdict pills
+      * add_timeline_lanes()    — Multi-lane Gantt & discrete-time swimlane grids with flush
+                                  bars, hatched bubbles, chevrons, events & duration spans
+      * add_span_bracket() & add_dimension_bar() — `|<-- TTFT -->|`, `|<- 4ns ->|<- 2ns ->|`
+      * add_slot_rail() & add_mapping_links()    — Addressable native slot rails for
+                                  Virtual->Physical page tables, hash buckets & resharding
+      * add_memory_strip() v11  — Upgraded with intra-strip `pointers=`, `top_pins=`,
+                                  per-byte `tag_colors=`, and `wavy_end=True`
+      * add_zoom_callout()      — Translucent trapezoidal / dashed-ray macro->micro zoom lens
+      * add_code_snippet()      — Pure-vector Morandi syntax-styled SQL/Python/JSON/C/CLI
+                                  block with focal line highlights & right leader annotations
+      * add_tree_dag()          — Native editable Radix/Prefix/Operator DAG builder with
+                                  two-tone split sharded nodes & new/hit/evicted states
+      * add_state_machine()     — Compact lifecycle FSM builder with double-ring accept states,
+                                  curved bidirectional transitions & self-loops
+      * add_ring_buffer()       — Live colorable segmented annular ring buffer w/ head/tail
+      * add_legend() & add_phase_strip() — 1-line semantic wire/swatch legend & `(I)(II)(III)` footer
+      * add_curly_brace() v11   — Now supports all 4 directions (`down`/`up`/`left`/`right`) + `label`
+  - Preserved v7-v10 primitives:
+      * add_block_arrow(), add_icon_tile(), add_split_stage(), add_stacked_container(),
+        add_slot_queue(), add_callout_label(), add_bridge_banner(), add_cloud(),
+        add_multi_doc(), add_chevron_flow(), add_ellipsis(), add_icon_card(),
+        add_actor_node(), add_titled_group(), add_dashed_group(), add_zone(),
+        add_accent_callout(), add_hardware_rail(), add_subcaption(), add_struct_table(),
+        add_matrix_grid(), add_graph_mini(), add_vector_strip(), add_cylinder(),
+        add_cube(), add_document(), add_stacked_cards()
+  - Strict geometry validator (including Bezier curve-crossing sampling & parent-safe nested
+    slot routing) + 12-Gate v11 academic quality auditor + 0-raster Chrome PDF exporter
+
+CLI usage:
+  python3 drawio_toolkit.py --validate-and-export fig.drawio --png preview_fig.png --pdf fig.pdf
+  python3 drawio_toolkit.py --self-test [--png /tmp/selftest.png --pdf /tmp/selftest.pdf]
+  python3 drawio_toolkit.py --list-icons
+  python3 drawio_toolkit.py --icon-gallery examples/icon_gallery.drawio --png examples/icon_gallery.png --pdf examples/icon_gallery.pdf
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import colorsys
+import math
+import os
+import re
+import shutil
+import subprocess
+import tempfile
+import xml.etree.ElementTree as ET
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Dict, List, Optional, Sequence, Tuple
+from xml.dom import minidom
+
+try:
+    from palette_themes import (
+        ACCENT_THEMES,
+        COLOR_FAMILIES,
+        FIGURE_PALETTE_PRESETS,
+        PALETTE,
+        THEME_NAMES,
+        audit_paper_color_harmony,
+        classify_hue_sector,
+        get_active_theme,
+        get_figure_palette,
+        is_neutral_hex,
+        list_figure_presets,
+        list_themes,
+        set_paper_theme,
+    )
+    from icon_library import (
+        ICON_CATALOG,
+        ICON_CATEGORIES,
+        build_default_icons,
+        list_icons,
+        render_icon,
+    )
+    try:
+        from icon_library import ICON_CATEGORY_META
+    except ImportError:
+        ICON_CATEGORY_META = {}
+except ImportError:
+    import importlib.util as _ilu
+    _pt_spec = _ilu.spec_from_file_location("palette_themes", Path(__file__).resolve().parent / "palette_themes.py")
+    assert _pt_spec and _pt_spec.loader
+    _pt_mod = _ilu.module_from_spec(_pt_spec)
+    _pt_spec.loader.exec_module(_pt_mod)
+    ACCENT_THEMES = _pt_mod.ACCENT_THEMES
+    COLOR_FAMILIES = _pt_mod.COLOR_FAMILIES
+    FIGURE_PALETTE_PRESETS = _pt_mod.FIGURE_PALETTE_PRESETS
+    PALETTE = _pt_mod.PALETTE
+    THEME_NAMES = _pt_mod.THEME_NAMES
+    audit_paper_color_harmony = _pt_mod.audit_paper_color_harmony
+    classify_hue_sector = _pt_mod.classify_hue_sector
+    get_active_theme = _pt_mod.get_active_theme
+    get_figure_palette = _pt_mod.get_figure_palette
+    is_neutral_hex = _pt_mod.is_neutral_hex
+    list_figure_presets = _pt_mod.list_figure_presets
+    list_themes = _pt_mod.list_themes
+    set_paper_theme = _pt_mod.set_paper_theme
+
+    _spec = _ilu.spec_from_file_location("icon_library", Path(__file__).resolve().parent / "icon_library.py")
+    assert _spec and _spec.loader
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)
+    ICON_CATALOG = _mod.ICON_CATALOG
+    ICON_CATEGORIES = _mod.ICON_CATEGORIES
+    ICON_CATEGORY_META = getattr(_mod, "ICON_CATEGORY_META", {})
+    build_default_icons = _mod.build_default_icons
+    list_icons = _mod.list_icons
+    render_icon = _mod.render_icon
+
+MUTED_PALETTE = PALETTE  # Explicit alias
+FONT_STACK = "'Helvetica Neue', Helvetica, Arial, sans-serif"
+
+# ==============================================================================
+# v7 EMPIRICAL CONTAINER-TO-TEXT & PRINTED-SCALE PROPORTION HELPERS
+# Calibrated against 21 published SIGMOD/VLDB papers (n = 577 leaf boxes):
+#   - Published rendered figure font median: 6.01 pt (IQR 5.38-7.06 pt; 66-78% of 9pt body)
+#   - Published leaf box horizontal text fill: 70.8% (2-line: 81.9%, 3+ line: 86.8%)
+#   - Published leaf box vertical text fill  : 67.3% (2-line: 86.0%, 3+ line: 87.0%)
+#   - Published padding: padX ~ 0.5-0.9 em, padY ~ 0.25-0.55 em
+# Exact printed scaling equation:
+#   printed_pt = drawio_font_px * (slot_pt / canvas_width_px)
+# ==============================================================================
+
+LATEX_SLOTS_PT: Dict[str, float] = {
+    "sigconf_2col": 485.0,  # ~0.96 * 506 pt (ACM SIGMOD/SIGCOMM 2-col figure*)
+    "sigconf_1col": 236.0,  # ~0.98 * 241 pt (ACM 2-col single-column figure)
+    "acmsmall":     376.0,  # ~0.95 * 396 pt (PACMMOD single-column figure)
+    "vldb_2col":    490.0,  # ~0.96 * 510 pt (PVLDB 2-col figure*)
+    "vldb_1col":    238.0,  # ~0.98 * 244 pt (PVLDB single-column figure)
+    "ieee_2col":    495.0,
+    "ieee_1col":    244.0,
+}
+
+
+def printed_pt(font_px: float, canvas_w: float, slot_pt: float = 485.0) -> float:
+    """Exact printed font size (pt) in compiled LaTeX PDF when canvas_w scales to slot_pt."""
+    return font_px * (slot_pt / max(1.0, float(canvas_w)))
+
+
+def font_px_for_printed_pt(target_pt: float, canvas_w: float, slot_pt: float = 485.0) -> float:
+    """Exact Draw.io fontSize (px) needed to print at `target_pt` in a LaTeX slot of `slot_pt`."""
+    return round(target_pt * (float(canvas_w) / max(1.0, float(slot_pt))), 1)
+
+
+def recommend_typography(canvas_w: float, slot: str = "sigconf_2col") -> Dict[str, float]:
+    """Return empirically calibrated v7 Draw.io font sizes & container ratios for `canvas_w`."""
+    slot_pt = LATEX_SLOTS_PT.get(slot, 485.0 if canvas_w >= 600 else 236.0)
+    hdr = font_px_for_printed_pt(7.0, canvas_w, slot_pt)
+    title = font_px_for_printed_pt(6.6, canvas_w, slot_pt)
+    body = font_px_for_printed_pt(5.9, canvas_w, slot_pt)
+    micro = font_px_for_printed_pt(5.4, canvas_w, slot_pt)
+    subcap = font_px_for_printed_pt(6.5, canvas_w, slot_pt)
+    return {
+        "slot_pt": slot_pt,
+        "scale": round(slot_pt / max(1.0, float(canvas_w)), 3),
+        "header_px": hdr,
+        "header_h": round(hdr * 1.95, 1),
+        "title_px": title,
+        "body_px": body,
+        "micro_floor_px": micro,
+        "subcaption_px": subcap,
+        "card_icon_px": round(title * 1.9, 1),
+        "header_icon_px": round(hdr * 1.25, 1),
+        "actor_icon_px": round(title * 2.5, 1),
+    }
+
+
+def estimate_html_text_metrics(
+    html_text: str, base_font_px: float, line_height: float = 1.18
+) -> Tuple[float, float, int, float, float]:
+    """
+    Estimate rendered (text_w_px, text_h_px, n_lines, effective_median_font_px, min_font_px)
+    from Draw.io HTML cell text containing `<br/>` and inline `font-size:Xpx` spans.
+    """
+    if not html_text:
+        return 0.0, 0.0, 0, base_font_px, base_font_px
+    raw_lines = re.split(r"<br\s*/?>", html_text, flags=re.IGNORECASE)
+    line_heights: List[float] = []
+    line_widths: List[float] = []
+    line_fonts: List[float] = []
+    cur_fs = base_font_px
+    for ln in raw_lines:
+        m_fs = re.findall(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)px", ln)
+        if m_fs:
+            cur_fs = float(m_fs[-1])
+        # First line with <b> uses base_font_px unless explicitly overridden inside same line
+        eff_fs = float(m_fs[0]) if m_fs else (base_font_px if len(line_fonts) == 0 else cur_fs)
+        plain = re.sub(r"<[^>]+>", "", ln)
+        plain = (
+            plain.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+                 .replace("&nbsp;", " ").replace("&times;", "×").replace("&rarr;", "→")
+                 .replace("&ndash;", "–").replace("&mdash;", "—").replace("&middot;", "·")
+                 .replace("&le;", "≤").replace("&ge;", "≥").strip()
+        )
+        if not plain:
+            continue
+        is_bold = "<b>" in ln or "<b " in ln
+        char_w = eff_fs * (0.54 if is_bold else 0.50)
+        line_widths.append(len(plain) * char_w)
+        line_heights.append(eff_fs * line_height)
+        line_fonts.append(eff_fs)
+    if not line_heights:
+        return 0.0, 0.0, 0, base_font_px, base_font_px
+    total_h = sum(line_heights)
+    max_w = max(line_widths)
+    sorted_fs = sorted(line_fonts)
+    med_fs = sorted_fs[len(sorted_fs) // 2]
+    return max_w, total_h, len(line_heights), med_fs, min(line_fonts)
+
+
+def fit_box_height(
+    html_text: str, base_font_px: float, min_h: float = 24.0, line_height: float = 1.18
+) -> float:
+    """Compute empirically snug SIGMOD/VLDB leaf container height (text_h/box_h ~ 68-82%)."""
+    _, th, n_lines, med_fs, _ = estimate_html_text_metrics(html_text, base_font_px, line_height)
+    pad = (0.85 if n_lines <= 1 else 0.72) * med_fs
+    return round(max(min_h, th + pad), 1)
+
+
+def find_chrome_binary() -> str:
+    """Locate Chrome/Chromium on macOS or Linux."""
+    candidates = [
+        os.environ.get("CHROME_BIN", ""),
+        "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        "/Applications/Chromium.app/Contents/MacOS/Chromium",
+        shutil.which("google-chrome") or "",
+        shutil.which("google-chrome-stable") or "",
+        shutil.which("chromium") or "",
+        shutil.which("chromium-browser") or "",
+    ]
+    for c in candidates:
+        if c and Path(c).exists():
+            return c
+    raise FileNotFoundError(
+        "Chrome/Chromium binary not found. Install Google Chrome or set CHROME_BIN."
+    )
+
+
+def hex_hsv(hex_col: str) -> Optional[Tuple[float, float, float]]:
+    if not isinstance(hex_col, str):
+        return None
+    s = hex_col.strip()
+    if not re.fullmatch(r"#[0-9A-Fa-f]{6}", s):
+        return None
+    r = int(s[1:3], 16) / 255.0
+    g = int(s[3:5], 16) / 255.0
+    b = int(s[5:7], 16) / 255.0
+    return colorsys.rgb_to_hsv(r, g, b)
+
+
+# ==============================================================================
+# CALM DARK-OUTLINED + MUTED-PASTEL SYSTEMS SVG ICONS (24x24 viewBox)
+# ==============================================================================
+
+def svg_wrap(vb_w: float, vb_h: float, body: str) -> str:
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{vb_w:g}" height="{vb_h:g}" '
+        f'viewBox="0 0 {vb_w:g} {vb_h:g}" fill="none" stroke-linecap="round" '
+        f'stroke-linejoin="round">{body}</svg>'
+    )
+
+
+def svg_sub(text: str) -> str:
+    return f'<tspan baseline-shift="sub" font-size="74%">{text}</tspan>'
+
+
+def svg_sup(text: str) -> str:
+    return f'<tspan baseline-shift="super" font-size="74%">{text}</tspan>'
+
+
+def svg_to_drawio_uri(svg_str: str) -> str:
+    """Draw.io-canonical SVG data URI (no `;base64;` semicolon that breaks style parsing)."""
+    b64 = base64.b64encode(svg_str.encode("utf-8")).decode("ascii")
+    return f"data:image/svg+xml,{b64}"
+
+
+def resolve_icon_svg(icon_name_or_svg: str, accent: Optional[str] = None) -> str:
+    """Resolve an icon registry name (with optional Morandi accent override) or pass through raw SVG."""
+    if icon_name_or_svg in ICON_CATALOG:
+        return render_icon(icon_name_or_svg, accent=accent)
+    if icon_name_or_svg in ICONS:
+        return ICONS[icon_name_or_svg]
+    return icon_name_or_svg
+
+
+ICONS: Dict[str, str] = build_default_icons()
+
+
+# ==============================================================================
+# NATIVE UNCOMPRESSED DRAW.IO XML BUILDER (v5 CALM NESTING & DATA PRIMITIVES)
+# ==============================================================================
+
+class DrawioBuilder:
+    """Build native Draw.io (<mxfile>) diagrams with calm academic styling and natural nesting."""
+
+    def __init__(self, diagram_id: str, name: str, width: int, height: int):
+        self.diagram_id = diagram_id
+        self.name = name
+        self.width = int(width)
+        self.height = int(height)
+        self.cells: List[ET.Element] = []
+        self._cell_boxes: Dict[str, Tuple[float, float, float, float, str]] = {}
+        self._seq = 10
+
+    def _next_id(self, prefix: str = "c") -> str:
+        self._seq += 1
+        return f"{prefix}_{self._seq}"
+
+    def _resolve_bbox(self, cid_or_rect: object) -> Tuple[float, float, float, float]:
+        """Resolve either an explicit `(x, y, w, h)` tuple or a cell id into absolute `(x, y, w, h)`."""
+        if isinstance(cid_or_rect, (tuple, list)) and len(cid_or_rect) == 4:
+            return tuple(float(v) for v in cid_or_rect)  # type: ignore[return-value]
+        cid = str(cid_or_rect)
+        if cid not in self._cell_boxes:
+            raise KeyError(f"Unknown cell id '{cid}' in _resolve_bbox")
+        x, y, w, h, par = self._cell_boxes[cid]
+        while par not in ("", "0", "1") and par in self._cell_boxes:
+            px, py, _, _, par = self._cell_boxes[par]
+            x += px
+            y += py
+        return (x, y, w, h)
+
+    def _emit_vertex(
+        self, cid: str, label: str, style_tokens: List[str],
+        x: float, y: float, w: float, h: float, parent: str = "1",
+    ) -> str:
+        cell = ET.Element(
+            "mxCell",
+            {"id": cid, "value": label, "style": ";".join(style_tokens) + ";", "vertex": "1", "parent": parent},
+        )
+        ET.SubElement(
+            cell, "mxGeometry",
+            {"x": f"{x:g}", "y": f"{y:g}", "width": f"{w:g}", "height": f"{h:g}", "as": "geometry"},
+        )
+        self.cells.append(cell)
+        self._cell_boxes[cid] = (float(x), float(y), float(w), float(h), parent)
+        return cid
+
+    def _text_style_tokens(
+        self, font_color: str, font_size: float, bold: bool,
+        align: str, valign: str, spacing: int,
+    ) -> List[str]:
+        return [
+            "whiteSpace=wrap",
+            "html=1",
+            "shadow=0",
+            "fontFamily=Helvetica",
+            f"fontSize={font_size}",
+            f"fontStyle={1 if bold else 0}",
+            f"fontColor={font_color}",
+            f"align={align}",
+            f"verticalAlign={valign}",
+            f"spacing={spacing}",
+        ]
+
+    # --------------------------------------------------------------------------
+    # 1. Authentic Top-Conference Enclosing & Controlled Nesting Primitives
+    # --------------------------------------------------------------------------
+    def add_titled_group(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        header_fill: str = PALETTE["amber_mid"],
+        header_color: str = PALETTE["ink"],
+        body_fill: str = PALETTE["white"],
+        stroke: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.05,
+        header_h: float = 21.0,
+        arc_size: int = 5,
+        title_size: float = 9.2,
+        title_align: str = "center",
+        icon: Optional[str] = None,
+        icon_accent: Optional[str] = None,
+        icon_size: float = 14.5,
+    ) -> str:
+        """
+        HiState / SplitZip / Narwhal style clean nested container with a muted header strip
+        and optional crisp inline header icon (`icon="gpu"`, `icon="database"`, ...).
+        Rendered on Layer 0 (behind nested children) and skipped by sibling overlap checks.
+        """
+        cid = cid or self._next_id("tgrp")
+        st = [
+            "shape=titledGroup",
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            f"headerHeight={header_h:g}",
+            f"headerFillColor={header_fill}",
+            f"fillColor={body_fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            "role=zone",
+            *self._text_style_tokens(header_color, title_size, True, title_align, "middle", 4),
+        ]
+        if icon:
+            left_pad = icon_size + 11.0 if title_align == "left" else 0.0
+            if left_pad > 0:
+                st.append(f"textLeftPad={left_pad:g}")
+                st.append(f"spacingLeft={left_pad:g}")
+        self._emit_vertex(cid, title, st, x, y, w, h, parent)
+        if icon:
+            iy = max(1.5, (header_h - icon_size) / 2.0)
+            self.add_icon(
+                7.0, iy, icon_size, icon_size, icon, accent=icon_accent,
+                cid=f"{cid}_ico", parent=cid, role="decor",
+            )
+        return cid
+
+    def add_dashed_group(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["stone_lt"],
+        stroke: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.05,
+        arc_size: int = 6,
+        title_color: str = PALETTE["ink_sub"],
+        title_size: float = 9.0,
+    ) -> str:
+        """PolarKV / Narwhal / SIEVE style dashed subsystem/node boundary cleanly nesting children."""
+        return self.add_zone(
+            x, y, w, h, title=title, cid=cid or self._next_id("dgrp"), parent=parent,
+            fill=fill, stroke=stroke, stroke_width=stroke_width, dashed=True,
+            arc_size=arc_size, title_color=title_color, title_size=title_size,
+        )
+
+    def add_zone(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["stone_lt"],
+        stroke: str = "none",
+        stroke_width: float = 1.0,
+        dashed: bool = True,
+        arc_size: int = 6,
+        title_color: str = PALETTE["ink_sub"],
+        title_size: float = 9.0,
+    ) -> str:
+        """Layer-0 ultra-soft tinted or dashed semantic grouping zone (cleanly nests children)."""
+        cid = cid or self._next_id("zone")
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"arcSize={arc_size}",
+            "role=zone",
+            *self._text_style_tokens(title_color, title_size, True, "left", "top", 5),
+        ]
+        if dashed and stroke != "none":
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        return self._emit_vertex(cid, title, st, x, y, w, h, parent)
+
+    def add_subcaption(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        label: str,
+        h: float = 20.0,
+        font_size: float = 9.5,
+        font_color: str = PALETTE["ink"],
+        bold: bool = False,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """Bottom-centered academic subfigure caption, e.g. `(a) Hierarchical Tiering`."""
+        return self.add_text(
+            x, y, w, h, label, cid=cid or self._next_id("subcap"), parent=parent,
+            font_color=font_color, font_size=font_size, bold=bold,
+            align="center", valign="top", role="subcaption",
+        )
+
+    # --------------------------------------------------------------------------
+    # 1b. v10 Anti-Box-itis Stage Containers, Pictorial Tiles, Queues & Mediators
+    # --------------------------------------------------------------------------
+    def add_split_stage(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str = "",
+        split_ratio: float = 0.5,
+        orientation: str = "horizontal",
+        dashed_divider: bool = True,
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.25,
+        divider_stroke: Optional[str] = None,
+        arc_size: int = 12,
+        title_pos: str = "top",
+        title_size: float = 10.4,
+        title_color: str = PALETTE["ink"],
+        bold_title: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v10 Open Headerless Stage Envelope (Fig. 4 / Photon / Xorbits style):
+        Clean rounded stage frame (`role=zone;semanticKind=split_stage`) with an optional
+        internal dashed horizontal or vertical divider. Child tiles/modules sit cleanly
+        inside with zero overlap errors, and edges still anchor cleanly to `cid`.
+        """
+        cid = cid or self._next_id("stage")
+        valign = "bottom" if title_pos == "bottom" else "top"
+        st = [
+            "shape=splitStage",
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"splitOrientation={orientation}",
+            f"splitRatio={split_ratio:g}",
+            f"splitDashed={1 if dashed_divider else 0}",
+            f"titlePos={title_pos}",
+            "role=zone",
+            "semanticKind=split_stage",
+            *self._text_style_tokens(title_color, title_size, bold_title, "center", valign, 5),
+        ]
+        self._emit_vertex(cid, title, st, x, y, w, h, parent)
+        dcol = divider_stroke or stroke
+        if orientation == "horizontal":
+            dy = round(h * max(0.05, min(0.95, split_ratio)), 1)
+            self.add_free_edge(
+                (0.0, dy), (w, dy), stroke=dcol, stroke_width=max(0.95, stroke_width - 0.15),
+                dashed=dashed_divider, end_arrow="none", rounded=False,
+                role="divider", cid=f"{cid}_div", parent=cid,
+            )
+        elif orientation == "vertical":
+            dx = round(w * max(0.05, min(0.95, split_ratio)), 1)
+            self.add_free_edge(
+                (dx, 0.0), (dx, h), stroke=dcol, stroke_width=max(0.95, stroke_width - 0.15),
+                dashed=dashed_divider, end_arrow="none", rounded=False,
+                role="divider", cid=f"{cid}_div", parent=cid,
+            )
+        return cid
+
+    def add_stacked_container(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str = "",
+        layers: int = 3,
+        offset: float = 5.0,
+        fill: str = PALETTE["white"],
+        back_fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        back_stroke: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.25,
+        arc_size: int = 10,
+        title_pos: str = "top",
+        title_size: float = 10.4,
+        title_color: str = PALETTE["ink"],
+        bold_title: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v10 3-Layer Replicated Worker Container (Fig. 5 / Fangorn / ByteDance style):
+        Upper-right offset stacked frames fitting strictly inside `(x, y, w, h)` so child
+        operators, queues, and edges sit on top of the front frame with ZERO false overlap
+        or edge-crossing errors.
+        """
+        cid = cid or self._next_id("stkgrp")
+        layers = max(2, min(4, int(layers)))
+        dx = offset * (layers - 1)
+        fw, fh = max(24.0, w - dx), max(24.0, h - dx)
+        for k in range(layers - 1, 0, -1):
+            bx = x + k * offset
+            by = y + (layers - 1 - k) * offset
+            bg_st = [
+                "rounded=1" if arc_size > 0 else "rounded=0",
+                f"arcSize={arc_size}",
+                f"fillColor={back_fill}",
+                f"strokeColor={back_stroke}",
+                f"strokeWidth={max(0.9, stroke_width - 0.25):g}",
+                "role=zone",
+                "stackBg=1",
+                "shadow=0",
+            ]
+            self._emit_vertex(f"{cid}_bg{k}", "", bg_st, bx, by, fw, fh, parent)
+        valign = "bottom" if title_pos == "bottom" else "top"
+        front_st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            "role=zone",
+            "semanticKind=stacked_container",
+            f"stackDx={dx:g}",
+            *self._text_style_tokens(title_color, title_size, bold_title, "center", valign, 5),
+        ]
+        return self._emit_vertex(cid, title, front_st, x, y + dx, fw, fh, parent)
+
+    def add_icon_tile(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        icon: str = "gpu",
+        icon_accent: Optional[str] = None,
+        icons: Optional[Sequence[Tuple[str, Optional[str]]]] = None,
+        icon_size: float = 34.0,
+        label_pos: str = "bottom",
+        fill: str = "none",
+        stroke: str = "none",
+        stroke_width: float = 1.1,
+        arc_size: int = 8,
+        font_size: float = 9.6,
+        font_color: str = PALETTE["ink"],
+        bold: bool = False,
+        icon_gap: float = 8.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """
+        v10 Borderless Pictorial Icon Tile / Multi-Icon Cluster (Fig. 4 style):
+        Bold 28-44px pictorial icon(s) paired with a crisp label — borderless by default
+        (`fill='none', stroke='none'`) or a clean tinted portrait slot (ZERO nested grey
+        icon-well!). Supports `label_pos='bottom'|'top'|'left'|'right'` and multi-icon
+        clusters via `icons=[('audio_note','blue'), ('image_frame','amber'), ...]`.
+        """
+        cid = cid or self._next_id("itile")
+        if icons:
+            icon_list: List[Tuple[str, Optional[str]]] = [
+                (item, None) if isinstance(item, str) else (item[0], item[1] if len(item) > 1 else None)
+                for item in icons
+            ]
+        else:
+            icon_list = [(icon, icon_accent)]
+        n_ico = max(1, len(icon_list))
+        eff_size = float(icon_size)
+        eff_gap = float(icon_gap) if n_ico > 1 else 0.0
+        max_row_w = max(12.0, w - (8.0 if stroke != "none" else 2.0))
+        if n_ico * eff_size + (n_ico - 1) * eff_gap > max_row_w:
+            eff_gap = min(eff_gap, 4.0)
+            if n_ico * eff_size + (n_ico - 1) * eff_gap > max_row_w:
+                eff_size = max(12.0, (max_row_w - (n_ico - 1) * eff_gap) / n_ico)
+        ico_row_w = n_ico * eff_size + (n_ico - 1) * eff_gap
+
+        _, th, _, _, _ = estimate_html_text_metrics(label, font_size) if label else (0.0, 0.0, 0, font_size, font_size)
+        lbl_h = (th + 4.0) if label else 0.0
+
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            "semanticKind=icon_tile",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+        ]
+        if role:
+            st.append(f"role={role}")
+
+        ico_positions: List[Tuple[float, float]] = []
+        if label_pos == "top":
+            st.extend(self._text_style_tokens(font_color, font_size, bold, "center", "top", 2))
+            st.append("textTopPad=2")
+            avail_y0 = (lbl_h + 4.0) if label else 3.0
+            avail_h = max(eff_size, h - avail_y0 - 3.0)
+            iy = avail_y0 + max(0.0, (avail_h - eff_size) / 2.0)
+            sx0 = max(1.0, (w - ico_row_w) / 2.0)
+            for i in range(n_ico):
+                ico_positions.append((sx0 + i * (eff_size + eff_gap), iy))
+        elif label_pos == "left":
+            st.extend(self._text_style_tokens(font_color, font_size, bold, "left", "middle", 3))
+            rpad = ico_row_w + 8.0
+            st.append(f"textRightPad={rpad:g}")
+            iy = max(2.0, (h - eff_size) / 2.0)
+            sx0 = max(2.0, w - ico_row_w - 4.0)
+            for i in range(n_ico):
+                ico_positions.append((sx0 + i * (eff_size + eff_gap), iy))
+        elif label_pos == "right":
+            st.extend(self._text_style_tokens(font_color, font_size, bold, "left", "middle", 3))
+            lpad = ico_row_w + 8.0
+            st.append(f"textLeftPad={lpad:g}")
+            st.append(f"spacingLeft={lpad:g}")
+            iy = max(2.0, (h - eff_size) / 2.0)
+            sx0 = 4.0
+            for i in range(n_ico):
+                ico_positions.append((sx0 + i * (eff_size + eff_gap), iy))
+        else:  # "bottom"
+            gap_v = 4.0 if label else 0.0
+            content_h = eff_size + gap_v + lbl_h
+            top_y = max(3.0, (h - content_h) / 2.0)
+            st.extend(self._text_style_tokens(font_color, font_size, bold, "center", "top", 2))
+            st.append(f"textTopPad={top_y + eff_size + 3.0:g}")
+            sx0 = max(1.0, (w - ico_row_w) / 2.0)
+            for i in range(n_ico):
+                ico_positions.append((sx0 + i * (eff_size + eff_gap), top_y))
+
+        self._emit_vertex(cid, label, st, x, y, w, h, parent)
+        for idx, ((nm, acc), (ix, iy)) in enumerate(zip(icon_list, ico_positions)):
+            self.add_icon(
+                ix, iy, eff_size, eff_size, nm, accent=acc,
+                cid=f"{cid}_ico{idx}", parent=cid, role="decor",
+            )
+        return cid
+
+    def add_slot_queue(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        slots: int = 2,
+        slot_colors: Optional[Sequence[str]] = None,
+        slot_strokes: Optional[Sequence[str]] = None,
+        filled: Optional[int] = None,
+        label: str = "",
+        label_pos: str = "bottom",
+        label_offset: Tuple[float, float] = (0.0, 0.0),
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.1,
+        arc_size: int = 22,
+        font_size: float = 9.2,
+        font_color: str = PALETTE["ink"],
+        label_h: float = 16.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """
+        v10 Compact Tokenized FIFO Queue / Buffer Capsule (Fig. 5 style):
+        Rounded white capsule holding `slots` colored square tokens (`[■][■]`) plus an
+        optional math/text label above/below (`label_pos='bottom'|'top'|'top_right'|'bottom_right'`).
+        Edges anchor directly to `(x, y, w, h)`.
+        """
+        cid = cid or self._next_id("squeue")
+        slots = max(1, int(slots))
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            "semanticKind=slot_queue",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            "shadow=0",
+        ]
+        if role:
+            st.append(f"role={role}")
+        self._emit_vertex(cid, "", st, x, y, w, h, parent)
+
+        pad_x, pad_y = 4.0, 3.5
+        gap = 3.0 if slots > 1 else 0.0
+        max_sw = (w - 2.0 * pad_x - gap * (slots - 1)) / slots
+        max_sh = h - 2.0 * pad_y
+        sq = max(4.0, min(max_sw, max_sh))
+        row_w = slots * sq + gap * (slots - 1)
+        sx0 = (w - row_w) / 2.0
+        sy0 = (h - sq) / 2.0
+        n_filled = slots if filled is None else max(0, min(slots, int(filled)))
+        for i in range(slots):
+            is_occ = i < n_filled
+            if is_occ:
+                scol = slot_colors[i % len(slot_colors)] if slot_colors else PALETTE["indigo_mid"]
+                sstr = slot_strokes[i % len(slot_strokes)] if slot_strokes else PALETTE["indigo_dk"]
+            else:
+                scol = PALETTE["white"]
+                sstr = PALETTE["rule_dk"]
+            self.add_rect(
+                sx0 + i * (sq + gap), sy0, sq, sq, label="",
+                cid=f"{cid}_s{i}", parent=cid, fill=scol, stroke=sstr,
+                stroke_width=0.95, arc_size=12, dashed=(not is_occ), role="decor",
+            )
+        if label:
+            est_w, _, _, _, _ = estimate_html_text_metrics(label, font_size)
+            lw = max(w + 26.0, est_w + 10.0)
+            is_top = label_pos in ("top", "top_right", "top_left")
+            if label_pos in ("top_right", "bottom_right"):
+                lx = w * 0.45 + label_offset[0]
+                l_align = "left"
+            elif label_pos in ("top_left", "bottom_left"):
+                lx = w * 0.55 - lw + label_offset[0]
+                l_align = "right"
+            else:
+                lx = (w - lw) / 2.0 + label_offset[0]
+                l_align = "center"
+            ly = ((-label_h - 1.0) if is_top else (h + 1.5)) + label_offset[1]
+            self.add_text(
+                lx, ly, lw, label_h, label, cid=f"{cid}_lbl", parent=cid,
+                font_color=font_color, font_size=font_size, align=l_align,
+                valign="bottom" if is_top else "top", role="decor",
+            )
+        return cid
+
+    def add_callout_label(
+        self,
+        p_target: Tuple[float, float],
+        p_text: Tuple[float, float],
+        label: str,
+        italic: bool = True,
+        dashed: bool = True,
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.15,
+        font_size: float = 9.2,
+        font_color: str = PALETTE["ink"],
+        text_w: float = 56.0,
+        text_h: float = 16.0,
+        end_arrow: str = "block",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v10 Inline Dashed Pointer Annotation (Fig. 5 `*handles*` / `*data*` style):
+        Borderless italic/plain label + short diagonal dashed leader arrow pointing
+        directly to a queue token or memory pool without triggering overlaps/crossings.
+        """
+        cid = cid or self._next_id("clbl")
+        tx_c, ty_c = float(p_text[0]), float(p_text[1])
+        gx, gy = float(p_target[0]), float(p_target[1])
+        dx, dy = gx - tx_c, gy - ty_c
+        hw = max(6.0, text_w * 0.34)
+        hh = max(5.0, text_h * 0.52)
+        if abs(dx) > 1e-3 or abs(dy) > 1e-3:
+            sx = abs(dx) / hw if hw > 0 else 0.0
+            sy = abs(dy) / hh if hh > 0 else 0.0
+            scale_t = 1.0 / max(sx, sy, 1.0)
+            p_start = (tx_c + dx * min(0.75, scale_t), ty_c + dy * min(0.75, scale_t))
+        else:
+            p_start = (tx_c, ty_c)
+
+        self.add_free_edge(
+            p_start, (gx, gy), stroke=stroke, stroke_width=stroke_width,
+            dashed=dashed, end_arrow=end_arrow, rounded=False,
+            role="decor", cid=f"{cid}_arr", parent=parent,
+        )
+        lbl = f"<i>{label}</i>" if (italic and "<i" not in label.lower()) else label
+        return self.add_text(
+            tx_c - text_w / 2.0, ty_c - text_h / 2.0, text_w, text_h, lbl,
+            cid=cid, parent=parent, font_color=font_color, font_size=font_size,
+            align="center", valign="middle", role="decor",
+        )
+
+    def add_bridge_banner(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.25,
+        arc_size: int = 4,
+        font_size: float = 9.8,
+        font_color: str = PALETTE["ink"],
+        bold: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v10 Straddling Mediator Banner (Fig. 4 `Adaptive Query Execution` style):
+        Renders cleanly on top of container/subzone borders (`overlay=1;semanticKind=bridge_banner`)
+        without triggering sibling `OVERLAP` errors, while still counting as a real actor
+        and accepting crisp edge anchors on all four sides.
+        """
+        cid = cid or self._next_id("bridge")
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            "overlay=1",
+            "semanticKind=bridge_banner",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", 3),
+        ]
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_block_arrow(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        direction: str = "right",
+        label: str = "",
+        double_head: bool = False,
+        fill: str = PALETTE["slate_bg"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.25,
+        shaft_ratio: float = 0.45,
+        head_ratio: float = 0.42,
+        font_size: float = 9.2,
+        font_color: str = PALETTE["ink"],
+        bold: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """
+        v10 Bold Stage-Transition Block Arrow (Fig. 4 / ByteDance / Photon / Flink 2.0 style):
+        Emits native `shape=mxgraph.arrows2.arrow` (or `twoWayArrow`) with crisp Morandi
+        fill/stroke, supporting `right`/`left`/`down`/`up` and optional short centered label.
+        """
+        cid = cid or self._next_id("barrow")
+        drawio_dir = {"right": "east", "left": "west", "down": "south", "up": "north"}.get(direction, "east")
+        head_px = (w if direction in ("right", "left") else h) * head_ratio
+        dy_val = max(0.15, min(0.80, 1.0 - shaft_ratio))
+        st = [
+            f"shape=mxgraph.arrows2.{'twoWayArrow' if double_head else 'arrow'}",
+            f"dy={dy_val:g}",
+            f"dx={round(head_px, 1):g}",
+            "notch=0",
+            f"direction={drawio_dir}",
+            f"arrowDir={direction}",
+            f"shaftRatio={shaft_ratio:g}",
+            f"headRatio={head_ratio:g}",
+            "semanticKind=block_arrow",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", 2),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_cloud(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["blue_lt"],
+        stroke: str = PALETTE["blue_dk"],
+        stroke_width: float = 1.15,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.4,
+        bold: bool = False,
+        spacing: int = 4,
+        role: str = "",
+    ) -> str:
+        """Native Draw.io cloud shape (`ellipse;shape=cloud`) for cloud/OSS/remote services."""
+        cid = cid or self._next_id("cloud")
+        st = [
+            "ellipse",
+            "shape=cloud",
+            "semanticKind=cloud",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_multi_doc(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        layers: int = 3,
+        offset: float = 4.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["stone_lt"],
+        back_fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.15,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """Native Draw.io multi-document stack (`shape=mxgraph.flowchart.multi-document`) for Parquet/SSTable/file sets."""
+        cid = cid or self._next_id("mdoc")
+        layers = max(2, min(4, int(layers)))
+        st = [
+            "shape=mxgraph.flowchart.multi-document",
+            "semanticKind=multi_doc",
+            f"docLayers={layers}",
+            f"docOffset={offset:g}",
+            f"fillColor={fill}",
+            f"backFillColor={back_fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_chevron_flow(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        labels: Sequence[str],
+        fills: Optional[Sequence[str]] = None,
+        strokes: Optional[Sequence[str]] = None,
+        font_colors: Optional[Sequence[str]] = None,
+        tip: float = 10.0,
+        gap: float = 3.0,
+        stroke_width: float = 1.1,
+        font_size: float = 9.4,
+        bold: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """
+        v10 Interlocking Native Chevron Stage Strip (`shape=step` children inside `cid`):
+        Compact multi-stage pipeline strip returning anchor `cid` (individual steps addressable
+        as `{cid}_0`, `{cid}_1`, ...).
+        """
+        cid = cid or self._next_id("chev")
+        n = max(1, len(labels))
+        default_fills = [PALETTE["blue_lt"], PALETTE["teal_lt"], PALETTE["amber_lt"], PALETTE["indigo_lt"], PALETTE["sage_lt"]]
+        default_strokes = [PALETTE["blue_dk"], PALETTE["teal_dk"], PALETTE["amber_dk"], PALETTE["indigo_dk"], PALETTE["sage_dk"]]
+        # Invisible parent container carrying semanticKind=chevron_flow
+        pst = [
+            "rounded=0",
+            "semanticKind=chevron_flow",
+            "fillColor=none",
+            "strokeColor=none",
+            "shadow=0",
+        ]
+        if role:
+            pst.append(f"role={role}")
+        self._emit_vertex(cid, "", pst, x, y, w, h, parent)
+
+        eff_tip = min(tip, max(4.0, h * 0.35), max(4.0, (w / n) * 0.25))
+        step_w = (w + (n - 1) * (eff_tip - gap)) / n
+        for i, lbl in enumerate(labels):
+            sx = i * (step_w - eff_tip + gap)
+            fc = fills[i % len(fills)] if fills else default_fills[i % len(default_fills)]
+            sc = strokes[i % len(strokes)] if strokes else default_strokes[i % len(default_strokes)]
+            tc = font_colors[i % len(font_colors)] if font_colors else sc
+            st = [
+                "shape=step",
+                "perimeter=stepPerimeter",
+                "fixedSize=1",
+                f"size={eff_tip:g}",
+                f"chevronFirst={1 if i == 0 else 0}",
+                f"fillColor={fc}",
+                f"strokeColor={sc}",
+                f"strokeWidth={stroke_width}",
+                "role=decor",
+                *self._text_style_tokens(tc, font_size, bold, "center", "middle", 2),
+            ]
+            self._emit_vertex(f"{cid}_{i}", lbl, st, sx, 0.0, step_w, h, cid)
+        return cid
+
+    def add_ellipsis(
+        self,
+        cx: float,
+        cy: float,
+        orientation: str = "horizontal",
+        dot_r: float = 2.0,
+        gap: float = 6.0,
+        color: str = PALETTE["ink"],
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """Pure-vector 3-dot scale-out ellipsis (`...`, Fig. 4 / Fangorn / vLLM style)."""
+        cid = cid or self._next_id("dots")
+        span = 2.0 * gap + 2.0 * dot_r + 4.0
+        thick = 2.0 * dot_r + 4.0
+        if orientation == "vertical":
+            w, h = thick, span
+            pts = [(w / 2.0, h / 2.0 + k * gap) for k in (-1, 0, 1)]
+        else:
+            w, h = span, thick
+            pts = [(w / 2.0 + k * gap, h / 2.0) for k in (-1, 0, 1)]
+        body = "".join(
+            f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{dot_r:.1f}" fill="{color}" stroke="none"/>'
+            for px, py in pts
+        )
+        return self.add_icon(
+            cx - w / 2.0, cy - h / 2.0, w, h, svg_wrap(w, h, body),
+            cid=cid, parent=parent, role="decor",
+        )
+
+    # --------------------------------------------------------------------------
+    # 1c. v11 Prose-to-Figure Mechanism & Explanatory Archetype Primitives
+    #     (Empirically grounded on 30 OSDI/SOSP/NSDI/SIGMOD/VLDB/FAST/ASPLOS papers)
+    # --------------------------------------------------------------------------
+    def _status_svg(self, kind: str, accent: Optional[str] = None) -> Tuple[str, Dict[str, str]]:
+        # v12 2-Hue native defaults: check=blue (primary), cross/halt/prune=red/coral (single warm accent)
+        default_acc = {
+            "check": "blue",
+            "cross": "red",
+            "halt": "red",
+            "prune": "coral",
+            "warn": "coral",
+        }.get(kind, "slate")
+        th = ACCENT_THEMES.get(accent or default_acc, ACCENT_THEMES[default_acc])
+        W = PALETTE["white"]
+        bar, dk = th["bar"], th["dk"]
+        if kind == "check":
+            body = (
+                f'<circle cx="10" cy="10" r="8.6" fill="{bar}" stroke="{dk}" stroke-width="1.4"/>'
+                f'<path d="M5.6 10.3l2.9 3.0 5.9-6.2" stroke="{W}" stroke-width="2.1"/>'
+            )
+        elif kind == "cross":
+            body = (
+                f'<circle cx="10" cy="10" r="8.6" fill="{bar}" stroke="{dk}" stroke-width="1.4"/>'
+                f'<path d="M6.4 6.4l7.2 7.2M13.6 6.4l-7.2 7.2" stroke="{W}" stroke-width="2.0"/>'
+            )
+        elif kind in ("halt", "prune"):
+            body = (
+                f'<circle cx="10" cy="10" r="8.6" fill="{bar}" stroke="{dk}" stroke-width="1.4"/>'
+                f'<circle cx="10" cy="10" r="5.0" fill="none" stroke="{W}" stroke-width="1.65"/>'
+                f'<line x1="6.6" y1="13.4" x2="13.4" y2="6.6" stroke="{W}" stroke-width="1.75"/>'
+            )
+        else:  # "warn"
+            body = (
+                f'<path d="M10 2.0L18.6 17.4H1.4z" fill="{bar}" stroke="{dk}" stroke-width="1.4" stroke-linejoin="round"/>'
+                f'<line x1="10" y1="7.2" x2="10" y2="12.2" stroke="{W}" stroke-width="1.9"/>'
+                f'<circle cx="10" cy="14.8" r="1.1" fill="{W}" stroke="none"/>'
+            )
+        return svg_wrap(20, 20, body), th
+
+    def add_status_badge(
+        self,
+        cx: float,
+        cy: float,
+        kind: str = "check",
+        r: float = 8.0,
+        label: str = "",
+        accent: Optional[str] = None,
+        align_x: str = "center",
+        font_size: float = 8.8,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "badge",
+    ) -> str:
+        """
+        v11 Pure-Vector Morandi Status Badge (`check`/`cross`/`warn`/`halt`/`prune`):
+        Renders either a crisp circular micro-badge (`label=""`) or a compact verdict pill
+        (`[✓ No Stalls]`, `[✗ Stalled]`, `[! High Latency]`) with zero glyph font drift.
+        `align_x`: `"center"` | `"left"` | `"right"` anchors the pill cleanly inside headers.
+        """
+        cid = cid or self._next_id("sbadge")
+        ico_svg, th = self._status_svg(kind, accent=accent)
+        if not label:
+            return self.add_icon(
+                cx - r, cy - r, 2.0 * r, 2.0 * r, ico_svg,
+                cid=cid, parent=parent, role=role,
+            )
+        est_w, _, _, _, _ = estimate_html_text_metrics(label, font_size)
+        ph = max(17.5, round(font_size * 1.92, 1))
+        ico_d = min(ph - 4.0, max(11.0, 1.65 * r))
+        pw = round(ico_d + est_w + 15.0, 1)
+        if align_x == "right":
+            px = cx - pw
+        elif align_x == "left":
+            px = cx
+        else:
+            px = cx - pw / 2.0
+        py = cy - ph / 2.0
+        lpad = ico_d + 6.0
+        st = [
+            "rounded=1",
+            "arcSize=50",
+            "semanticKind=status_badge",
+            f"fillColor={th['lt']}",
+            f"strokeColor={th['dk']}",
+            "strokeWidth=1.05",
+            f"textLeftPad={lpad:g}",
+            f"spacingLeft={lpad:g}",
+            *self._text_style_tokens(th["dk"], font_size, True, "left", "middle", 2),
+        ]
+        if role:
+            st.append(f"role={role}")
+        self._emit_vertex(cid, label, st, px, py, pw, ph, parent)
+        self.add_icon(
+            3.5, (ph - ico_d) / 2.0, ico_d, ico_d, ico_svg,
+            cid=f"{cid}_ico", parent=cid, role=role,
+        )
+        return cid
+
+    def add_contrast_pair(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        panels: Optional[Sequence[Dict[str, object]]] = None,
+        left_title: str = "",
+        right_title: str = "",
+        orientation: str = "horizontal",
+        gap: float = 16.0,
+        bridge_label: str = "",
+        left_status: Optional[object] = None,
+        right_status: Optional[object] = None,
+        left_accent: str = "slate",
+        right_accent: str = "blue",
+        header_h: float = 24.0,
+        subcaptions: Optional[Sequence[str]] = None,
+        subcaption_h: float = 20.0,
+        title_size: float = 10.2,
+        subcaption_size: float = 10.0,
+        arc_size: int = 6,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> List[Dict[str, object]]:
+        """
+        v11 Before-vs-After / Baseline-vs-Ours Contrast Wrapper (18/30 systems papers):
+        Creates 2 (or N) aligned neutral-vs-focal titled frames with optional header status
+        verdict badges (`("cross", "Stalled")` vs `("check", "No Stalls")`), an optional
+        connecting transformation block arrow (`bridge_label`), and aligned bottom subcaptions.
+        Returns a list of dicts `[{"cid", "x", "y", "w", "h", "outer"}, ...]` with exact
+        usable inner rectangles for placing timelines, memory maps, or DAGs inside each panel.
+        """
+        cid = cid or self._next_id("contrast")
+        P = PALETTE
+        if panels:
+            specs: List[Dict[str, object]] = [dict(p) for p in panels]
+        else:
+            specs = [
+                {
+                    "title": left_title,
+                    "accent": left_accent,
+                    "status": left_status,
+                    "subcaption": subcaptions[0] if (subcaptions and len(subcaptions) > 0) else "",
+                },
+                {
+                    "title": right_title,
+                    "accent": right_accent,
+                    "status": right_status,
+                    "subcaption": subcaptions[1] if (subcaptions and len(subcaptions) > 1) else "",
+                },
+            ]
+        n = max(1, len(specs))
+        has_sub = any(bool(s.get("subcaption")) for s in specs)
+        eff_gap = float(gap)
+        if bridge_label and n == 2:
+            eff_gap = max(eff_gap, 34.0 if orientation == "horizontal" else 28.0)
+
+        body_total_h = h - (subcaption_h + 4.0 if (has_sub and orientation == "horizontal") else 0.0)
+        out: List[Dict[str, object]] = []
+
+        for idx, sp in enumerate(specs):
+            acc_name = str(sp.get("accent", "slate"))
+            th = ACCENT_THEMES.get(acc_name, ACCENT_THEMES["slate"])
+            hfill = P["slate_bg"] if acc_name == "slate" else th["mid"]
+            hcol = P["ink"] if acc_name == "slate" else th["dk"]
+            bstroke = P["rule_dk"] if acc_name == "slate" else th["ln"]
+            ptitle = str(sp.get("title", ""))
+            psub = str(sp.get("subcaption", ""))
+            pstatus = sp.get("status")
+            p_icon = sp.get("icon")
+
+            if orientation == "vertical":
+                per_h = (h - eff_gap * (n - 1)) / n
+                px = x
+                py = y + idx * (per_h + eff_gap)
+                pw = w
+                ph = per_h - (subcaption_h + 2.0 if psub else 0.0)
+            else:
+                per_w = (w - eff_gap * (n - 1)) / n
+                px = x + idx * (per_w + eff_gap)
+                py = y
+                pw = per_w
+                ph = body_total_h
+
+            pcid = f"{cid}_p{idx}"
+            t_align = "left" if (pstatus is not None or p_icon) else "center"
+            p_cell_id = self.add_titled_group(
+                px, py, pw, ph, ptitle, cid=pcid, parent=parent,
+                header_fill=hfill, header_color=hcol, body_fill=P["white"],
+                stroke=bstroke, stroke_width=1.15, header_h=header_h,
+                arc_size=arc_size, title_size=title_size, title_align=t_align,
+                icon=str(p_icon) if p_icon else None, icon_accent=acc_name,
+            )
+            # Tag titledGroup with semanticKind=contrast_pair for v11 audit recognition
+            for el in reversed(self.cells):
+                if el.attrib.get("id") == p_cell_id:
+                    el.attrib["style"] = el.attrib["style"] + "semanticKind=contrast_pair;"
+                    break
+
+            if pstatus is not None:
+                if isinstance(pstatus, (tuple, list)):
+                    skind = str(pstatus[0])
+                    slbl = str(pstatus[1]) if len(pstatus) > 1 else ""
+                    sacc = str(pstatus[2]) if len(pstatus) > 2 else None
+                else:
+                    skind, slbl, sacc = str(pstatus), "", None
+                if sacc is None and skind == "check" and acc_name != "slate":
+                    sacc = acc_name
+                self.add_status_badge(
+                    px + pw - 6.0, py + header_h / 2.0, kind=skind, r=7.0,
+                    label=slbl, accent=sacc, align_x="right",
+                    font_size=max(8.2, title_size - 1.4),
+                    cid=f"{pcid}_st", parent=parent, role="badge",
+                )
+
+            if psub:
+                self.add_subcaption(
+                    px, py + ph + 3.0, pw, psub, h=subcaption_h,
+                    font_size=subcaption_size, cid=f"{pcid}_sub", parent=parent,
+                )
+
+            out.append({
+                "cid": p_cell_id,
+                "x": round(px + 8.0, 1),
+                "y": round(py + header_h + 6.0, 1),
+                "w": round(max(10.0, pw - 16.0), 1),
+                "h": round(max(10.0, ph - header_h - 12.0), 1),
+                "outer": (round(px, 1), round(py, 1), round(pw, 1), round(ph, 1)),
+            })
+
+        if bridge_label and n == 2:
+            o0 = out[0]["outer"]
+            o1 = out[1]["outer"]
+            if orientation == "horizontal":
+                gx0 = float(o0[0]) + float(o0[2])  # type: ignore[index]
+                gx1 = float(o1[0])  # type: ignore[index]
+                gcx = (gx0 + gx1) / 2.0
+                gcy = y + body_total_h / 2.0
+                aw = min(24.0, max(14.0, (gx1 - gx0) - 6.0))
+                self.add_block_arrow(
+                    gcx - aw / 2.0, gcy - 10.0, aw, 20.0, direction="right",
+                    fill=P["slate_dk"], stroke=P["ink"], stroke_width=1.1,
+                    cid=f"{cid}_bridge", parent=parent,
+                )
+                est_w, _, _, _, _ = estimate_html_text_metrics(bridge_label, 8.8)
+                lw = max(est_w + 8.0, 32.0)
+                self.add_text(
+                    gcx - lw / 2.0, gcy - 26.0, lw, 14.0, f"<b>{bridge_label}</b>",
+                    font_size=8.8, font_color=P["ink_sub"], cid=f"{cid}_blbl", parent=parent, role="decor",
+                )
+            else:
+                gy0 = float(o0[1]) + float(o0[3])  # type: ignore[index]
+                gy1 = float(o1[1])  # type: ignore[index]
+                gcx = x + w / 2.0
+                gcy = (gy0 + gy1) / 2.0
+                ah = min(20.0, max(12.0, (gy1 - gy0) - 6.0))
+                self.add_block_arrow(
+                    gcx - 12.0, gcy - ah / 2.0, 24.0, ah, direction="down",
+                    fill=P["slate_dk"], stroke=P["ink"], stroke_width=1.1,
+                    cid=f"{cid}_bridge", parent=parent,
+                )
+                est_w, _, _, _, _ = estimate_html_text_metrics(bridge_label, 8.8)
+                lw = max(est_w + 10.0, 44.0)
+                self.add_text(
+                    gcx + 16.0, gcy - 7.5, lw, 15.0, f"<b>{bridge_label}</b>",
+                    font_size=8.8, font_color=P["ink_sub"], align="left",
+                    cid=f"{cid}_blbl", parent=parent, role="decor",
+                )
+
+        return out
+
+    def add_span_bracket(
+        self,
+        p0: Tuple[float, float],
+        p1: Tuple[float, float],
+        label: str = "",
+        stroke: Optional[str] = None,
+        stroke_width: float = 1.1,
+        dashed: bool = False,
+        tick_len: float = 6.0,
+        label_side: str = "auto",
+        label_offset: float = 0.0,
+        font_size: float = 8.8,
+        font_color: Optional[str] = None,
+        bold: bool = False,
+        double_arrow: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Engineering Span / Duration Bracket (`|<-- TTFT -->|`, vertical `Migration time`):
+        Draws a horizontal or vertical double-headed measurement span with perpendicular end
+        ticks and an automatically positioned crisp label.
+        """
+        cid = cid or self._next_id("span")
+        sc = stroke or PALETTE["stroke"]
+        fc = font_color or sc
+        x0, y0 = float(p0[0]), float(p0[1])
+        x1, y1 = float(p1[0]), float(p1[1])
+        is_horiz = abs(x1 - x0) >= abs(y1 - y0)
+        ht = tick_len / 2.0
+
+        # Main span wire
+        self.add_free_edge(
+            (x0, y0), (x1, y1), stroke=sc, stroke_width=stroke_width, dashed=dashed,
+            start_arrow="block" if double_arrow else "none", end_arrow="block",
+            rounded=False, role="decor", cid=f"{cid}_wire", parent=parent,
+        )
+        # End ticks
+        if tick_len > 0:
+            if is_horiz:
+                self.add_free_edge((x0, y0 - ht), (x0, y0 + ht), stroke=sc, stroke_width=stroke_width, end_arrow="none", rounded=False, role="decor", cid=f"{cid}_t0", parent=parent)
+                self.add_free_edge((x1, y1 - ht), (x1, y1 + ht), stroke=sc, stroke_width=stroke_width, end_arrow="none", rounded=False, role="decor", cid=f"{cid}_t1", parent=parent)
+            else:
+                self.add_free_edge((x0 - ht, y0), (x0 + ht, y0), stroke=sc, stroke_width=stroke_width, end_arrow="none", rounded=False, role="decor", cid=f"{cid}_t0", parent=parent)
+                self.add_free_edge((x1 - ht, y1), (x1 + ht, y1), stroke=sc, stroke_width=stroke_width, end_arrow="none", rounded=False, role="decor", cid=f"{cid}_t1", parent=parent)
+
+        if label:
+            probe_lbl = f"<b>{label}</b>" if (bold and "<b" not in label.lower()) else label
+            est_w, est_h, _, _, _ = estimate_html_text_metrics(probe_lbl, font_size)
+            lw = max(28.0, est_w + 18.0)
+            lh = max(14.0, est_h + 4.0)
+            mx, my = (x0 + x1) / 2.0, (y0 + y1) / 2.0
+            side = label_side
+            if side == "auto":
+                side = "bottom" if is_horiz else "right"
+            if side == "top":
+                tx, ty, al = mx - lw / 2.0, min(y0, y1) - lh - 2.0 + label_offset, "center"
+            elif side == "bottom":
+                tx, ty, al = mx - lw / 2.0, max(y0, y1) + 2.0 + label_offset, "center"
+            elif side == "left":
+                tx, ty, al = min(x0, x1) - lw - 4.0 + label_offset, my - lh / 2.0, "right"
+            elif side == "right":
+                tx, ty, al = max(x0, x1) + 4.0 + label_offset, my - lh / 2.0, "left"
+            else:  # "center"
+                tx, ty, al = mx - lw / 2.0, my - lh / 2.0 + label_offset, "center"
+            self.add_text(
+                tx, ty, lw, lh, label, cid=cid, parent=parent,
+                font_color=fc, font_size=font_size, bold=bold, align=al, valign="middle",
+                fill=PALETTE["white"] if side == "center" else "none", role="decor",
+            )
+            return cid
+        return f"{cid}_wire"
+
+    def add_dimension_bar(
+        self,
+        x: float,
+        y: float,
+        segments: Sequence[Tuple],
+        tick_h: float = 7.0,
+        label_pos: str = "bottom",
+        total_label: str = "",
+        font_size: float = 8.6,
+        stroke: Optional[str] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Per-Hop Hardware Latency / Byte Dimension Bar (`|<- 4ns ->|<- 2ns ->|<- 19ns ->|`):
+        Modeled on Pond Figs. 1 & 7. `segments`: list of `(width_px, label)` or
+        `(width_px, label, color_hex)`. Renders as a razor-crisp pure-vector SVG miniature.
+        """
+        cid = cid or self._next_id("dimbar")
+        P = PALETTE
+        base_sc = stroke or P["stroke"]
+        seg_list: List[Tuple[float, str, str]] = []
+        for s in segments:
+            sw_i = float(s[0])
+            slbl = str(s[1]) if len(s) > 1 else ""
+            scol = str(s[2]) if (len(s) > 2 and s[2]) else base_sc
+            seg_list.append((sw_i, slbl, scol))
+        tot_w = sum(s[0] for s in seg_list)
+        extra_r = 0.0
+        if total_label:
+            ew, _, _, _, _ = estimate_html_text_metrics(total_label, font_size)
+            extra_r = ew + 14.0
+        svg_w = max(20.0, tot_w + extra_r + 2.0)
+        lbl_h = font_size + 5.0
+        svg_h = tick_h + lbl_h + 4.0
+        line_y = (lbl_h + tick_h / 2.0 + 1.0) if label_pos == "top" else (tick_h / 2.0 + 2.0)
+        text_y = (lbl_h - 1.5) if label_pos == "top" else (line_y + tick_h / 2.0 + font_size + 1.0)
+
+        body: List[str] = []
+        cx = 1.0
+        for sw_i, slbl, scol in seg_list:
+            x0, x1 = cx, cx + sw_i
+            # Left end tick
+            body.append(f'<line x1="{x0:.1f}" y1="{line_y - tick_h/2:.1f}" x2="{x0:.1f}" y2="{line_y + tick_h/2:.1f}" stroke="{scol}" stroke-width="1.15"/>')
+            # Double-headed horizontal line
+            if sw_i >= 14.0:
+                body.append(f'<line x1="{x0 + 3.8:.1f}" y1="{line_y:.1f}" x2="{x1 - 3.8:.1f}" y2="{line_y:.1f}" stroke="{scol}" stroke-width="1.15"/>')
+                body.append(f'<polygon points="{x0 + 0.6:.1f},{line_y:.1f} {x0 + 4.8:.1f},{line_y - 2.3:.1f} {x0 + 4.8:.1f},{line_y + 2.3:.1f}" fill="{scol}"/>')
+                body.append(f'<polygon points="{x1 - 0.6:.1f},{line_y:.1f} {x1 - 4.8:.1f},{line_y - 2.3:.1f} {x1 - 4.8:.1f},{line_y + 2.3:.1f}" fill="{scol}"/>')
+            else:
+                body.append(f'<line x1="{x0:.1f}" y1="{line_y:.1f}" x2="{x1:.1f}" y2="{line_y:.1f}" stroke="{scol}" stroke-width="1.15"/>')
+            if slbl:
+                body.append(
+                    f'<text x="{(x0 + x1)/2:.1f}" y="{text_y:.1f}" text-anchor="middle" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="600" fill="{scol}">{slbl}</text>'
+                )
+            cx = x1
+        # Final right end tick
+        last_col = seg_list[-1][2] if seg_list else base_sc
+        body.append(f'<line x1="{cx:.1f}" y1="{line_y - tick_h/2:.1f}" x2="{cx:.1f}" y2="{line_y + tick_h/2:.1f}" stroke="{last_col}" stroke-width="1.15"/>')
+        if total_label:
+            body.append(
+                f'<text x="{cx + 7.0:.1f}" y="{line_y + font_size * 0.36:.1f}" text-anchor="start" '
+                f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="700" fill="{P["ink"]}">{total_label}</text>'
+            )
+        return self.add_icon(x, y, svg_w, svg_h, svg_wrap(svg_w, svg_h, "".join(body)), cid=cid, parent=parent, role="miniature")
+
+    def add_sequence_diagram(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        actors: Sequence[object],
+        messages: Sequence[Dict[str, object]],
+        activations: Optional[Sequence[Tuple]] = None,
+        spans: Optional[Sequence[Dict[str, object]]] = None,
+        time_axis: bool = False,
+        actor_h: float = 28.0,
+        actor_w: Optional[float] = None,
+        span_right_w: float = 0.0,
+        font_size: float = 9.4,
+        msg_font_size: float = 8.8,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, object]:
+        """
+        v11 Multi-Party Protocol / RPC / Live-Migration Sequence Lifeline Builder:
+        Modeled on TiDB Fig. 5, ServerlessLLM Fig. 4 & ClickHouse Fig. 6.
+        - `actors`: list of `"Name"` or `("Name", accent)` or `("Name", accent, icon_name)`
+        - `messages`: list of dicts `{"src", "dst", "y" (0..1), "y_end" (opt slanted),
+          "label", "step" (opt circled badge), "dashed", "stroke", "stroke_width",
+          "self_loop", "label_offset", "badge_fill"}`
+        - `activations`: optional `[(actor_idx, y0_frac, y1_frac, fill_or_None), ...]`
+        - `spans`: optional vertical phase brackets `[{"y0", "y1", "label", "side"|"x_frac", "stroke", "dashed"}]`
+        """
+        cid = cid or self._next_id("seq")
+        P = PALETTE
+        n = max(1, len(actors))
+
+        # Outer zone marker for v11 audit recognition
+        zst = [
+            "rounded=0",
+            "fillColor=none",
+            "strokeColor=none",
+            "role=zone",
+            "semanticKind=sequence_diagram",
+            f"fontSize={msg_font_size:g}",
+        ]
+        self._emit_vertex(cid, "", zst, x, y, w, h, parent)
+
+        left_pad = 24.0 if time_axis else 0.0
+        has_right_span = any(sp.get("side", "right") == "right" and "x_frac" not in sp for sp in (spans or []))
+        right_pad = span_right_w if span_right_w > 0 else (58.0 if has_right_span else 0.0)
+        usable_w = max(40.0, w - left_pad - right_pad)
+        eff_aw = float(actor_w) if actor_w else min(90.0, max(46.0, (usable_w - (n - 1) * 8.0) / n))
+        if n == 1:
+            lifeline_xs = [x + left_pad + usable_w / 2.0]
+        else:
+            x_first = x + left_pad + eff_aw / 2.0
+            x_last = x + left_pad + usable_w - eff_aw / 2.0
+            step_x = (x_last - x_first) / (n - 1)
+            lifeline_xs = [x_first + i * step_x for i in range(n)]
+
+        y_life_top = y + actor_h
+        y_life_bot = y + h
+        y_msg_top = y_life_top + 14.0
+        y_msg_bot = max(y_msg_top + 20.0, y_life_bot - 10.0)
+
+        if time_axis:
+            tx = x + 9.0
+            self.add_free_edge(
+                (tx, y_life_top + 5.0), (tx, y_life_bot - 4.0),
+                stroke=P["ink_mut"], stroke_width=1.15, end_arrow="block",
+                rounded=False, role="decor", cid=f"{cid}_taxis", parent=parent,
+            )
+            self.add_text(
+                x - 2.0, y_life_top - 14.0, 24.0, 14.0, "<i>Time</i>",
+                font_size=8.2, font_color=P["ink_mut"], align="center",
+                cid=f"{cid}_tlbl", parent=parent, role="decor",
+            )
+
+        actor_cids: List[str] = []
+        for idx, act in enumerate(actors):
+            if isinstance(act, (tuple, list)):
+                aname = str(act[0])
+                aacc = str(act[1]) if (len(act) > 1 and act[1]) else "slate"
+                aico = str(act[2]) if (len(act) > 2 and act[2]) else None
+            else:
+                aname, aacc, aico = str(act), "slate", None
+            th = ACCENT_THEMES.get(aacc, ACCENT_THEMES["slate"])
+            afill = P["stone_lt"] if aacc == "slate" else th["lt"]
+            astroke = P["stroke"] if aacc == "slate" else th["dk"]
+            afcol = P["ink"] if aacc == "slate" else th["dk"]
+            ax = lifeline_xs[idx] - eff_aw / 2.0
+            acid = f"{cid}_a{idx}"
+            if aico:
+                ico_sz = min(15.0, actor_h - 8.0)
+                lpad = ico_sz + 8.0
+                ast = [
+                    "rounded=1", "arcSize=12", "semanticKind=seq_actor",
+                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=1.15",
+                    f"textLeftPad={lpad:g}", f"spacingLeft={lpad:g}",
+                    *self._text_style_tokens(afcol, font_size, True, "left", "middle", 2),
+                ]
+                self._emit_vertex(acid, aname, ast, ax, y, eff_aw, actor_h, parent)
+                self.add_icon(
+                    4.5, (actor_h - ico_sz) / 2.0, ico_sz, ico_sz, aico,
+                    accent=aacc, cid=f"{acid}_ico", parent=acid, role="decor",
+                )
+            else:
+                ast = [
+                    "rounded=1", "arcSize=12", "semanticKind=seq_actor",
+                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=1.15",
+                    *self._text_style_tokens(afcol, font_size, True, "center", "middle", 2),
+                ]
+                self._emit_vertex(acid, aname, ast, ax, y, eff_aw, actor_h, parent)
+            actor_cids.append(acid)
+            # Vertical dashed lifeline (Layer 0 divider)
+            self.add_free_edge(
+                (lifeline_xs[idx], y_life_top), (lifeline_xs[idx], y_life_bot),
+                stroke=P["rule_dk"], stroke_width=1.1, dashed=True,
+                end_arrow="none", rounded=False, role="divider",
+                cid=f"{cid}_ll{idx}", parent=parent,
+            )
+
+        # Optional activation bars centered on lifelines
+        act_intervals: Dict[int, List[Tuple[float, float]]] = {}
+        for ai, act_spec in enumerate(activations or []):
+            aidx = int(act_spec[0])
+            ay0 = y_msg_top + float(act_spec[1]) * (y_msg_bot - y_msg_top)
+            ay1 = y_msg_top + float(act_spec[2]) * (y_msg_bot - y_msg_top)
+            afill = str(act_spec[3]) if (len(act_spec) > 3 and act_spec[3]) else P["slate_bg"]
+            astroke = str(act_spec[4]) if (len(act_spec) > 4 and act_spec[4]) else P["stroke"]
+            act_intervals.setdefault(aidx, []).append((ay0, ay1))
+            self.add_rect(
+                lifeline_xs[aidx] - 4.0, ay0, 8.0, max(8.0, ay1 - ay0), label="",
+                fill=afill, stroke=astroke, stroke_width=0.95, arc_size=12,
+                cid=f"{cid}_act{ai}", parent=parent, role="decor",
+            )
+
+        def _has_act(aidx: int, yy: float) -> bool:
+            return any(y0 - 2.0 <= yy <= y1 + 2.0 for y0, y1 in act_intervals.get(aidx, []))
+
+        # Protocol / RPC messages
+        for mi, m in enumerate(messages):
+            s_i = int(m["src"])
+            d_i = int(m["dst"])
+            fy0 = float(m["y"])
+            fy1 = float(m.get("y_end", fy0))
+            my0 = y_msg_top + fy0 * (y_msg_bot - y_msg_top)
+            my1 = y_msg_top + fy1 * (y_msg_bot - y_msg_top)
+            mlbl = str(m.get("label", ""))
+            mstep = str(m.get("step", "")) if m.get("step") is not None else ""
+            mdashed = bool(m.get("dashed", False))
+            mstroke = str(m.get("stroke", P["stroke"]))
+            msw = float(m.get("stroke_width", 1.35))
+            mbg = m.get("label_bg", P["white"])
+            moff = m.get("label_offset")
+
+            if s_i == d_i or bool(m.get("self_loop", False)):
+                lx = lifeline_xs[s_i] + (4.0 if _has_act(s_i, my0) else 0.0)
+                lh = max(14.0, abs(my1 - my0) if abs(my1 - my0) > 6.0 else 16.0)
+                lw = float(m.get("loop_w", 22.0))
+                self.add_free_edge(
+                    (lx, my0), (lx, my0 + lh),
+                    waypoints=[(lx + lw, my0), (lx + lw, my0 + lh)],
+                    stroke=mstroke, stroke_width=msw, dashed=mdashed,
+                    end_arrow="block", rounded=True,
+                    role="decor", cid=f"{cid}_m{mi}", parent=parent,
+                )
+                if mlbl:
+                    ew, eh, _, _, _ = estimate_html_text_metrics(mlbl, msg_font_size)
+                    tx_w = max(36.0, ew + 10.0)
+                    tx_h = max(15.0, eh + 6.0)
+                    ox, oy = (float(moff[0]), float(moff[1])) if moff else (4.0, 0.0)
+                    self.add_text(
+                        lx + lw + ox, my0 + lh / 2.0 - tx_h / 2.0 + oy, tx_w, tx_h, mlbl,
+                        font_size=msg_font_size, font_color=mstroke, align="left",
+                        cid=f"{cid}_ml{mi}", parent=parent, role="decor",
+                    )
+                if mstep:
+                    bfill = str(m.get("badge_fill", mstroke))
+                    self.add_step_badge(
+                        lx + lw, my0, mstep, r=7.0, fill=bfill,
+                        cid=f"{cid}_mb{mi}", parent=parent,
+                    )
+            else:
+                going_r = lifeline_xs[d_i] > lifeline_xs[s_i]
+                sgn = 1.0 if going_r else -1.0
+                sx = lifeline_xs[s_i] + sgn * (4.0 if _has_act(s_i, my0) else 0.0)
+                dx = lifeline_xs[d_i] - sgn * (4.0 if _has_act(d_i, my1) else 0.0)
+                lpos = float(m.get("label_pos", 0.56 if mstep else 0.50))
+                lo = (float(moff[0]), float(moff[1])) if moff else (0.0, -9.5)
+                self.add_free_edge(
+                    (sx, my0), (dx, my1),
+                    stroke=mstroke, stroke_width=msw, dashed=mdashed,
+                    end_arrow=str(m.get("end_arrow", "block")),
+                    start_arrow=str(m.get("start_arrow", "none")),
+                    rounded=False, edge_label=mlbl, label_pos=lpos,
+                    label_offset=lo, label_bg=str(mbg) if mbg else None,
+                    label_font_size=msg_font_size, label_color=mstroke,
+                    role="decor", cid=f"{cid}_m{mi}", parent=parent,
+                )
+                if mstep:
+                    bfill = str(m.get("badge_fill", mstroke))
+                    bt = float(m.get("badge_pos", 0.14))
+                    bx = sx + (dx - sx) * bt
+                    by = my0 + (my1 - my0) * bt
+                    self.add_step_badge(
+                        bx, by, mstep, r=7.0, fill=bfill,
+                        cid=f"{cid}_mb{mi}", parent=parent,
+                    )
+
+        # Vertical duration / phase brackets (e.g., 2PC, Migration time)
+        for si, sp in enumerate(spans or []):
+            sy0 = y_msg_top + float(sp["y0"]) * (y_msg_bot - y_msg_top)
+            sy1 = y_msg_top + float(sp["y1"]) * (y_msg_bot - y_msg_top)
+            if "x_frac" in sp:
+                spx = x + left_pad + float(sp["x_frac"]) * usable_w
+                lside = str(sp.get("label_side", "right"))
+            elif sp.get("side") == "left":
+                spx = x + 6.0
+                lside = str(sp.get("label_side", "right"))
+            else:
+                spx = x + left_pad + usable_w + 8.0
+                lside = str(sp.get("label_side", "right"))
+            self.add_span_bracket(
+                (spx, sy0), (spx, sy1), label=str(sp.get("label", "")),
+                stroke=str(sp.get("stroke", P["amber_dk"])),
+                dashed=bool(sp.get("dashed", True)),
+                label_side=lside, font_size=max(8.2, msg_font_size - 0.3),
+                bold=True, cid=f"{cid}_sp{si}", parent=parent,
+            )
+
+        return {
+            "cid": cid,
+            "actor_cids": actor_cids,
+            "lifeline_xs": lifeline_xs,
+            "y_top": y_msg_top,
+            "y_bot": y_msg_bot,
+        }
+
+    def add_timeline_lanes(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        lanes: Sequence[Dict[str, object]],
+        t_max: float = 10.0,
+        time_ticks: Optional[Sequence[Tuple[float, str]]] = None,
+        events: Optional[Sequence[Dict[str, object]]] = None,
+        arrows: Optional[Sequence[Dict[str, object]]] = None,
+        spans: Optional[Sequence[Dict[str, object]]] = None,
+        label_w: float = 72.0,
+        verdict_w: float = 0.0,
+        lane_gap: float = 8.0,
+        show_axis: bool = True,
+        axis_label: str = "Time",
+        discrete_grid: bool = False,
+        font_size: float = 9.0,
+        block_font_size: float = 8.6,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, object]:
+        """
+        v11 Multi-Lane Gantt & Discrete-Time Swimlane Grid (14/30 systems papers):
+        Modeled on Sarathi-Serve Figs. 7–8, Splitwise Fig. 11, SpotServe Fig. 1b & Pond Fig. 9.
+        - `lanes`: list of `{"label": str, "blocks": [...], "verdict": opt ("check"|"cross", text)}`
+          where each block is `(t0, t1, text, fill, stroke)` or dict
+          `{"t0", "t1", "text", "fill", "stroke", "kind": "bar"|"bubble"|"chevron"|"idle", "hatch", "font_color"}`
+        - `events`: vertical arrival/exit ticks `[{"t", "label", "pos": "top"|"bottom", "color", "dashed_guide"}]`
+        - `arrows`: cross-lane handoff arrows `[{"src_lane", "src_t", "dst_lane", "dst_t", "stroke", "dashed", "label"}]`
+        - `spans`: horizontal measurement brackets `[{"t0", "t1", "pos": "bottom"|"top", "label", "stroke", "lane"}]`
+        """
+        cid = cid or self._next_id("tlanes")
+        P = PALETTE
+        n_lanes = max(1, len(lanes))
+        t_max = max(1e-3, float(t_max))
+
+        # Outer zone marker carrying font size for v11 audit
+        zst = [
+            "rounded=0", "fillColor=none", "strokeColor=none",
+            "role=zone", "semanticKind=timeline_lanes",
+            f"fontSize={block_font_size:g}",
+        ]
+        self._emit_vertex(cid, "", zst, x, y, w, h, parent)
+
+        has_top_ev = any(ev.get("pos", "top") == "top" for ev in (events or []))
+        has_top_sp = any(sp.get("pos", "bottom") == "top" for sp in (spans or []))
+        has_bot_ev = any(ev.get("pos", "top") == "bottom" for ev in (events or []))
+        has_bot_sp = any(sp.get("pos", "bottom") == "bottom" for sp in (spans or []))
+        has_verdict = any(ln.get("verdict") is not None for ln in lanes)
+        eff_vw = verdict_w if verdict_w > 0 else (76.0 if has_verdict else 0.0)
+
+        top_pad = (17.0 if has_top_ev else 0.0) + (20.0 if has_top_sp else 0.0) + (14.0 if (discrete_grid and time_ticks) else 0.0)
+        bot_pad = (18.0 if show_axis else 0.0) + (22.0 if has_bot_sp else 0.0) + (15.0 if has_bot_ev else 0.0)
+        track_x = x + label_w + 4.0
+        track_w = max(30.0, w - label_w - eff_vw - (10.0 if eff_vw > 0 else 4.0))
+        lanes_y0 = y + top_pad + 2.0
+        lanes_h = max(20.0, h - top_pad - bot_pad - 4.0)
+        lane_h = max(16.0, (lanes_h - (n_lanes - 1) * lane_gap) / n_lanes)
+
+        def x_of_t(t_val: float) -> float:
+            return track_x + max(0.0, min(1.0, float(t_val) / t_max)) * track_w
+
+        lane_ys: List[Tuple[float, float]] = []
+        for li, ln in enumerate(lanes):
+            ly = lanes_y0 + li * (lane_h + lane_gap)
+            lane_ys.append((ly, lane_h))
+            # Subtle lane track rail
+            self.add_rect(
+                track_x, ly, track_w, lane_h, label="",
+                fill=P["stone_lt"], stroke=P["rule"], stroke_width=0.75,
+                arc_size=4, cid=f"{cid}_rail{li}", parent=parent, role="zone",
+            )
+            # Lane label on left
+            lbl = str(ln.get("label", ""))
+            if lbl and label_w > 0:
+                self.add_text(
+                    x, ly, label_w, lane_h, lbl,
+                    font_size=font_size, font_color=P["ink"], bold=True,
+                    align="right", valign="middle", cid=f"{cid}_ll{li}", parent=parent, role="decor",
+                )
+            # Lane blocks
+            for bi, blk in enumerate(ln.get("blocks", [])):  # type: ignore[arg-type]
+                if isinstance(blk, dict):
+                    t0, t1 = float(blk["t0"]), float(blk["t1"])
+                    btxt = str(blk.get("text", ""))
+                    bfill = str(blk.get("fill", P["blue_mid"]))
+                    bstr = str(blk.get("stroke", P["blue_dk"]))
+                    bkind = str(blk.get("kind", "bar"))
+                    bhatch = str(blk.get("hatch", ""))
+                    bfcol = str(blk.get("font_color", P["ink"]))
+                else:
+                    t0, t1 = float(blk[0]), float(blk[1])
+                    btxt = str(blk[2]) if len(blk) > 2 else ""
+                    bfill = str(blk[3]) if len(blk) > 3 else P["blue_mid"]
+                    bstr = str(blk[4]) if len(blk) > 4 else P["blue_dk"]
+                    bkind = str(blk[5]) if len(blk) > 5 else "bar"
+                    bhatch = "red" if bkind == "bubble" else ""
+                    bfcol = P["ink"]
+                bx0, bx1 = x_of_t(t0), x_of_t(t1)
+                bw = max(4.0, bx1 - bx0)
+                by = ly + 1.5
+                bh = max(10.0, lane_h - 3.0)
+                if bkind == "chevron":
+                    tip = min(7.0, bw * 0.32, bh * 0.45)
+                    cst = [
+                        "shape=step", "perimeter=stepPerimeter", "fixedSize=1",
+                        f"size={tip:g}", "chevronFirst=0",
+                        f"fillColor={bfill}", f"strokeColor={bstr}", "strokeWidth=1.0",
+                        "role=decor",
+                        *self._text_style_tokens(bfcol, block_font_size, True, "center", "middle", 1),
+                    ]
+                    self._emit_vertex(f"{cid}_b{li}_{bi}", btxt, cst, bx0, by, bw, bh, parent)
+                elif bkind == "bubble":
+                    self.add_rect(
+                        bx0, by, bw, bh, label=btxt,
+                        fill=bfill, stroke=bstr, stroke_width=1.0, dashed=True,
+                        hatch=bhatch or "slate", arc_size=4,
+                        font_size=block_font_size, font_color=bfcol, bold=False,
+                        cid=f"{cid}_b{li}_{bi}", parent=parent, role="decor",
+                    )
+                elif bkind == "idle":
+                    self.add_rect(
+                        bx0, by, bw, bh, label=btxt,
+                        fill=P["white"], stroke=P["rule_dk"], stroke_width=0.95, dashed=True,
+                        arc_size=4, font_size=block_font_size, font_color=P["ink_mut"],
+                        cid=f"{cid}_b{li}_{bi}", parent=parent, role="decor",
+                    )
+                else:
+                    self.add_rect(
+                        bx0, by, bw, bh, label=btxt,
+                        fill=bfill, stroke=bstr, stroke_width=1.05,
+                        hatch=bhatch, arc_size=4,
+                        font_size=block_font_size, font_color=bfcol, bold=True,
+                        cid=f"{cid}_b{li}_{bi}", parent=parent, role="decor",
+                    )
+            # Optional right-side verdict badge
+            verd = ln.get("verdict")
+            if verd is not None:
+                if isinstance(verd, (tuple, list)):
+                    vk = str(verd[0])
+                    vt = str(verd[1]) if len(verd) > 1 else ""
+                    vacc = str(verd[2]) if len(verd) > 2 else None
+                else:
+                    vk, vt, vacc = str(verd), "", None
+                self.add_status_badge(
+                    track_x + track_w + 6.0, ly + lane_h / 2.0,
+                    kind=vk, r=6.8, label=vt, accent=vacc, align_x="left",
+                    font_size=max(8.0, block_font_size - 0.2),
+                    cid=f"{cid}_v{li}", parent=parent, role="badge",
+                )
+
+        lanes_bot = lane_ys[-1][0] + lane_ys[-1][1]
+
+        # Discrete timestep grid lines & top tick labels (Pond Fig. 9 style)
+        if discrete_grid and time_ticks:
+            for ti, (tv, tlbl) in enumerate(time_ticks):
+                tx = x_of_t(tv)
+                self.add_free_edge(
+                    (tx, lanes_y0 - 2.0), (tx, lanes_bot + 2.0),
+                    stroke=P["rule_dk"], stroke_width=0.85, dashed=True,
+                    end_arrow="none", rounded=False, role="divider",
+                    cid=f"{cid}_dg{ti}", parent=parent,
+                )
+                self.add_text(
+                    tx - 16.0, y + 1.0, 32.0, 13.0, tlbl,
+                    font_size=max(8.0, block_font_size - 0.3), font_color=P["ink_sub"],
+                    bold=True, cid=f"{cid}_dgl{ti}", parent=parent, role="decor",
+                )
+
+        # Vertical arrival / exit events
+        for ei, ev in enumerate(events or []):
+            ex = x_of_t(float(ev["t"]))
+            epos = str(ev.get("pos", "top"))
+            ecol = str(ev.get("color", P["coral_dk"]))
+            elbl = str(ev.get("label", ""))
+            lr = ev.get("lane_range")
+            gy0 = lane_ys[int(lr[0])][0] if lr else lanes_y0
+            gy1 = (lane_ys[int(lr[1])][0] + lane_ys[int(lr[1])][1]) if lr else lanes_bot
+            if bool(ev.get("dashed_guide", True)):
+                self.add_free_edge(
+                    (ex, gy0 - 3.0), (ex, gy1 + 3.0),
+                    stroke=ecol, stroke_width=1.05, dashed=True,
+                    end_arrow="none", rounded=False, role="divider",
+                    cid=f"{cid}_eg{ei}", parent=parent,
+                )
+            if elbl:
+                ew, _, _, _, _ = estimate_html_text_metrics(elbl, max(8.0, block_font_size - 0.3))
+                lw = max(28.0, ew + 8.0)
+                lx = max(x, min(x + w - lw, ex - lw / 2.0))
+                if epos == "top":
+                    ty = max(y, lanes_y0 - 16.0)
+                    self.add_text(
+                        lx, ty, lw, 13.0, elbl, font_size=max(8.0, block_font_size - 0.3),
+                        font_color=ecol, bold=True, cid=f"{cid}_el{ei}", parent=parent, role="decor",
+                    )
+                else:
+                    ty = lanes_bot + 3.0
+                    self.add_text(
+                        lx, ty, lw, 13.0, elbl, font_size=max(8.0, block_font_size - 0.3),
+                        font_color=ecol, bold=True, cid=f"{cid}_el{ei}", parent=parent, role="decor",
+                    )
+
+        # Cross-lane dependency / handoff arrows
+        for ai, ar in enumerate(arrows or []):
+            sl, dl = int(ar["src_lane"]), int(ar["dst_lane"])
+            sx, dx = x_of_t(float(ar["src_t"])), x_of_t(float(ar["dst_t"]))
+            s_top, s_h = lane_ys[sl]
+            d_top, d_h = lane_ys[dl]
+            sy = (s_top + s_h) if dl > sl else s_top
+            dy = d_top if dl > sl else (d_top + d_h)
+            self.add_free_edge(
+                (sx, sy), (dx, dy),
+                stroke=str(ar.get("stroke", P["stroke"])),
+                stroke_width=float(ar.get("stroke_width", 1.2)),
+                dashed=bool(ar.get("dashed", False)),
+                end_arrow="block", rounded=False,
+                edge_label=str(ar.get("label", "")),
+                label_font_size=max(7.8, block_font_size - 0.4),
+                role="decor", cid=f"{cid}_ar{ai}", parent=parent,
+            )
+
+        # Horizontal measurement spans (TTFT / TBT / l_req)
+        bot_cursor = lanes_bot + (17.0 if has_bot_ev else 6.0)
+        for si, sp in enumerate(spans or []):
+            sx0, sx1 = x_of_t(float(sp["t0"])), x_of_t(float(sp["t1"]))
+            spos = str(sp.get("pos", "bottom"))
+            if "lane" in sp and sp["lane"] is not None:
+                ly_i, lh_i = lane_ys[int(sp["lane"])]
+                sy = (ly_i - 5.0) if spos == "top" else (ly_i + lh_i + 5.0)
+            else:
+                sy = (lanes_y0 - 10.0) if spos == "top" else bot_cursor
+            self.add_span_bracket(
+                (sx0, sy), (sx1, sy), label=str(sp.get("label", "")),
+                stroke=str(sp.get("stroke", P["stroke"])),
+                dashed=bool(sp.get("dashed", False)),
+                label_side="top" if spos == "top" else "bottom",
+                font_size=max(8.0, block_font_size - 0.2), bold=True,
+                cid=f"{cid}_sp{si}", parent=parent,
+            )
+
+        # Bottom horizontal time axis
+        if show_axis:
+            ay = y + h - 12.0
+            self.add_free_edge(
+                (track_x, ay), (track_x + track_w, ay),
+                stroke=P["ink_sub"], stroke_width=1.1, end_arrow="block",
+                rounded=False, role="decor", cid=f"{cid}_axis", parent=parent,
+            )
+            if time_ticks and not discrete_grid:
+                for ti, (tv, tlbl) in enumerate(time_ticks):
+                    tx = x_of_t(tv)
+                    self.add_free_edge(
+                        (tx, ay - 2.5), (tx, ay + 2.5), stroke=P["ink_sub"], stroke_width=1.0,
+                        end_arrow="none", rounded=False, role="decor", cid=f"{cid}_tk{ti}", parent=parent,
+                    )
+                    self.add_text(
+                        tx - 14.0, ay + 1.5, 28.0, 11.0, tlbl,
+                        font_size=max(7.6, block_font_size - 0.6), font_color=P["ink_sub"],
+                        cid=f"{cid}_tkl{ti}", parent=parent, role="decor",
+                    )
+            if axis_label:
+                self.add_text(
+                    track_x + track_w - 34.0, ay + 1.5, 36.0, 11.0, f"<i>{axis_label}</i>",
+                    font_size=max(7.8, block_font_size - 0.4), font_color=P["ink_sub"],
+                    align="right", cid=f"{cid}_axl", parent=parent, role="decor",
+                )
+
+        return {
+            "cid": cid,
+            "lane_ys": lane_ys,
+            "track_x": track_x,
+            "track_w": track_w,
+            "x_of_t": x_of_t,
+        }
+
+    def add_slot_rail(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        slots: Sequence[str],
+        orientation: str = "horizontal",
+        title: str = "",
+        title_pos: str = "top",
+        fills: Optional[Sequence[str]] = None,
+        strokes: Optional[Sequence[str]] = None,
+        font_colors: Optional[Sequence[str]] = None,
+        hatched_indices: Sequence[int] = (),
+        dimmed_indices: Sequence[int] = (),
+        stroke: Optional[str] = None,
+        stroke_width: float = 1.05,
+        font_size: float = 8.8,
+        title_size: float = 9.4,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Tuple[str, List[str]]:
+        """
+        v11 Addressable Native Slot Rail (Virtual/Physical Page Tables, Hash Buckets, Mesh Tiles):
+        Modeled on vAttention Figs. 1 & 5, Mooncake Fig. 3, Alpa Fig. 6 & CacheLib Figs. 10–11.
+        Unlike static inline SVGs, EVERY slot is a real native `mxCell` vertex returned in
+        `(rail_cid, slot_cids)` so `add_mapping_links` or `add_edge` can point directly to
+        individual slots while counting as ONE logical `slot_rail` actor!
+        """
+        cid = cid or self._next_id("srail")
+        P = PALETTE
+        base_stroke = stroke or P["stroke"]
+        n = max(1, len(slots))
+        hatched_set = set(hatched_indices)
+        dimmed_set = set(dimmed_indices)
+
+        # Reserve title strip inside (x, y, w, h)
+        rx, ry, rw, rh = x, y, w, h
+        if title:
+            if title_pos == "left":
+                tw_t = min(w * 0.36, max(44.0, estimate_html_text_metrics(title, title_size)[0] + 10.0))
+                self.add_text(
+                    x, y, tw_t - 4.0, h, f"<b>{title}</b>", font_size=title_size,
+                    font_color=P["ink"], align="right", valign="middle",
+                    cid=f"{cid}_title", parent=parent, role="decor",
+                )
+                rx, rw = x + tw_t, max(16.0, w - tw_t)
+            elif title_pos == "bottom":
+                th_t = title_size + 5.0
+                self.add_text(
+                    x, y + h - th_t, w, th_t, f"<b>{title}</b>", font_size=title_size,
+                    font_color=P["ink"], align="center", valign="bottom",
+                    cid=f"{cid}_title", parent=parent, role="decor",
+                )
+                rh = max(14.0, h - th_t - 2.0)
+            else:  # "top"
+                th_t = title_size + 5.0
+                self.add_text(
+                    x, y, w, th_t, f"<b>{title}</b>", font_size=title_size,
+                    font_color=P["ink"], align="center", valign="top",
+                    cid=f"{cid}_title", parent=parent, role="decor",
+                )
+                ry, rh = y + th_t + 2.0, max(14.0, h - th_t - 2.0)
+
+        pst = [
+            "rounded=1", "arcSize=6", "semanticKind=slot_rail",
+            "fillColor=none", "strokeColor=none", f"fontSize={font_size:g}", "shadow=0",
+        ]
+        self._emit_vertex(cid, "", pst, rx, ry, rw, rh, parent)
+
+        slot_cids: List[str] = []
+        for i, slbl in enumerate(slots):
+            is_dim = i in dimmed_set
+            is_hat = i in hatched_set
+            fc = (
+                P["stone_lt"] if is_dim
+                else (fills[i % len(fills)] if fills else P["white"])
+            )
+            sc = (
+                P["rule_dk"] if is_dim
+                else (strokes[i % len(strokes)] if strokes else base_stroke)
+            )
+            tc = (
+                P["ink_mut"] if is_dim
+                else (font_colors[i % len(font_colors)] if font_colors else P["ink"])
+            )
+            if orientation == "vertical":
+                sh_i = rh / n
+                sx, sy, sw_i = 0.0, i * sh_i, rw
+            else:
+                sw_i = rw / n
+                sx, sy, sh_i = i * sw_i, 0.0, rh
+            scid = self.add_rect(
+                sx, sy, sw_i, sh_i, label=slbl, cid=f"{cid}_s{i}", parent=cid,
+                fill=fc, stroke=sc, stroke_width=stroke_width, dashed=is_dim,
+                hatch="slate" if is_hat else "", font_color=tc,
+                font_size=font_size, bold=(not is_dim), role="decor",
+            )
+            slot_cids.append(scid)
+
+        return cid, slot_cids
+
+    def add_mapping_links(
+        self,
+        src_cids: Sequence[str],
+        tgt_cids: Sequence[str],
+        mappings: Sequence[Tuple],
+        direction: str = "horizontal",
+        stroke: Optional[str] = None,
+        stroke_width: float = 1.25,
+        end_arrow: str = "block",
+        curve_bulge: float = 0.0,
+        font_size: float = 8.4,
+        cid_prefix: Optional[str] = None,
+        parent: str = "1",
+    ) -> List[str]:
+        """
+        v11 Logical-to-Physical / Bipartite Slot Mapping Connector Helper:
+        Wires `src_cids[i] -> tgt_cids[j]` cleanly with automatic exit/entry anchors.
+        Each item in `mappings` is `(i, j)` or `(i, j, stroke, dashed, label, curved)`.
+        """
+        P = PALETTE
+        base_sc = stroke or P["stroke"]
+        prefix = cid_prefix or self._next_id("map")
+        if direction == "vertical":
+            ex_xy, en_xy = (0.5, 1.0), (0.5, 0.0)
+        elif direction == "up":
+            ex_xy, en_xy = (0.5, 0.0), (0.5, 1.0)
+        elif direction == "left":
+            ex_xy, en_xy = (0.0, 0.5), (1.0, 0.5)
+        else:
+            ex_xy, en_xy = (1.0, 0.5), (0.0, 0.5)
+        edge_ids: List[str] = []
+        for idx, mp in enumerate(mappings):
+            si, tj = int(mp[0]), int(mp[1])
+            mstroke = str(mp[2]) if (len(mp) > 2 and mp[2]) else base_sc
+            mdashed = bool(mp[3]) if len(mp) > 3 else False
+            mlbl = str(mp[4]) if (len(mp) > 4 and mp[4]) else ""
+            mcurved = bool(mp[5]) if len(mp) > 5 else (abs(curve_bulge) > 1e-3)
+            mbulge = float(mp[6]) if len(mp) > 6 else (curve_bulge if mcurved else 0.0)
+            eid = self.add_edge(
+                src_cids[si], tgt_cids[tj], exit_xy=ex_xy, entry_xy=en_xy,
+                stroke=mstroke, stroke_width=stroke_width, dashed=mdashed,
+                end_arrow=end_arrow, curved=mcurved, curve_bulge=mbulge,
+                edge_label=mlbl, label_font_size=font_size, label_color=mstroke,
+                label_bg=P["white"] if mlbl else None,
+                cid=f"{prefix}_{idx}", parent=parent,
+            )
+            edge_ids.append(eid)
+        return edge_ids
+
+    def add_zoom_callout(
+        self,
+        src: object,
+        dst: object,
+        style: str = "trapezoid",
+        fill: Optional[str] = None,
+        fill_opacity: float = 0.48,
+        stroke: Optional[str] = None,
+        stroke_width: float = 1.0,
+        direction: str = "auto",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Macro-to-Micro Zoom-In Projection Lens (`Pond Fig. 1`, `Midas Fig. 5`, `MegaScale Fig. 3c`):
+        Draws a translucent Morandi trapezoidal projection cone + crisp dashed rays from
+        `src` (cell_id or `(sx, sy, sw, sh)`) to `dst` (cell_id or `(dx, dy, dw, dh)`)
+        on Layer 0 (`role=zone;semanticKind=zoom_callout`) with ZERO overlap/crossing errors.
+        """
+        cid = cid or self._next_id("zoom")
+        P = PALETTE
+        sx, sy, sw, sh = self._resolve_bbox(src)
+        dx, dy, dw, dh = self._resolve_bbox(dst)
+        eff_dir = direction
+        if eff_dir == "auto":
+            vcx = (dx + dw / 2.0) - (sx + sw / 2.0)
+            vcy = (dy + dh / 2.0) - (sy + sh / 2.0)
+            if abs(vcy) >= abs(vcx):
+                eff_dir = "down" if vcy >= 0 else "up"
+            else:
+                eff_dir = "right" if vcx >= 0 else "left"
+        if eff_dir == "down":
+            pts = [(sx, sy + sh), (sx + sw, sy + sh), (dx + dw, dy), (dx, dy)]
+        elif eff_dir == "up":
+            pts = [(sx, sy), (sx + sw, sy), (dx + dw, dy + dh), (dx, dy + dh)]
+        elif eff_dir == "right":
+            pts = [(sx + sw, sy), (sx + sw, sy + sh), (dx, dy + dh), (dx, dy)]
+        else:  # "left"
+            pts = [(sx, sy), (sx, sy + sh), (dx + dw, dy + dh), (dx + dw, dy)]
+        xs = [p[0] for p in pts]
+        ys = [p[1] for p in pts]
+        bx, by = min(xs), min(ys)
+        bw, bh = max(1.0, max(xs) - bx), max(1.0, max(ys) - by)
+        pts_tok = ",".join(f"{p[0]:.1f}:{p[1]:.1f}" for p in pts)
+        st = [
+            "shape=zoomWedge",
+            "role=zone",
+            "semanticKind=zoom_callout",
+            f"zoomStyle={style}",
+            f"zoomPts={pts_tok}",
+            f"fillColor={fill or P['slate_lt']}",
+            f"fillOpacity={fill_opacity:g}",
+            f"strokeColor={stroke or P['rule_dk']}",
+            f"strokeWidth={stroke_width:g}",
+            "dashed=1",
+            "dashPattern=4 3",
+            "shadow=0",
+        ]
+        return self._emit_vertex(cid, "", st, bx, by, bw, bh, parent)
+
+    def add_code_snippet(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        lines: Sequence[str],
+        language: str = "sql",
+        title: str = "",
+        line_numbers: bool = False,
+        highlight_lines: Sequence[int] = (),
+        annotations: Optional[Sequence[Tuple]] = None,
+        annotation_w: float = 0.0,
+        accent: str = "blue",
+        fill: Optional[str] = None,
+        stroke: Optional[str] = None,
+        font_size: float = 8.6,
+        title_size: float = 9.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, object]:
+        """
+        v11 Pure-Vector Morandi Syntax-Styled Code / SQL / DSL Snippet Block:
+        Modeled on ClickHouse Figs. 4 & 8, PolarDB-IMCI Figs. 3 & 8, SGLang Fig. 2 & Alpa Fig. 4.
+        Supports `language="sql"|"python"|"json"|"c"|"cli"|"plain"`, soft accent `highlight_lines`,
+        and optional right-margin leader `annotations=[(line_idx, text, accent_or_None), ...]`.
+        Returns `{"cid", "code_w", "line_ys"}` so DAG edges can anchor straight to any line.
+        """
+        cid = cid or self._next_id("code")
+        P = PALETTE
+        th = ACCENT_THEMES.get(accent, ACCENT_THEMES["blue"])
+        ann_list = list(annotations or [])
+        has_ann = len(ann_list) > 0
+        if has_ann:
+            eff_ann_w = float(annotation_w) if annotation_w > 0 else min(118.0, max(78.0, w * 0.30))
+            ann_gap = 18.0
+            code_w = max(80.0, w - eff_ann_w - ann_gap)
+        else:
+            eff_ann_w, ann_gap, code_w = 0.0, 0.0, w
+
+        n_lines = max(1, len(lines))
+        hdr_h = (title_size + 7.5) if title else 0.0
+        body_top = y + hdr_h + 4.0
+        body_h = max(14.0, h - hdr_h - 8.0)
+        lh = body_h / n_lines
+        line_ys = [body_top + (i + 0.5) * lh for i in range(n_lines)]
+
+        hl_str = ",".join(str(int(i)) for i in highlight_lines)
+        raw_code = "<br/>".join(lines)
+        st = [
+            "shape=codeSnippet",
+            "html=1",
+            "rounded=1",
+            "arcSize=5",
+            "semanticKind=code_snippet",
+            f"codeLang={language}",
+            f"codeTitle={title}",
+            f"codeTitleSize={title_size:g}",
+            f"codeHeaderH={hdr_h:g}",
+            f"codeLineNums={1 if line_numbers else 0}",
+            f"codeHighlight={hl_str}",
+            f"codeHighlightFill={th['lt']}",
+            f"codeAccent={th['dk']}",
+            f"codeAccentBg={th['mid']}",
+            f"codeLineCount={n_lines}",
+            f"fillColor={fill or P['stone_lt']}",
+            f"strokeColor={stroke or P['rule_dk']}",
+            "strokeWidth=1.1",
+            f"fontSize={font_size:g}",
+            f"fontColor={P['ink']}",
+            "shadow=0",
+        ]
+        self._emit_vertex(cid, raw_code, st, x, y, code_w, h, parent)
+
+        if has_ann:
+            ax = x + code_w + ann_gap
+            for ai, ann in enumerate(ann_list):
+                l_idx = max(0, min(n_lines - 1, int(ann[0])))
+                atxt = str(ann[1])
+                aacc = str(ann[2]) if (len(ann) > 2 and ann[2]) else accent
+                ath = ACCENT_THEMES.get(aacc, th)
+                ay = line_ys[l_idx]
+                ph = max(17.0, min(lh * 1.15, 22.0))
+                self.add_free_edge(
+                    (x + code_w, ay), (ax, ay),
+                    stroke=ath["dk"], stroke_width=1.15, dashed=True,
+                    end_arrow="block", rounded=False, role="decor",
+                    cid=f"{cid}_aa{ai}", parent=parent,
+                )
+                self.add_rect(
+                    ax, ay - ph / 2.0, eff_ann_w, ph, label=atxt,
+                    fill=ath["lt"], stroke=ath["dk"], stroke_width=1.0, arc_size=14,
+                    font_size=max(8.2, font_size - 0.1), font_color=ath["dk"], bold=True,
+                    cid=f"{cid}_ap{ai}", parent=parent, role="decor",
+                )
+
+        return {"cid": cid, "code_w": code_w, "line_ys": line_ys}
+
+    def add_tree_dag(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        nodes: Sequence[Dict[str, object]],
+        edges: Sequence[object],
+        default_node_w: float = 58.0,
+        default_node_h: float = 24.0,
+        font_size: float = 8.8,
+        edge_font_size: float = 8.2,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, str]:
+        """
+        v11 Native Editable Radix Tree / Operator Plan DAG / Sharded Compute Graph Builder:
+        Modeled on SGLang Fig. 3, Alpa Figs. 1–2, ClickHouse Figs. 8–9 & PolarDB-IMCI Fig. 8.
+        - `nodes`: dicts with `{"id", "nx" (0..1), "ny" (0..1), "label", "w", "h",
+          "shape": "rect"|"pill"|"circle"|"split", "state": "normal"|"new"|"hit"|"evicted",
+          "fill", "stroke", "font_color", "fills": (left_hex, right_hex) for split sharded nodes}`
+        - `edges`: `(u, v)` or `(u, v, label, stroke, dashed, curved, curve_bulge)` or dict.
+        Returns `{node_id: mxCell_id}`.
+        """
+        cid = cid or self._next_id("tdag")
+        P = PALETTE
+        zst = [
+            "rounded=0", "fillColor=none", "strokeColor=none",
+            "role=zone", "semanticKind=tree_dag", f"fontSize={font_size:g}",
+        ]
+        self._emit_vertex(cid, "", zst, x, y, w, h, parent)
+
+        state_styles = {
+            # v12 2-Hue native defaults: normal=neutral, hit/new=blue tonal ramp, evicted=red accent
+            "normal":  (P["white"],    P["stroke"],  P["ink"],      False),
+            "new":     (P["blue_mid"], P["blue_dk"], P["blue_dk"],  False),
+            "hit":     (P["blue_lt"],  P["blue_dk"], P["blue_dk"],  False),
+            "evicted": (P["red_lt"],   P["red_dk"],  P["red_dk"],   True),
+        }
+        id_map: Dict[str, str] = {}
+        centers: Dict[str, Tuple[float, float]] = {}
+
+        for n in nodes:
+            nid = str(n["id"])
+            nw = float(n.get("w", default_node_w))
+            nh = float(n.get("h", default_node_h))
+            nx_f = max(0.0, min(1.0, float(n["nx"])))
+            ny_f = max(0.0, min(1.0, float(n["ny"])))
+            px = x + nx_f * max(0.0, w - nw)
+            py = y + ny_f * max(0.0, h - nh)
+            nshape = str(n.get("shape", "rect"))
+            nstate = str(n.get("state", "normal"))
+            dfill, dstr, dfcol, ddash = state_styles.get(nstate, state_styles["normal"])
+            nfill = str(n.get("fill", dfill))
+            nstr = str(n.get("stroke", dstr))
+            nfcol = str(n.get("font_color", dfcol))
+            ndash = bool(n.get("dashed", ddash))
+            nfs = float(n.get("font_size", font_size))
+            nlbl = str(n.get("label", nid))
+            cell_id = f"{cid}_{nid}"
+
+            if nshape == "split":
+                fills_pair = n.get("fills", (P["blue_lt"], P["blue_mid"]))
+                fl, fr = str(fills_pair[0]), str(fills_pair[1])  # type: ignore[index]
+                st = [
+                    "shape=splitRect", "rounded=1", "arcSize=16", "semanticKind=tree_node",
+                    f"fillLeft={fl}", f"fillRight={fr}", f"fillColor={fl}",
+                    f"strokeColor={nstr}", "strokeWidth=1.15",
+                    *self._text_style_tokens(nfcol, nfs, True, "center", "middle", 2),
+                ]
+            elif nshape == "circle":
+                st = [
+                    "ellipse", "aspect=fixed", "semanticKind=tree_node",
+                    f"fillColor={nfill}", f"strokeColor={nstr}", "strokeWidth=1.15",
+                    *self._text_style_tokens(nfcol, nfs, True, "center", "middle", 1),
+                ]
+            else:
+                arc = 50 if nshape == "pill" else 14
+                st = [
+                    "rounded=1", f"arcSize={arc}", "semanticKind=tree_node",
+                    f"fillColor={nfill}", f"strokeColor={nstr}", "strokeWidth=1.15",
+                    *self._text_style_tokens(nfcol, nfs, True, "center", "middle", 2),
+                ]
+            if ndash:
+                st.extend(["dashed=1", "dashPattern=4 2.5"])
+            self._emit_vertex(cell_id, nlbl, st, px, py, nw, nh, parent)
+            if nstate == "evicted":
+                self.add_status_badge(
+                    px + nw - 1.0, py + 1.0, kind="cross", r=5.8,
+                    cid=f"{cell_id}_ev", parent=parent, role="badge",
+                )
+            id_map[nid] = cell_id
+            centers[nid] = (px + nw / 2.0, py + nh / 2.0)
+
+        for ei, ed in enumerate(edges):
+            if isinstance(ed, dict):
+                u, v = str(ed["src"]), str(ed["dst"])
+                elbl = str(ed.get("label", ""))
+                estr = str(ed.get("stroke", P["stroke"]))
+                edash = bool(ed.get("dashed", False))
+                ecurv = bool(ed.get("curved", False))
+                ebulge = float(ed.get("curve_bulge", 14.0))
+                ex_ov = ed.get("exit_xy")
+                en_ov = ed.get("entry_xy")
+                loff = ed.get("label_offset")
+            else:
+                u, v = str(ed[0]), str(ed[1])
+                elbl = str(ed[2]) if (len(ed) > 2 and ed[2]) else ""
+                estr = str(ed[3]) if (len(ed) > 3 and ed[3]) else P["stroke"]
+                edash = bool(ed[4]) if len(ed) > 4 else False
+                ecurv = bool(ed[5]) if len(ed) > 5 else False
+                ebulge = float(ed[6]) if len(ed) > 6 else 14.0
+                ex_ov, en_ov, loff = None, None, None
+            ux, uy = centers[u]
+            vx, vy = centers[v]
+            dx, dy = vx - ux, vy - uy
+            if ex_ov is not None and en_ov is not None:
+                ex_xy, en_xy = ex_ov, en_ov
+            elif abs(dy) >= abs(dx) * 0.45:
+                ex_xy, en_xy = ((0.5, 1.0), (0.5, 0.0)) if dy >= 0 else ((0.5, 0.0), (0.5, 1.0))
+            else:
+                ex_xy, en_xy = ((1.0, 0.5), (0.0, 0.5)) if dx >= 0 else ((0.0, 0.5), (1.0, 0.5))
+            self.add_edge(
+                id_map[u], id_map[v], exit_xy=ex_xy, entry_xy=en_xy,
+                stroke=estr, stroke_width=1.25, dashed=edash, curved=ecurv,
+                curve_bulge=ebulge, edge_label=elbl, label_font_size=edge_font_size,
+                label_color=estr, label_bg=P["white"] if elbl else None,
+                label_offset=loff if loff is not None else (0.0, -7.0 if abs(dx) > abs(dy) else 0.0),
+                cid=f"{cid}_e{ei}", parent=parent,
+            )
+        return id_map
+
+    def add_state_machine(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        states: Sequence[Dict[str, object]],
+        transitions: Sequence[Dict[str, object]],
+        font_size: float = 8.8,
+        edge_font_size: float = 8.2,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, str]:
+        """
+        v11 Compact Lifecycle Finite State Machine (FSM) Builder:
+        Modeled on Firecracker Fig. 4 & SGLang Fig. 4. Supports `kind="initial"|"normal"|"accept"|"terminal"`,
+        concentric double-ring accept circles, curved bidirectional arcs & clean self-loops.
+        Returns `{state_id: mxCell_id}`.
+        """
+        cid = cid or self._next_id("fsm")
+        P = PALETTE
+        zst = [
+            "rounded=0", "fillColor=none", "strokeColor=none",
+            "role=zone", "semanticKind=state_machine", f"fontSize={font_size:g}",
+        ]
+        self._emit_vertex(cid, "", zst, x, y, w, h, parent)
+
+        id_map: Dict[str, str] = {}
+        boxes: Dict[str, Tuple[float, float, float, float]] = {}
+        for s in states:
+            sid = str(s["id"])
+            kind = str(s.get("kind", "normal"))
+            acc = str(s.get("accent", "blue" if kind == "accept" else ("red" if kind == "terminal" else "slate")))
+            th = ACCENT_THEMES.get(acc, ACCENT_THEMES["blue"])
+            r_opt = s.get("r")
+            sw_s = float(s.get("w", 2.0 * float(r_opt) if r_opt else 54.0))
+            sh_s = float(s.get("h", 2.0 * float(r_opt) if r_opt else 26.0))
+            nx_f = max(0.0, min(1.0, float(s["nx"])))
+            ny_f = max(0.0, min(1.0, float(s["ny"])))
+            px = x + nx_f * max(0.0, w - sw_s)
+            py = y + ny_f * max(0.0, h - sh_s)
+            sfill = str(s.get("fill", P["stone_lt"] if kind == "normal" and "accent" not in s else th["lt"]))
+            sstr = str(s.get("stroke", P["stroke"] if kind == "normal" and "accent" not in s else th["dk"]))
+            sfcol = str(s.get("font_color", P["ink"] if kind == "normal" and "accent" not in s else th["dk"]))
+            slbl = str(s.get("label", sid))
+            cell_id = f"{cid}_{sid}"
+
+            if kind == "accept":
+                st = [
+                    "shape=doubleCircle", "semanticKind=state_node",
+                    f"fillColor={sfill}", f"strokeColor={sstr}", "strokeWidth=1.2",
+                    *self._text_style_tokens(sfcol, font_size, True, "center", "middle", 1),
+                ]
+            elif r_opt is not None:
+                st = [
+                    "ellipse", "aspect=fixed", "semanticKind=state_node",
+                    f"fillColor={sfill}", f"strokeColor={sstr}", "strokeWidth=1.2",
+                    *self._text_style_tokens(sfcol, font_size, True, "center", "middle", 1),
+                ]
+            else:
+                st = [
+                    "rounded=1", "arcSize=50", "semanticKind=state_node",
+                    f"fillColor={sfill}", f"strokeColor={sstr}", "strokeWidth=1.2",
+                    *self._text_style_tokens(sfcol, font_size, True, "center", "middle", 2),
+                ]
+            if kind == "terminal":
+                st.extend(["dashed=1", "dashPattern=4 2.5"])
+            self._emit_vertex(cell_id, slbl, st, px, py, sw_s, sh_s, parent)
+            if kind == "initial" and px >= x + 10.0:
+                self.add_free_edge(
+                    (max(x, px - 14.0), py + sh_s / 2.0), (px, py + sh_s / 2.0),
+                    stroke=P["stroke"], stroke_width=1.25, end_arrow="block",
+                    rounded=False, role="decor", cid=f"{cell_id}_init", parent=parent,
+                )
+            id_map[sid] = cell_id
+            boxes[sid] = (px, py, sw_s, sh_s)
+
+        for ti, tr in enumerate(transitions):
+            u, v = str(tr["src"]), str(tr["dst"])
+            tlbl = str(tr.get("label", ""))
+            tstr = str(tr.get("stroke", P["stroke"]))
+            tdash = bool(tr.get("dashed", False))
+            tbulge = float(tr.get("bulge", 14.0))
+            if u == v or tr.get("self_loop"):
+                side = str(tr.get("self_loop", "top"))
+                bx, by, bw, bh = boxes[u]
+                cx_u, cy_u = bx + bw / 2.0, by + bh / 2.0
+                if side == "bottom":
+                    p0, p1 = (cx_u - 6.0, by + bh), (cx_u + 6.0, by + bh)
+                    wps = [(cx_u - 10.0, by + bh + 18.0), (cx_u + 10.0, by + bh + 18.0)]
+                    lo = (0.0, 9.0)
+                elif side == "right":
+                    p0, p1 = (bx + bw, cy_u - 5.0), (bx + bw, cy_u + 5.0)
+                    wps = [(bx + bw + 18.0, cy_u - 9.0), (bx + bw + 18.0, cy_u + 9.0)]
+                    lo = (14.0, 0.0)
+                else:  # "top"
+                    p0, p1 = (cx_u - 6.0, by), (cx_u + 6.0, by)
+                    wps = [(cx_u - 10.0, by - 18.0), (cx_u + 10.0, by - 18.0)]
+                    lo = (0.0, -9.0)
+                self.add_free_edge(
+                    p0, p1, waypoints=wps, stroke=tstr, stroke_width=1.2,
+                    dashed=tdash, curved=True, end_arrow="block",
+                    edge_label=tlbl, label_pos=0.5, label_offset=tr.get("label_offset", lo),  # type: ignore[arg-type]
+                    label_font_size=edge_font_size, label_color=tstr,
+                    role="decor", cid=f"{cid}_t{ti}", parent=parent,
+                )
+            else:
+                ux, uy, uw, uh = boxes[u]
+                vx, vy, vw, vh = boxes[v]
+                dx = (vx + vw / 2.0) - (ux + uw / 2.0)
+                dy = (vy + vh / 2.0) - (uy + uh / 2.0)
+                tcurv = bool(tr.get("curved", True))
+                if "exit_xy" in tr and "entry_xy" in tr:
+                    ex_xy, en_xy = tr["exit_xy"], tr["entry_xy"]  # type: ignore[assignment]
+                elif abs(dx) >= abs(dy):
+                    if dx >= 0:
+                        ex_xy = (0.95, 0.25 if tbulge < 0 else (0.75 if tbulge > 0 and tcurv else 0.5))
+                        en_xy = (0.05, 0.25 if tbulge < 0 else (0.75 if tbulge > 0 and tcurv else 0.5))
+                    else:
+                        ex_xy = (0.05, 0.75 if tbulge < 0 else (0.25 if tbulge > 0 and tcurv else 0.5))
+                        en_xy = (0.95, 0.75 if tbulge < 0 else (0.25 if tbulge > 0 and tcurv else 0.5))
+                else:
+                    ex_xy, en_xy = ((0.5, 1.0), (0.5, 0.0)) if dy >= 0 else ((0.5, 0.0), (0.5, 1.0))
+                default_lo = (0.0, -8.5 if tbulge < 0 else 8.5) if (tcurv and abs(dx) >= abs(dy)) else (0.0, -8.0)
+                self.add_edge(
+                    id_map[u], id_map[v], exit_xy=ex_xy, entry_xy=en_xy,
+                    stroke=tstr, stroke_width=1.25, dashed=tdash, curved=tcurv,
+                    curve_bulge=tbulge, edge_label=tlbl, label_font_size=edge_font_size,
+                    label_color=tstr, label_offset=tr.get("label_offset", default_lo),  # type: ignore[arg-type]
+                    cid=f"{cid}_t{ti}", parent=parent,
+                )
+        return id_map
+
+    def add_ring_buffer(
+        self,
+        cx: float,
+        cy: float,
+        r_outer: float,
+        r_inner: Optional[float] = None,
+        segments: int = 12,
+        seg_colors: Optional[Dict[int, str]] = None,
+        head_idx: Optional[int] = None,
+        tail_idx: Optional[int] = None,
+        center_label: str = "",
+        stroke: Optional[str] = None,
+        font_size: float = 8.6,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Live Colorable Segmented Circular Ring Buffer (Kangaroo Figs. 3–4, 6):
+        Pure-vector segmented annular ring with customizable per-wedge fills (`seg_colors`),
+        optional `head_idx`/`tail_idx` outer markers, and centered label.
+        """
+        cid = cid or self._next_id("rbuf")
+        P = PALETTE
+        sc = stroke or P["stroke"]
+        ri = float(r_inner) if r_inner is not None else round(r_outer * 0.54, 1)
+        n = max(4, int(segments))
+        pad = 9.0 if (head_idx is not None or tail_idx is not None) else 2.5
+        sz = 2.0 * (r_outer + pad)
+        ocx = ocy = sz / 2.0
+        col_map = seg_colors or {}
+        body: List[str] = []
+        d_ang = 2.0 * math.pi / n
+        for i in range(n):
+            a0 = -math.pi / 2.0 + i * d_ang
+            a1 = a0 + d_ang
+            x0o, y0o = ocx + r_outer * math.cos(a0), ocy + r_outer * math.sin(a0)
+            x1o, y1o = ocx + r_outer * math.cos(a1), ocy + r_outer * math.sin(a1)
+            x1i, y1i = ocx + ri * math.cos(a1), ocy + ri * math.sin(a1)
+            x0i, y0i = ocx + ri * math.cos(a0), ocy + ri * math.sin(a0)
+            fc = col_map.get(i, P["stone_lt"])
+            d = (
+                f"M {x0o:.2f} {y0o:.2f} "
+                f"A {r_outer:.2f} {r_outer:.2f} 0 0 1 {x1o:.2f} {y1o:.2f} "
+                f"L {x1i:.2f} {y1i:.2f} "
+                f"A {ri:.2f} {ri:.2f} 0 0 0 {x0i:.2f} {y0i:.2f} Z"
+            )
+            body.append(f'<path d="{d}" fill="{fc}" stroke="{sc}" stroke-width="1.05"/>')
+
+        def _ptr_tri(idx: int, col: str) -> str:
+            ang = -math.pi / 2.0 + (idx + 0.5) * d_ang
+            tip_x = ocx + (r_outer + 1.5) * math.cos(ang)
+            tip_y = ocy + (r_outer + 1.5) * math.sin(ang)
+            base_r = r_outer + 7.5
+            perp = ang + math.pi / 2.0
+            bx1 = ocx + base_r * math.cos(ang) + 3.6 * math.cos(perp)
+            by1 = ocy + base_r * math.sin(ang) + 3.6 * math.sin(perp)
+            bx2 = ocx + base_r * math.cos(ang) - 3.6 * math.cos(perp)
+            by2 = ocy + base_r * math.sin(ang) - 3.6 * math.sin(perp)
+            return f'<polygon points="{tip_x:.1f},{tip_y:.1f} {bx1:.1f},{by1:.1f} {bx2:.1f},{by2:.1f}" fill="{col}" stroke="{sc}" stroke-width="0.7"/>'
+
+        if head_idx is not None:
+            body.append(_ptr_tri(int(head_idx) % n, P["blue_dk"]))
+        if tail_idx is not None:
+            body.append(_ptr_tri(int(tail_idx) % n, P["coral_dk"]))
+        if center_label:
+            body.append(
+                f'<text x="{ocx:.1f}" y="{ocy + font_size * 0.35:.1f}" text-anchor="middle" '
+                f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="700" fill="{P["ink"]}">{center_label}</text>'
+            )
+        return self.add_icon(cx - sz / 2.0, cy - sz / 2.0, sz, sz, svg_wrap(sz, sz, "".join(body)), cid=cid, parent=parent, role="miniature")
+
+    def add_legend(
+        self,
+        x: float,
+        y: float,
+        items: Sequence[Tuple],
+        orientation: str = "horizontal",
+        gap: float = 14.0,
+        item_h: float = 16.0,
+        font_size: float = 8.8,
+        frame: bool = False,
+        fill: Optional[str] = None,
+        stroke: Optional[str] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Inline Semantic Wire & Swatch Legend (15/30 systems papers):
+        `items`: list of `(kind, color, label)` or `(kind, color, label, stroke_color)` where
+        `kind in ("solid", "dashed", "dotted", "heavy", "box", "pill", "hatch", "badge_check", "badge_cross", "circle")`.
+        Renders as a single crisp, auto-sized pure-vector SVG (`role="decor"`).
+        """
+        cid = cid or self._next_id("leg")
+        P = PALETTE
+        pad_x = 7.0 if frame else 2.0
+        pad_y = 4.0 if frame else 1.0
+        sw_w = 22.0  # swatch / wire width
+
+        measured: List[Tuple[str, str, str, str, float]] = []
+        for it in items:
+            ikind = str(it[0])
+            icol = str(it[1])
+            ilbl = str(it[2])
+            istr = str(it[3]) if (len(it) > 3 and it[3]) else (P["stroke"] if ikind in ("box", "pill", "hatch", "circle") else icol)
+            ew, _, _, _, _ = estimate_html_text_metrics(ilbl, font_size)
+            iw = (14.0 if ikind in ("box", "pill", "hatch", "circle", "badge_check", "badge_cross") else sw_w)
+            measured.append((ikind, icol, ilbl, istr, iw + 5.0 + ew + 4.0))
+
+        if orientation == "vertical":
+            svg_w = max(40.0, max((m[4] for m in measured), default=40.0) + 2.0 * pad_x)
+            svg_h = 2.0 * pad_y + len(measured) * item_h + max(0, len(measured) - 1) * 3.0
+        else:
+            svg_w = 2.0 * pad_x + sum(m[4] for m in measured) + max(0, len(measured) - 1) * gap
+            svg_h = 2.0 * pad_y + item_h
+
+        body: List[str] = []
+        if frame:
+            body.append(
+                f'<rect x="0.8" y="0.8" width="{svg_w - 1.6:.1f}" height="{svg_h - 1.6:.1f}" '
+                f'rx="4.0" fill="{fill or P["white"]}" stroke="{stroke or P["rule"]}" stroke-width="0.9"/>'
+            )
+
+        cur_x, cur_y = pad_x, pad_y
+        for idx, (ikind, icol, ilbl, istr, total_iw) in enumerate(measured):
+            cy = cur_y + item_h / 2.0
+            is_line = ikind in ("solid", "dashed", "dotted", "heavy")
+            w_sym = sw_w if is_line else 14.0
+            if is_line:
+                lsw = 2.3 if ikind == "heavy" else 1.35
+                dash = ' stroke-dasharray="4.2,2.6"' if ikind == "dashed" else (' stroke-dasharray="1.8,2.2"' if ikind == "dotted" else "")
+                body.append(f'<line x1="{cur_x:.1f}" y1="{cy:.1f}" x2="{cur_x + w_sym - 4.0:.1f}" y2="{cy:.1f}" stroke="{icol}" stroke-width="{lsw:.2f}"{dash}/>')
+                body.append(f'<polygon points="{cur_x + w_sym:.1f},{cy:.1f} {cur_x + w_sym - 5.2:.1f},{cy - 2.6:.1f} {cur_x + w_sym - 5.2:.1f},{cy + 2.6:.1f}" fill="{icol}"/>')
+            elif ikind == "hatch":
+                cid_h = f"lh_{idx}"
+                body.append(f'<clipPath id="{cid_h}"><rect x="{cur_x:.1f}" y="{cy - 5.0:.1f}" width="13.0" height="10.0" rx="1.8"/></clipPath>')
+                body.append(f'<rect x="{cur_x:.1f}" y="{cy - 5.0:.1f}" width="13.0" height="10.0" rx="1.8" fill="{icol}" stroke="none"/>')
+                hlines = "".join(f'<line x1="{cur_x + k:.1f}" y1="{cy + 6:.1f}" x2="{cur_x + k + 10:.1f}" y2="{cy - 6:.1f}" stroke="{istr}" stroke-width="1.1"/>' for k in (-6, -1, 4, 9))
+                body.append(f'<g clip-path="url(#{cid_h})">{hlines}</g>')
+                body.append(f'<rect x="{cur_x:.1f}" y="{cy - 5.0:.1f}" width="13.0" height="10.0" rx="1.8" fill="none" stroke="{istr}" stroke-width="1.0"/>')
+            elif ikind == "circle":
+                body.append(f'<circle cx="{cur_x + 6.5:.1f}" cy="{cy:.1f}" r="5.0" fill="{icol}" stroke="{istr}" stroke-width="1.05"/>')
+            elif ikind == "badge_check":
+                body.append(f'<circle cx="{cur_x + 6.5:.1f}" cy="{cy:.1f}" r="5.6" fill="{icol}" stroke="{istr}" stroke-width="0.9"/>')
+                body.append(f'<path d="M{cur_x + 3.8:.1f} {cy + 0.2:.1f}l1.9 2.0 3.7-3.9" stroke="{P["white"]}" stroke-width="1.5"/>')
+            elif ikind == "badge_cross":
+                body.append(f'<circle cx="{cur_x + 6.5:.1f}" cy="{cy:.1f}" r="5.6" fill="{icol}" stroke="{istr}" stroke-width="0.9"/>')
+                body.append(f'<path d="M{cur_x + 4.3:.1f} {cy - 2.2:.1f}l4.4 4.4M{cur_x + 8.7:.1f} {cy - 2.2:.1f}l-4.4 4.4" stroke="{P["white"]}" stroke-width="1.45"/>')
+            else:  # "box" or "pill"
+                rx = 5.0 if ikind == "pill" else 1.8
+                body.append(f'<rect x="{cur_x:.1f}" y="{cy - 5.0:.1f}" width="13.0" height="10.0" rx="{rx:.1f}" fill="{icol}" stroke="{istr}" stroke-width="1.0"/>')
+            body.append(
+                f'<text x="{cur_x + w_sym + 4.5:.1f}" y="{cy + font_size * 0.35:.1f}" text-anchor="start" '
+                f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" fill="{P["ink"]}">{ilbl}</text>'
+            )
+            if orientation == "vertical":
+                cur_y += item_h + 3.0
+            else:
+                cur_x += total_iw + gap
+
+        return self.add_icon(x, y, svg_w, svg_h, svg_wrap(svg_w, svg_h, "".join(body)), cid=cid, parent=parent, role="decor")
+
+    def add_phase_strip(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        phases: Sequence[Tuple[float, str, str]],
+        h: float = 18.0,
+        font_size: float = 8.8,
+        badge_color: Optional[str] = None,
+        font_color: Optional[str] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 Column-Aligned Phase Footer (`(I) Find set | (II) Probe filter | (III) Read flash`):
+        Modeled on CacheLib Figs. 10–11. `phases`: list of `(x_frac in 0..1, badge, label)`.
+        """
+        cid = cid or self._next_id("pstrip")
+        P = PALETTE
+        bc = badge_color or P["blue_dk"]
+        fc = font_color or P["ink"]
+        n = max(1, len(phases))
+        col_w = w / n
+        for idx, (xf, btxt, lbl) in enumerate(phases):
+            cx = x + float(xf) * w
+            tw = max(col_w * 0.94, estimate_html_text_metrics(f"{btxt} {lbl}", font_size)[0] + 10.0)
+            tx = max(x, min(x + w - tw, cx - tw / 2.0))
+            html_lbl = f"<b style='color:{bc};'>{btxt}</b> {lbl}" if btxt else lbl
+            self.add_text(
+                tx, y, tw, h, html_lbl, font_size=font_size, font_color=fc,
+                align="center", valign="middle", cid=f"{cid}_{idx}", parent=parent, role="decor",
+            )
+            if idx < n - 1:
+                sep_x = x + (float(xf) + float(phases[idx + 1][0])) * 0.5 * w
+                self.add_free_edge(
+                    (sep_x, y + 3.0), (sep_x, y + h - 3.0),
+                    stroke=P["rule"], stroke_width=0.9, end_arrow="none",
+                    rounded=False, role="decor", cid=f"{cid}_sep{idx}", parent=parent,
+                )
+        return f"{cid}_0"
+
+    # --------------------------------------------------------------------------
+    # 2. Authentic Domain Data-Structure Primitives (No Polygon Circus!)
+    # --------------------------------------------------------------------------
+    def add_struct_table(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        headers: Sequence[str],
+        rows: Sequence[Sequence[str]],
+        col_widths: Optional[Sequence[float]] = None,
+        header_fill: str = PALETTE["slate_bg"],
+        row_fills: Optional[Sequence[str]] = None,
+        stroke: str = PALETTE["stroke"],
+        cid: Optional[str] = None,
+        parent: str = "1",
+        font_size: float = 8.6,
+        role: str = "miniature",
+    ) -> str:
+        """
+        RetroInfer Fig 9 / Starling Fig 2 / SplitZip Fig 1 style structured record or
+        key-value table rendered as crisp pure-vector inline SVG.
+        """
+        cid = cid or self._next_id("tbl")
+        P = PALETTE
+        ncols = max(1, len(headers) if headers else (len(rows[0]) if rows else 1))
+        has_hdr = len(headers) > 0
+        total_rows = (1 if has_hdr else 0) + len(rows)
+        rh = (h - 2.0) / max(1, total_rows)
+        if col_widths is not None and len(col_widths) == ncols:
+            s = sum(col_widths) or 1.0
+            cws = [(cw / s) * (w - 2.0) for cw in col_widths]
+        else:
+            cws = [(w - 2.0) / ncols] * ncols
+
+        body: List[str] = [
+            f'<rect x="1" y="1" width="{w - 2:.1f}" height="{h - 2:.1f}" rx="2.5" fill="{P["white"]}" stroke="{stroke}" stroke-width="1.1"/>'
+        ]
+        cur_y = 1.0
+        if has_hdr:
+            body.append(
+                f'<rect x="1.5" y="{cur_y + 0.5:.1f}" width="{w - 3:.1f}" height="{rh - 0.5:.1f}" fill="{header_fill}" stroke="none"/>'
+            )
+            cx = 1.0
+            for ci, txt in enumerate(headers):
+                body.append(
+                    f'<text x="{cx + cws[ci]/2:.1f}" y="{cur_y + rh/2 + 3.0:.1f}" text-anchor="middle" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="700" fill="{P["ink"]}">{txt}</text>'
+                )
+                cx += cws[ci]
+            cur_y += rh
+            body.append(f'<line x1="1" y1="{cur_y:.1f}" x2="{w - 1:.1f}" y2="{cur_y:.1f}" stroke="{stroke}" stroke-width="1.0"/>')
+
+        for ri, row in enumerate(rows):
+            rfill = row_fills[ri] if (row_fills and ri < len(row_fills)) else (P["stone_lt"] if ri % 2 == 1 else P["white"])
+            body.append(f'<rect x="1.5" y="{cur_y:.1f}" width="{w - 3:.1f}" height="{max(1.0, rh - 0.5):.1f}" fill="{rfill}" stroke="none"/>')
+            cx = 1.0
+            for ci in range(ncols):
+                txt = row[ci] if ci < len(row) else ""
+                body.append(
+                    f'<text x="{cx + cws[ci]/2:.1f}" y="{cur_y + rh/2 + 3.0:.1f}" text-anchor="middle" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="400" fill="{P["ink_sub"]}">{txt}</text>'
+                )
+                cx += cws[ci]
+            cur_y += rh
+            if ri < len(rows) - 1:
+                body.append(f'<line x1="1" y1="{cur_y:.1f}" x2="{w - 1:.1f}" y2="{cur_y:.1f}" stroke="{P["rule"]}" stroke-width="0.8"/>')
+
+        # Vertical column dividers
+        cx = 1.0
+        for ci in range(ncols - 1):
+            cx += cws[ci]
+            body.append(f'<line x1="{cx:.1f}" y1="1" x2="{cx:.1f}" y2="{h - 1:.1f}" stroke="{P["rule"]}" stroke-width="0.8"/>')
+        # Re-stroke crisp outer frame
+        body.append(f'<rect x="1" y="1" width="{w - 2:.1f}" height="{h - 2:.1f}" rx="2.5" fill="none" stroke="{stroke}" stroke-width="1.1"/>')
+
+        return self.add_icon(x, y, w, h, svg_wrap(w, h, "".join(body)), cid=cid, parent=parent, role=role)
+
+    def add_memory_strip(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        segments: Sequence[Tuple[str, float, str]],
+        ticks: Optional[Sequence[Tuple[float, str]]] = None,
+        stroke: str = PALETTE["stroke"],
+        font_size: float = 8.8,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "miniature",
+        pointers: Optional[Sequence[Tuple]] = None,
+        top_pins: Optional[Sequence[Tuple]] = None,
+        tag_colors: Optional[Sequence[Optional[str]]] = None,
+        wavy_end: bool = False,
+    ) -> str:
+        """
+        v11 Upgraded Contiguous Byte / Bitfield / Slab Tape (FastLanes Figs. 6–7,
+        Midas Fig. 5, PolarDB-IMCI Fig. 7, ALP, LeCo):
+          - `segments`: list of `(label, weight, fill_hex)`.
+          - `ticks`: optional list of `(x_frac in 0..1, tick_label)` above the tape.
+          - `pointers` (v11): optional intra-strip offset arcs `(from_idx, to_idx)` or
+            `(from_idx, to_idx, side="top"|"bottom", label="", dashed=False, color=None)`.
+          - `top_pins` (v11): optional narrow-field pin callouts `(seg_idx, label)` or
+            `(seg_idx, label, color)` rendered with crisp open-circle stems above the strip.
+          - `tag_colors` (v11): optional per-segment color ribbon underneath the strip.
+          - `wavy_end` (v11): torn wavy right edge indicating variable-length payload.
+        100% backward compatible with v7–v10 calls when v11 kwargs are omitted.
+        """
+        cid = cid or self._next_id("mstrip")
+        P = PALETTE
+        ptr_list = list(pointers or [])
+        pin_list = list(top_pins or [])
+        has_top_ptrs = any((p[2] if len(p) > 2 else "top") == "top" for p in ptr_list)
+        has_bot_ptrs = any((p[2] if len(p) > 2 else "top") == "bottom" for p in ptr_list)
+        has_pins = len(pin_list) > 0
+        has_tags = bool(tag_colors)
+
+        tick_h = 13.0 if ticks else 0.0
+        top_extra = 19.0 if (has_pins or has_top_ptrs) else 0.0
+        bot_tag_h = 6.5 if has_tags else 0.0
+        bot_ptr_h = 19.0 if has_bot_ptrs else 0.0
+        bar_y = top_extra + tick_h + 1.0
+        bar_h = max(14.0, h - bar_y - bot_tag_h - bot_ptr_h - 1.5)
+        tot_w = sum(wt for _, wt, _ in segments) or 1.0
+        usable_w = (w - 5.0) if wavy_end else (w - 2.0)
+
+        body: List[str] = []
+        if ticks:
+            ty_tick = top_extra + tick_h - 2.5
+            for fx, tlbl in ticks:
+                tx = 1.0 + fx * usable_w
+                anchor = "start" if fx < 0.05 else ("end" if fx > 0.95 else "middle")
+                body.append(
+                    f'<text x="{tx:.1f}" y="{ty_tick:.1f}" text-anchor="{anchor}" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="8.0" fill="{P["ink_mut"]}">{tlbl}</text>'
+                )
+
+        seg_geom: List[Tuple[float, float]] = []
+        cx = 1.0
+        n_seg = len(segments)
+        for si, (lbl, wt, fc) in enumerate(segments):
+            sw = (wt / tot_w) * usable_w
+            seg_geom.append((cx, sw))
+            if wavy_end and si == n_seg - 1:
+                x0, x1, y0, y1 = cx, cx + sw, bar_y, bar_y + bar_h
+                ym1, ym2, ym3 = y0 + bar_h * 0.25, y0 + bar_h * 0.50, y0 + bar_h * 0.75
+                d_wavy = (
+                    f"M {x0:.1f} {y0:.1f} L {x1:.1f} {y0:.1f} "
+                    f"Q {x1 + 3.2:.1f} {ym1:.1f} {x1:.1f} {ym2:.1f} "
+                    f"Q {x1 - 3.2:.1f} {ym3:.1f} {x1:.1f} {y1:.1f} "
+                    f"L {x0:.1f} {y1:.1f} Z"
+                )
+                body.append(f'<path d="{d_wavy}" fill="{fc}" stroke="{stroke}" stroke-width="1.05"/>')
+            else:
+                body.append(f'<rect x="{cx:.1f}" y="{bar_y:.1f}" width="{sw:.1f}" height="{bar_h:.1f}" fill="{fc}" stroke="{stroke}" stroke-width="1.05"/>')
+            if lbl:
+                body.append(
+                    f'<text x="{cx + sw/2:.1f}" y="{bar_y + bar_h/2 + 3.1:.1f}" text-anchor="middle" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="{font_size:.1f}" font-weight="600" fill="{P["ink"]}">{lbl}</text>'
+                )
+            if has_tags and tag_colors and si < len(tag_colors) and tag_colors[si]:
+                body.append(
+                    f'<rect x="{cx + 0.6:.1f}" y="{bar_y + bar_h + 2.0:.1f}" width="{max(1.0, sw - 1.2):.1f}" height="4.0" '
+                    f'rx="1.0" fill="{tag_colors[si]}" stroke="none"/>'
+                )
+            cx += sw
+
+        # Open-circle pin callouts above narrow bitfields (Midas Fig. 5 / PolarDB-IMCI Fig. 7)
+        for pin in pin_list:
+            p_idx = max(0, min(n_seg - 1, int(pin[0])))
+            p_lbl = str(pin[1])
+            p_col = str(pin[2]) if (len(pin) > 2 and pin[2]) else P["ink_sub"]
+            sx0, sw_i = seg_geom[p_idx]
+            px = sx0 + sw_i / 2.0
+            y_stem_top = max(9.5, bar_y - 9.0)
+            body.append(f'<line x1="{px:.1f}" y1="{bar_y:.1f}" x2="{px:.1f}" y2="{y_stem_top:.1f}" stroke="{p_col}" stroke-width="0.95"/>')
+            body.append(f'<circle cx="{px:.1f}" cy="{bar_y:.1f}" r="2.0" fill="{P["white"]}" stroke="{p_col}" stroke-width="1.0"/>')
+            body.append(
+                f'<text x="{px:.1f}" y="{y_stem_top - 2.2:.1f}" text-anchor="middle" '
+                f'font-family="Helvetica,Arial,sans-serif" font-size="{max(7.6, font_size - 0.8):.1f}" font-weight="600" fill="{p_col}">{p_lbl}</text>'
+            )
+
+        # Intra-strip offset pointer arcs (FastLanes Figs. 6–7)
+        for ptr in ptr_list:
+            fi = max(0, min(n_seg - 1, int(ptr[0])))
+            ti = max(0, min(n_seg - 1, int(ptr[1])))
+            pside = str(ptr[2]) if len(ptr) > 2 else "top"
+            plbl = str(ptr[3]) if len(ptr) > 3 else ""
+            pdash = bool(ptr[4]) if len(ptr) > 4 else True
+            pcol = str(ptr[5]) if (len(ptr) > 5 and ptr[5]) else P["blue_dk"]
+            fx = seg_geom[fi][0] + seg_geom[fi][1] * 0.5
+            tx = seg_geom[ti][0] + (seg_geom[ti][1] * 0.18 if ti > fi else seg_geom[ti][1] * 0.82)
+            dash_attr = ' stroke-dasharray="3.2,2.0"' if pdash else ""
+            if pside == "bottom":
+                y_anc = bar_y + bar_h + (bot_tag_h if has_tags else 0.0)
+                y_ctrl = min(h - 2.0, y_anc + 16.0)
+                body.append(f'<circle cx="{fx:.1f}" cy="{y_anc:.1f}" r="2.1" fill="{pcol}" stroke="none"/>')
+                body.append(f'<path d="M {fx:.1f} {y_anc:.1f} Q {(fx+tx)/2:.1f} {y_ctrl:.1f} {tx:.1f} {y_anc + 2.2:.1f}" fill="none" stroke="{pcol}" stroke-width="1.15"{dash_attr}/>')
+                body.append(f'<polygon points="{tx:.1f},{y_anc:.1f} {tx - 2.5:.1f},{y_anc + 4.4:.1f} {tx + 2.5:.1f},{y_anc + 4.4:.1f}" fill="{pcol}"/>')
+                if plbl:
+                    body.append(
+                        f'<text x="{(fx+tx)/2:.1f}" y="{min(h - 1.0, (y_anc + y_ctrl)/2 + 6.5):.1f}" text-anchor="middle" '
+                        f'font-family="Helvetica,Arial,sans-serif" font-size="7.8" font-weight="600" fill="{pcol}">{plbl}</text>'
+                    )
+            else:
+                y_anc = bar_y
+                y_ctrl = max(2.0, y_anc - 17.0)
+                body.append(f'<circle cx="{fx:.1f}" cy="{y_anc:.1f}" r="2.1" fill="{pcol}" stroke="none"/>')
+                body.append(f'<path d="M {fx:.1f} {y_anc:.1f} Q {(fx+tx)/2:.1f} {y_ctrl:.1f} {tx:.1f} {y_anc - 2.2:.1f}" fill="none" stroke="{pcol}" stroke-width="1.15"{dash_attr}/>')
+                body.append(f'<polygon points="{tx:.1f},{y_anc:.1f} {tx - 2.5:.1f},{y_anc - 4.4:.1f} {tx + 2.5:.1f},{y_anc - 4.4:.1f}" fill="{pcol}"/>')
+                if plbl:
+                    body.append(
+                        f'<text x="{(fx+tx)/2:.1f}" y="{max(8.0, (y_anc + y_ctrl)/2 - 1.0):.1f}" text-anchor="middle" '
+                        f'font-family="Helvetica,Arial,sans-serif" font-size="7.8" font-weight="600" fill="{pcol}">{plbl}</text>'
+                    )
+
+        return self.add_icon(x, y, w, h, svg_wrap(w, h, "".join(body)), cid=cid, parent=parent, role=role)
+
+    def add_matrix_grid(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        rows: int = 4,
+        cols: int = 8,
+        cell_colors: Optional[Dict[Tuple[int, int], str]] = None,
+        cut_after_col: Optional[int] = None,
+        default_fill: str = PALETTE["white"],
+        skipped_fill: str = PALETTE["slate_lt"],
+        stroke: str = PALETTE["rule_dk"],
+        gap: float = 2.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "miniature",
+    ) -> str:
+        """
+        PDX / IBP / RaBitQ style 2D tile matrix (e.g., warp lanes x dims or bit-planes)
+        with optional vertical early-exit cut line (`cut_after_col`).
+        """
+        cid = cid or self._next_id("mgrid")
+        P = PALETTE
+        cell_colors = cell_colors or {}
+        extra_cut = 8.0 if cut_after_col is not None else 0.0
+        cw = (w - 2.0 - gap * (cols - 1) - extra_cut) / max(1, cols)
+        ch = (h - 2.0 - gap * (rows - 1)) / max(1, rows)
+        body: List[str] = []
+        for r in range(rows):
+            for c in range(cols):
+                shift = extra_cut if (cut_after_col is not None and c > cut_after_col) else 0.0
+                cx = 1.0 + c * (cw + gap) + shift
+                cy = 1.0 + r * (ch + gap)
+                is_skip = (cut_after_col is not None and c > cut_after_col)
+                fc = cell_colors.get((r, c), skipped_fill if is_skip else default_fill)
+                sc = P["rule"] if is_skip else stroke
+                dash = ' stroke-dasharray="2.5,2"' if is_skip else ""
+                body.append(f'<rect x="{cx:.1f}" y="{cy:.1f}" width="{cw:.1f}" height="{ch:.1f}" rx="1.5" fill="{fc}" stroke="{sc}" stroke-width="0.95"{dash}/>')
+        if cut_after_col is not None:
+            cut_x = 1.0 + (cut_after_col + 1) * (cw + gap) - gap / 2.0 + extra_cut / 2.0
+            body.append(f'<line x1="{cut_x:.1f}" y1="0" x2="{cut_x:.1f}" y2="{h:.1f}" stroke="{P["red"]}" stroke-width="1.4" stroke-dasharray="4,2.5"/>')
+        return self.add_icon(x, y, w, h, svg_wrap(w, h, "".join(body)), cid=cid, parent=parent, role=role)
+
+    def add_pill(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["slate_lt"],
+        stroke: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.0,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 8.8,
+        bold: bool = False,
+        role: str = "",
+    ) -> str:
+        """Subtle stadium-rounded tag or compact status node."""
+        return self.add_rect(
+            x, y, w, h, label=label, cid=cid or self._next_id("pill"), parent=parent,
+            fill=fill, stroke=stroke, stroke_width=stroke_width, arc_size=50,
+            font_color=font_color, font_size=font_size, bold=bold, role=role,
+        )
+
+    # --------------------------------------------------------------------------
+    # 3. Core Clean Rectangle (Modules, Cells, Timelines)
+    # --------------------------------------------------------------------------
+    def add_rect(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.1,
+        arc_size: int = 0,
+        dashed: bool = False,
+        hatch: str = "",
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.5,
+        bold: bool = False,
+        align: str = "center",
+        valign: str = "middle",
+        spacing: int = 2,
+        role: str = "",
+    ) -> str:
+        cid = cid or self._next_id("rect")
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"arcSize={arc_size}",
+            *self._text_style_tokens(font_color, font_size, bold, align, valign, spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if hatch:
+            st.extend(["fillStyle=hatch", f"hatchKind={hatch}"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    # --------------------------------------------------------------------------
+    # 4. Physical / Semantic Shapes (Use Purposefully, Never as Polygon Clutter!)
+    # --------------------------------------------------------------------------
+    def add_cylinder(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["coral_lt"],
+        top_fill: str = "",
+        stroke: str = PALETTE["coral_dk"],
+        stroke_width: float = 1.15,
+        cap_height: float = 10.5,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """3D database / NVMe / cold storage cylinder (reserve strictly for persistent storage)."""
+        cid = cid or self._next_id("cyl")
+        tf = top_fill or PALETTE["coral_mid"] if fill == PALETTE["coral_lt"] else (top_fill or fill)
+        st = [
+            "shape=cylinder3",
+            "boundedLbl=1",
+            "backgroundOutline=1",
+            f"size={cap_height:g}",
+            f"fillColor={fill}",
+            f"topFillColor={tf}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_cube(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        depth: float = 8.5,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["blue_mid"],
+        stroke: str = PALETTE["blue_dk"],
+        stroke_width: float = 1.15,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """3D isometric tensor / KV volume slab (reserve strictly for multi-dimensional tensors)."""
+        cid = cid or self._next_id("cube")
+        st = [
+            "shape=cube",
+            "boundedLbl=1",
+            "backgroundOutline=1",
+            "darkOpacity=0.05",
+            "darkOpacity2=0.11",
+            f"size={depth:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_document(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        fold: float = 10.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["stone_lt"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.1,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """Folded-corner document / raw log / catalog manifest (`shape=note`)."""
+        cid = cid or self._next_id("doc")
+        st = [
+            "shape=note",
+            "backgroundOutline=1",
+            "darkOpacity=0.06",
+            f"size={fold:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_stacked_cards(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        layers: int = 3,
+        offset: float = 4.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["blue_lt"],
+        back_fill: str = PALETTE["white"],
+        stroke: str = PALETTE["blue_dk"],
+        stroke_width: float = 1.1,
+        arc_size: int = 6,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """Offset stacked deck (`× L` layers or `× N` shards). Fits cleanly within `(x, y, w, h)`."""
+        cid = cid or self._next_id("stack")
+        layers = max(2, min(4, int(layers)))
+        dx = offset * (layers - 1)
+        fw, fh = max(12.0, w - dx), max(12.0, h - dx)
+        for k in range(layers - 1, 0, -1):
+            bx = x + k * offset
+            by = y + (layers - 1 - k) * offset
+            self.add_rect(
+                bx, by, fw, fh, label="", cid=f"{cid}_bg{k}", parent=parent,
+                fill=back_fill, stroke=stroke, stroke_width=max(0.9, stroke_width - 0.15),
+                arc_size=arc_size, role="decor",
+            )
+        front_st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            "semanticKind=stacked",
+            f"stackDx={dx:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"arcSize={arc_size}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if role:
+            front_st.append(f"role={role}")
+        return self._emit_vertex(cid, label, front_st, x, y + dx, fw, fh, parent)
+
+    def add_trapezoid(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        direction: str = "right",
+        inset: float = 10.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["amber_lt"],
+        stroke: str = PALETTE["amber_dk"],
+        stroke_width: float = 1.15,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 4,
+        role: str = "",
+    ) -> str:
+        """Funnel trapezoid (use SPARINGLY — only for genuine fan-in/fan-out narrowing/widening)."""
+        cid = cid or self._next_id("trap")
+        drawio_dir = {"right": "south", "left": "north", "down": "west", "up": "east"}.get(direction, "south")
+        st = [
+            "shape=trapezoid",
+            "perimeter=trapezoidPerimeter",
+            "fixedSize=1",
+            f"size={inset:g}",
+            f"direction={drawio_dir}",
+            f"trapDir={direction}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_hexagon(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        inset: float = 11.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["teal_lt"],
+        stroke: str = PALETTE["teal_dk"],
+        stroke_width: float = 1.15,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """Hexagonal policy/router node (use SPARINGLY to avoid polygon-circus clutter)."""
+        cid = cid or self._next_id("hex")
+        st = [
+            "shape=hexagon",
+            "perimeter=hexagonPerimeter2",
+            "fixedSize=1",
+            f"size={inset:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_diamond(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["amber_lt"],
+        stroke: str = PALETTE["amber_dk"],
+        stroke_width: float = 1.15,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 8.8,
+        bold: bool = True,
+        spacing: int = 2,
+        role: str = "",
+    ) -> str:
+        """Diamond decision branch (use SPARINGLY — only for genuine binary branch gates)."""
+        cid = cid or self._next_id("dia")
+        st = [
+            "rhombus",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_parallelogram(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        skew: float = 10.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["blue_lt"],
+        stroke: str = PALETTE["blue"],
+        stroke_width: float = 1.15,
+        dashed: bool = False,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+    ) -> str:
+        """Slanted parallelogram (use SPARINGLY — prefer clean styled arrows + inline labels)."""
+        cid = cid or self._next_id("para")
+        st = [
+            "shape=parallelogram",
+            "perimeter=parallelogramPerimeter",
+            "fixedSize=1",
+            f"size={skew:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", spacing),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_operator_node(
+        self,
+        cx: float,
+        cy: float,
+        symbol: str = "⊕",
+        r: float = 10.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.25,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 11.5,
+        role: str = "",
+    ) -> str:
+        """Compact inline operator circle (`⊕`, `⊗`, `∩`, `∑`) placed directly on wires."""
+        cid = cid or self._next_id("op")
+        st = [
+            "ellipse",
+            "aspect=fixed",
+            "semanticKind=operator",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, True, "center", "middle", 0),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, symbol, st, cx - r, cy - r, 2 * r, 2 * r, parent)
+
+    def add_icon_card(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str,
+        subtitle: str = "",
+        icon: str = "gpu",
+        icon_accent: Optional[str] = None,
+        icon_size: float = 22.0,
+        icon_well: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.15,
+        arc_size: int = 6,
+        title_color: str = PALETTE["ink"],
+        subtitle_color: str = PALETTE["ink_sub"],
+        title_size: float = 9.1,
+        subtitle_size: float = 8.0,
+        dashed: bool = False,
+        role: str = "",
+    ) -> str:
+        """
+        v6 Icon-Enhanced Module Card: crisp Morandi duotone icon neatly anchored inside the
+        left edge of a clean thin-bordered module box (1 logical actor, zero perched clutter).
+        Edges connect directly to the returned `cid`, and dragging the card in Draw.io moves
+        both the icon well and icon together.
+        """
+        cid = cid or self._next_id("icard")
+        well_pad = 7.0
+        well_sz = icon_size + 6.0 if icon_well else icon_size
+        left_pad = well_pad + well_sz + 5.0
+        lbl = f"<b style='color:{title_color};'>{title}</b>"
+        if subtitle:
+            lbl += f"<br/><span style='font-size:{subtitle_size:g}px;color:{subtitle_color};'>{subtitle}</span>"
+        st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            "semanticKind=icon_card",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"arcSize={arc_size}",
+            f"textLeftPad={left_pad:g}",
+            f"spacingLeft={left_pad:g}",
+            *self._text_style_tokens(title_color, title_size, False, "left", "middle", 3),
+        ]
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if role:
+            st.append(f"role={role}")
+        self._emit_vertex(cid, lbl, st, x, y, w, h, parent)
+
+        wy = max(2.0, (h - well_sz) / 2.0)
+        if icon_well:
+            well_fill = PALETTE["white"] if fill != PALETTE["white"] else PALETTE["stone_lt"]
+            self.add_rect(
+                well_pad, wy, well_sz, well_sz, label="", cid=f"{cid}_well", parent=cid,
+                fill=well_fill, stroke=PALETTE["rule"], stroke_width=0.75, arc_size=18, role="decor",
+            )
+            ix = well_pad + (well_sz - icon_size) / 2.0
+            iy = wy + (well_sz - icon_size) / 2.0
+        else:
+            ix, iy = well_pad, max(2.0, (h - icon_size) / 2.0)
+        self.add_icon(ix, iy, icon_size, icon_size, icon, accent=icon_accent, cid=f"{cid}_ico", parent=cid, role="decor")
+        return cid
+
+    def add_actor_node(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        icon: str = "user",
+        icon_accent: Optional[str] = None,
+        icon_size: float = 28.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        font_color: str = PALETTE["ink"],
+        font_size: float = 8.8,
+        bold: bool = True,
+        role: str = "",
+    ) -> str:
+        """
+        Borderless External Actor Node (PolarKV / Narwhal / RetroInfer style):
+        crisp 26-32px Morandi duotone icon above a compact 1-2 line label, with an invisible
+        anchor box (`cid`) so edges attach cleanly to all four sides without extra borders.
+        """
+        cid = cid or self._next_id("actor")
+        st = [
+            "rounded=1",
+            "semanticKind=actor_node",
+            "fillColor=none",
+            "strokeColor=none",
+            f"textTopPad={icon_size + 4.0:g}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "top", 1),
+        ]
+        if role:
+            st.append(f"role={role}")
+        self._emit_vertex(cid, label, st, x, y, w, h, parent)
+        ix = max(0.0, (w - icon_size) / 2.0)
+        self.add_icon(ix, 2.0, icon_size, icon_size, icon, accent=icon_accent, cid=f"{cid}_ico", parent=cid, role="decor")
+        return cid
+
+    def add_accent_callout(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        accent_color: str = PALETTE["blue"],
+        fill: str = PALETTE["stone_lt"],
+        bar_width: float = 3.0,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.2,
+        bold: bool = False,
+        align: str = "left",
+        valign: str = "middle",
+        spacing: int = 8,
+        icon: Optional[str] = None,
+        icon_accent: Optional[str] = None,
+        icon_size: float = 20.0,
+        role: str = "",
+    ) -> str:
+        """Borderless left-accent-stripe summary callout with optional inline Morandi icon."""
+        cid = cid or self._next_id("callout")
+        eff_spacing = min(spacing, 4) if icon else spacing
+        st = [
+            "shape=accentCallout",
+            f"accentColor={accent_color}",
+            f"barWidth={bar_width:g}",
+            f"fillColor={fill}",
+            "strokeColor=none",
+            *self._text_style_tokens(font_color, font_size, bold, align, valign, eff_spacing),
+        ]
+        if icon:
+            lpad = icon_size + 6.0
+            st.append(f"textLeftPad={lpad:g}")
+            st.append(f"spacingLeft={lpad:g}")
+        if role:
+            st.append(f"role={role}")
+        self._emit_vertex(cid, label, st, x, y, w, h, parent)
+        if icon:
+            self.add_icon(
+                bar_width + 6.0, max(2.0, (h - icon_size) / 2.0), icon_size, icon_size,
+                icon, accent=icon_accent, cid=f"{cid}_ico", parent=cid, role="decor",
+            )
+        return cid
+
+    def add_hardware_rail(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        icon: str,
+        title: str,
+        subtitle: str = "",
+        accent_color: str = PALETTE["rule_dk"],
+        title_color: Optional[str] = None,
+        icon_accent: Optional[str] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        icon_size: float = 26.0,
+    ) -> str:
+        """Borderless left-rail hardware tier header (icon + calm charcoal label + thin rule)."""
+        cid = cid or self._next_id("rail")
+        ix = x + (w - 4.0 - icon_size) / 2.0
+        txt_h = 30.0 if subtitle else 16.0
+        total_h = icon_size + 3.0 + txt_h
+        iy = y + max(2.0, (h - total_h) / 2.0)
+        self.add_icon(ix, iy, icon_size, icon_size, icon, accent=icon_accent, cid=f"{cid}_ico", parent=parent, role="decor")
+        lbl = f"<b>{title}</b>" + (f"<br/><span style='font-size:8.2px;color:{PALETTE['ink_sub']};'>{subtitle}</span>" if subtitle else "")
+        tcol = title_color if title_color is not None else PALETTE["ink"]
+        self.add_text(
+            x, iy + icon_size + 2.0, w - 5.0, txt_h + 4.0, lbl,
+            cid=f"{cid}_lbl", parent=parent, font_color=tcol, font_size=9.2, align="center", valign="top",
+        )
+        self.add_rect(
+            x + w - 3.0, y + 4.0, 2.2, max(10.0, h - 8.0), label="",
+            cid=f"{cid}_bar", parent=parent, fill=accent_color, stroke="none", arc_size=50, role="decor",
+        )
+        return f"{cid}_lbl"
+
+    def add_vector_strip(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        count: int = 6,
+        kind: str = "beads",
+        active_indices: Sequence[int] = (0, 1, 2),
+        ellipsis_at: Optional[int] = 4,
+        labels: Optional[Sequence[str]] = None,
+        fill_active: str = PALETTE["blue_mid"],
+        stroke_active: str = PALETTE["blue_dk"],
+        fill_idle: str = PALETTE["white"],
+        stroke_idle: str = PALETTE["rule_dk"],
+        frame_stroke: str = PALETTE["stroke"],
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """Vector bead strip (`[ ○ ○ ○ ... ○ ]`) or segmented cell strip."""
+        cid = cid or self._next_id("vstrip")
+        P = PALETTE
+        act = set(active_indices)
+        body: List[str] = []
+        if kind == "beads":
+            pad_x, pad_y = 5.0, 2.0
+            body.append(
+                f'<rect x="1" y="{pad_y:g}" width="{w - 2:g}" height="{h - 2*pad_y:g}" '
+                f'rx="{(h - 2*pad_y)/2.0:.1f}" fill="{P["white"]}" stroke="{frame_stroke}" stroke-width="1.05"/>'
+            )
+            step = (w - 2 * pad_x) / max(1, count)
+            r = min((h - 2 * pad_y) * 0.34, step * 0.38)
+            cy = h / 2.0
+            for i in range(count):
+                cx = pad_x + (i + 0.5) * step
+                if ellipsis_at is not None and i == ellipsis_at:
+                    for dx in (-3.2, 0.0, 3.2):
+                        body.append(f'<circle cx="{cx + dx:.1f}" cy="{cy:.1f}" r="1.0" fill="{P["ink_mut"]}"/>')
+                else:
+                    fa = fill_active if i in act else fill_idle
+                    sa = stroke_active if i in act else stroke_idle
+                    body.append(f'<circle cx="{cx:.1f}" cy="{cy:.1f}" r="{r:.1f}" fill="{fa}" stroke="{sa}" stroke-width="1.05"/>')
+                    if labels and i < len(labels) and labels[i]:
+                        body.append(
+                            f'<text x="{cx:.1f}" y="{cy + 3.0:.1f}" text-anchor="middle" '
+                            f'font-family="Helvetica,Arial,sans-serif" font-size="8.0" font-weight="700" fill="{P["ink"]}">{labels[i]}</text>'
+                        )
+        else:
+            cw = (w - 2.0) / max(1, count)
+            for i in range(count):
+                cx0 = 1.0 + i * cw
+                fa = fill_active if i in act else fill_idle
+                sa = stroke_active if i in act else frame_stroke
+                body.append(f'<rect x="{cx0:.1f}" y="1.5" width="{cw:.1f}" height="{h - 3.0:.1f}" fill="{fa}" stroke="{sa}" stroke-width="1.0"/>')
+                txt = "…" if (ellipsis_at is not None and i == ellipsis_at) else (labels[i] if labels and i < len(labels) else "")
+                if txt:
+                    body.append(
+                        f'<text x="{cx0 + cw/2:.1f}" y="{h/2 + 3.1:.1f}" text-anchor="middle" '
+                        f'font-family="Helvetica,Arial,sans-serif" font-size="8.4" font-weight="600" fill="{P["ink"]}">{txt}</text>'
+                    )
+        return self.add_icon(x, y, w, h, svg_wrap(w, h, "".join(body)), cid=cid, parent=parent, role=role or "miniature")
+
+    def add_graph_mini(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        nodes: Optional[Sequence[Tuple[float, float, str]]] = None,
+        edges: Optional[Sequence[Tuple[int, int, bool]]] = None,
+        node_r: float = 4.8,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """Miniature proximity graph / DAG / tree topology rendered as pure-vector SVG."""
+        cid = cid or self._next_id("graph")
+        P = PALETTE
+        if nodes is None:
+            # v12 strict 2-Hue default (steel-blue tonal ramp + single coral focus + neutral)
+            nodes = [
+                (0.14, 0.50, P["blue_ln"]),
+                (0.38, 0.22, P["blue_mid"]),
+                (0.42, 0.78, P["blue_lt"]),
+                (0.68, 0.30, P["coral_mid"]),
+                (0.66, 0.76, P["slate_bg"]),
+                (0.88, 0.50, P["blue_mid"]),
+            ]
+        if edges is None:
+            edges = [
+                (0, 1, False), (0, 2, False), (1, 2, False), (1, 3, False),
+                (2, 4, False), (3, 4, False), (3, 5, False), (4, 5, False),
+                (0, 5, True),
+            ]
+        px = [max(node_r + 2, min(w - node_r - 2, nx * w)) for nx, _, _ in nodes]
+        py = [max(node_r + 2, min(h - node_r - 2, ny * h)) for _, ny, _ in nodes]
+        body: List[str] = []
+        for u, v, is_hi in edges:
+            if is_hi:
+                mx, my = (px[u] + px[v]) / 2.0, min(py[u], py[v]) - min(14.0, h * 0.25)
+                body.append(
+                    f'<path d="M {px[u]:.1f} {py[u]:.1f} Q {mx:.1f} {max(2.0, my):.1f} {px[v]:.1f} {py[v]:.1f}" '
+                    f'stroke="{P["coral"]}" stroke-width="1.25" stroke-dasharray="3.5 2"/>'
+                )
+            else:
+                body.append(
+                    f'<line x1="{px[u]:.1f}" y1="{py[u]:.1f}" x2="{px[v]:.1f}" y2="{py[v]:.1f}" '
+                    f'stroke="{P["ink_mut"]}" stroke-width="1.1"/>'
+                )
+        for i, (_, _, col) in enumerate(nodes):
+            body.append(
+                f'<circle cx="{px[i]:.1f}" cy="{py[i]:.1f}" r="{node_r:.1f}" '
+                f'fill="{col}" stroke="{P["stroke"]}" stroke-width="1.15"/>'
+            )
+        return self.add_icon(x, y, w, h, svg_wrap(w, h, "".join(body)), cid=cid, parent=parent, role=role or "miniature")
+
+    # --------------------------------------------------------------------------
+    # 5. Text, Ellipses, Step Badges, Icons, Braces, Dividers & Edges
+    # --------------------------------------------------------------------------
+    def add_text(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.5,
+        bold: bool = False,
+        align: str = "center",
+        valign: str = "middle",
+        fill: str = "none",
+        role: str = "",
+    ) -> str:
+        cid = cid or self._next_id("txt")
+        st = [
+            "text",
+            f"fillColor={fill}",
+            "strokeColor=none",
+            *self._text_style_tokens(font_color, font_size, bold, align, valign, 1),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_ellipse(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        fill: str = PALETTE["white"],
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.15,
+        font_color: str = PALETTE["ink"],
+        font_size: float = 9.5,
+        bold: bool = True,
+        role: str = "",
+    ) -> str:
+        cid = cid or self._next_id("ell")
+        st = [
+            "ellipse",
+            "aspect=fixed",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", 1),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, label, st, x, y, w, h, parent)
+
+    def add_step_badge(
+        self,
+        cx: float,
+        cy: float,
+        num: str,
+        r: float = 8.5,
+        fill: str = PALETTE["badge"],
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """Muted charcoal numbered step circle rendered on top layer."""
+        return self.add_ellipse(
+            cx - r, cy - r, 2 * r, 2 * r, label=num, cid=cid, parent=parent,
+            fill=fill, stroke=PALETTE["white"], stroke_width=1.1,
+            font_color=PALETTE["white"], font_size=9.0, bold=True, role="badge",
+        )
+
+    def add_icon(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        icon_name_or_svg: str,
+        accent: Optional[str] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        cid = cid or self._next_id("ico")
+        svg_str = resolve_icon_svg(icon_name_or_svg, accent=accent)
+        uri = svg_to_drawio_uri(svg_str)
+        st = ["shape=image", "imageAspect=1", "aspect=fixed", "shadow=0", f"image={uri}"]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, "", st, x, y, w, h, parent)
+
+    def add_curly_brace(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        direction: str = "down",
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.1,
+        label: str = "",
+        label_w: float = 0.0,
+        label_h: float = 0.0,
+        label_gap: float = 3.0,
+        label_font_size: float = 9.0,
+        label_color: Optional[str] = None,
+        label_bold: bool = False,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v11 4-Direction Pure-Vector Curly Brace (`direction="down"|"up"|"left"|"right"`)
+        with optional attached `label` (Mooncake Fig. 1, Sarathi-Serve Fig. 7, Splitwise Fig. 11).
+        """
+        cid = cid or self._next_id("brace")
+        st = [
+            "shape=curlyBracket",
+            "fillColor=none",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"braceDir={direction}",
+            "role=decor",
+        ]
+        self._emit_vertex(cid, "", st, x, y, w, h, parent)
+        if label:
+            ew, eh, _, _, _ = estimate_html_text_metrics(label, label_font_size)
+            lw = float(label_w) if label_w > 0 else max(30.0, ew + 10.0)
+            lh = float(label_h) if label_h > 0 else max(15.0, eh + 4.0)
+            lcol = label_color or stroke
+            if direction == "right":
+                lx, ly, al, va = x + w + label_gap, y + (h - lh) / 2.0, "left", "middle"
+            elif direction == "left":
+                lx, ly, al, va = x - label_gap - lw, y + (h - lh) / 2.0, "right", "middle"
+            elif direction == "up":
+                lx, ly, al, va = x + (w - lw) / 2.0, y - label_gap - lh, "center", "bottom"
+            else:  # "down"
+                lx, ly, al, va = x + (w - lw) / 2.0, y + h + label_gap, "center", "top"
+            self.add_text(
+                lx, ly, lw, lh, label, cid=f"{cid}_lbl", parent=parent,
+                font_color=lcol, font_size=label_font_size, bold=label_bold,
+                align=al, valign=va, role="decor",
+            )
+        return cid
+
+    def add_divider(
+        self,
+        x0: float,
+        y0: float,
+        x1: float,
+        y1: float,
+        stroke: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.1,
+        dashed: bool = True,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        return self.add_free_edge(
+            (x0, y0), (x1, y1), stroke=stroke, stroke_width=stroke_width,
+            dashed=dashed, end_arrow="none", rounded=False, role="divider",
+            cid=cid, parent=parent,
+        )
+
+    def add_edge(
+        self,
+        source: str,
+        target: str,
+        exit_xy: Tuple[float, float] = (1.0, 0.5),
+        entry_xy: Tuple[float, float] = (0.0, 0.5),
+        waypoints: Optional[Sequence[Tuple[float, float]]] = None,
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.35,
+        dashed: bool = False,
+        end_arrow: str = "block",
+        start_arrow: str = "none",
+        orthogonal: bool = False,
+        curved: bool = False,
+        rounded: bool = True,
+        edge_label: str = "",
+        label_pos: float = 0.5,
+        label_offset: Tuple[float, float] = (0.0, -9.0),
+        label_bg: Optional[str] = None,
+        label_font_size: float = 8.8,
+        label_italic: bool = False,
+        label_color: Optional[str] = None,
+        curve_bulge: float = 18.0,
+        role: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        cid = cid or self._next_id("edge")
+        st = [
+            "edgeStyle=orthogonalEdgeStyle" if (orthogonal and not curved) else "edgeStyle=none",
+            "curved=1" if curved else ("rounded=1" if rounded else "rounded=0"),
+            "html=1",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"endArrow={end_arrow}",
+            f"endFill={1 if end_arrow != 'none' else 0}",
+            f"startArrow={start_arrow}",
+            f"startFill={1 if start_arrow != 'none' else 0}",
+            f"exitX={exit_xy[0]:g}",
+            f"exitY={exit_xy[1]:g}",
+            "exitDx=0",
+            "exitDy=0",
+            f"entryX={entry_xy[0]:g}",
+            f"entryY={entry_xy[1]:g}",
+            "entryDx=0",
+            "entryDy=0",
+        ]
+        if curved:
+            st.extend(["rounded=0", f"curveBulge={curve_bulge:g}"])
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if edge_label:
+            st.extend([
+                "fontFamily=Helvetica",
+                f"fontSize={label_font_size:g}",
+                f"fontColor={label_color or PALETTE['ink']}",
+                f"fontStyle={2 if label_italic else 0}",
+                f"labelBackgroundColor={label_bg or 'none'}",
+                f"labelPos={label_pos:g}",
+                f"labelOffX={label_offset[0]:g}",
+                f"labelOffY={label_offset[1]:g}",
+            ])
+        if role:
+            st.append(f"role={role}")
+        cell = ET.Element(
+            "mxCell",
+            {"id": cid, "value": edge_label, "style": ";".join(st) + ";", "edge": "1", "parent": parent, "source": source, "target": target},
+        )
+        geom = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
+        if waypoints:
+            arr = ET.SubElement(geom, "Array", {"as": "points"})
+            for wx, wy in waypoints:
+                ET.SubElement(arr, "mxPoint", {"x": f"{wx:g}", "y": f"{wy:g}"})
+        self.cells.append(cell)
+        return cid
+
+    def add_free_edge(
+        self,
+        p0: Tuple[float, float],
+        p1: Tuple[float, float],
+        waypoints: Optional[Sequence[Tuple[float, float]]] = None,
+        stroke: str = PALETTE["stroke"],
+        stroke_width: float = 1.35,
+        dashed: bool = False,
+        end_arrow: str = "block",
+        start_arrow: str = "none",
+        curved: bool = False,
+        rounded: bool = True,
+        edge_label: str = "",
+        label_pos: float = 0.5,
+        label_offset: Tuple[float, float] = (0.0, -9.0),
+        label_bg: Optional[str] = None,
+        label_font_size: float = 8.8,
+        label_italic: bool = False,
+        label_color: Optional[str] = None,
+        curve_bulge: float = 18.0,
+        role: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        cid = cid or self._next_id("fedge")
+        st = [
+            "edgeStyle=none",
+            "curved=1" if curved else ("rounded=1" if rounded else "rounded=0"),
+            "html=1",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"endArrow={end_arrow}",
+            f"endFill={1 if end_arrow != 'none' else 0}",
+            f"startArrow={start_arrow}",
+            f"startFill={1 if start_arrow != 'none' else 0}",
+        ]
+        if curved:
+            st.extend(["rounded=0", f"curveBulge={curve_bulge:g}"])
+        if dashed:
+            st.extend(["dashed=1", "dashPattern=5 3"])
+        if edge_label:
+            st.extend([
+                "fontFamily=Helvetica",
+                f"fontSize={label_font_size:g}",
+                f"fontColor={label_color or PALETTE['ink']}",
+                f"fontStyle={2 if label_italic else 0}",
+                f"labelBackgroundColor={label_bg or 'none'}",
+                f"labelPos={label_pos:g}",
+                f"labelOffX={label_offset[0]:g}",
+                f"labelOffY={label_offset[1]:g}",
+            ])
+        if role:
+            st.append(f"role={role}")
+        cell = ET.Element(
+            "mxCell",
+            {"id": cid, "value": edge_label, "style": ";".join(st) + ";", "edge": "1", "parent": parent},
+        )
+        geom = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
+        ET.SubElement(geom, "mxPoint", {"x": f"{p0[0]:g}", "y": f"{p0[1]:g}", "as": "sourcePoint"})
+        ET.SubElement(geom, "mxPoint", {"x": f"{p1[0]:g}", "y": f"{p1[1]:g}", "as": "targetPoint"})
+        if waypoints:
+            arr = ET.SubElement(geom, "Array", {"as": "points"})
+            for wx, wy in waypoints:
+                ET.SubElement(arr, "mxPoint", {"x": f"{wx:g}", "y": f"{wy:g}"})
+        self.cells.append(cell)
+        return cid
+
+    def to_xml_string(self) -> str:
+        mxfile = ET.Element("mxfile", {"host": "app.diagrams.net", "type": "device", "compressed": "false"})
+        diag = ET.SubElement(mxfile, "diagram", {"id": self.diagram_id, "name": self.name})
+        model = ET.SubElement(
+            diag,
+            "mxGraphModel",
+            {
+                "dx": "0", "dy": "0", "grid": "1", "gridSize": "10", "guides": "1",
+                "tooltips": "1", "connect": "1", "arrows": "1", "fold": "1", "page": "1",
+                "pageScale": "1", "pageWidth": str(self.width), "pageHeight": str(self.height),
+                "math": "0", "shadow": "0",
+            },
+        )
+        root = ET.SubElement(model, "root")
+        ET.SubElement(root, "mxCell", {"id": "0"})
+        ET.SubElement(root, "mxCell", {"id": "1", "parent": "0"})
+        for cell in self.cells:
+            root.append(cell)
+        raw = ET.tostring(mxfile, encoding="utf-8")
+        pretty = minidom.parseString(raw).toprettyxml(indent="  ", encoding="utf-8").decode("utf-8")
+        return "\n".join(ln for ln in pretty.splitlines() if ln.strip()) + "\n"
+
+
+# ==============================================================================
+# PARSER, GEOMETRY VALIDATOR, v5 ACADEMIC QUALITY AUDITOR & PURE-VECTOR RENDERER
+# ==============================================================================
+
+@dataclass
+class ParsedCell:
+    cid: str
+    value: str
+    style: Dict[str, str]
+    parent: str
+    is_vertex: bool
+    is_edge: bool
+    source: Optional[str] = None
+    target: Optional[str] = None
+    x: float = 0.0
+    y: float = 0.0
+    w: float = 0.0
+    h: float = 0.0
+    abs_x: float = 0.0
+    abs_y: float = 0.0
+    src_pt: Optional[Tuple[float, float]] = None
+    tgt_pt: Optional[Tuple[float, float]] = None
+    waypoints: List[Tuple[float, float]] = field(default_factory=list)
+
+
+def parse_style(style_str: str) -> Dict[str, str]:
+    out: Dict[str, str] = {}
+    for tok in style_str.split(";"):
+        tok = tok.strip()
+        if not tok:
+            continue
+        if "=" in tok:
+            k, v = tok.split("=", 1)
+            out[k.strip()] = v.strip()
+        else:
+            out[tok] = "1"
+    return out
+
+
+def parse_drawio(path: Path) -> Tuple[int, int, List[ParsedCell], Dict[str, ParsedCell]]:
+    tree = ET.parse(path)
+    root = tree.getroot()
+    assert root.tag == "mxfile", f"{path.name}: root tag must be <mxfile>"
+    diag = root.find("diagram")
+    assert diag is not None, f"{path.name}: missing <diagram>"
+    model = diag.find("mxGraphModel")
+    assert model is not None, f"{path.name}: compressed diagrams not supported; set compressed='false'"
+    pw = int(float(model.attrib["pageWidth"]))
+    ph = int(float(model.attrib["pageHeight"]))
+    groot = model.find("root")
+    assert groot is not None
+
+    cells: List[ParsedCell] = []
+    by_id: Dict[str, ParsedCell] = {}
+    for el in groot.findall("mxCell"):
+        cid = el.attrib["id"]
+        assert cid not in by_id, f"Duplicate mxCell id: {cid}"
+        pc = ParsedCell(
+            cid=cid,
+            value=el.attrib.get("value", ""),
+            style=parse_style(el.attrib.get("style", "")),
+            parent=el.attrib.get("parent", ""),
+            is_vertex=el.attrib.get("vertex") == "1",
+            is_edge=el.attrib.get("edge") == "1",
+            source=el.attrib.get("source"),
+            target=el.attrib.get("target"),
+        )
+        geom = el.find("mxGeometry")
+        if geom is not None:
+            pc.x = float(geom.attrib.get("x", "0"))
+            pc.y = float(geom.attrib.get("y", "0"))
+            pc.w = float(geom.attrib.get("width", "0"))
+            pc.h = float(geom.attrib.get("height", "0"))
+            for pt in geom.findall("mxPoint"):
+                role = pt.attrib.get("as", "")
+                px, py = float(pt.attrib["x"]), float(pt.attrib["y"])
+                if role == "sourcePoint":
+                    pc.src_pt = (px, py)
+                elif role == "targetPoint":
+                    pc.tgt_pt = (px, py)
+            arr = geom.find("Array[@as='points']")
+            if arr is not None:
+                for pt in arr.findall("mxPoint"):
+                    pc.waypoints.append((float(pt.attrib["x"]), float(pt.attrib["y"])))
+        cells.append(pc)
+        by_id[cid] = pc
+
+    assert "0" in by_id and "1" in by_id, "Missing mandatory root cells 0 and 1"
+
+    def resolve(cid: str) -> Tuple[float, float]:
+        c = by_id[cid]
+        if cid in ("0", "1") or c.parent in ("", "0", "1"):
+            return (c.x, c.y)
+        px, py = resolve(c.parent)
+        return (px + c.x, py + c.y)
+
+    for c in cells:
+        if c.is_vertex:
+            assert c.parent in by_id, f"Cell {c.cid} has invalid parent {c.parent}"
+            c.abs_x, c.abs_y = resolve(c.cid)
+        if c.is_edge:
+            assert c.parent in by_id, f"Edge {c.cid} has invalid parent {c.parent}"
+            if c.source is not None:
+                assert c.source in by_id, f"Edge {c.cid} invalid source {c.source}"
+            if c.target is not None:
+                assert c.target in by_id, f"Edge {c.cid} invalid target {c.target}"
+
+    return pw, ph, cells, by_id
+
+
+def classify_shape(c: ParsedCell) -> str:
+    if not c.is_vertex:
+        return "edge"
+    sem = c.style.get("semanticKind", "")
+    if sem == "bridge_banner":
+        return "bridge_banner"
+    role = c.style.get("role", "")
+    if role in ("decor", "badge", "zone", "subcaption") or c.style.get("overlay") == "1" or "text" in c.style:
+        return "non_actor"
+    sh = c.style.get("shape", "")
+    if sem:
+        return sem
+    if sh in ("mxgraph.arrows2.arrow", "mxgraph.arrows2.twoWayArrow"):
+        return "block_arrow"
+    if sh == "cloud":
+        return "cloud"
+    if sh == "mxgraph.flowchart.multi-document":
+        return "multi_doc"
+    if sh == "step":
+        return "chevron_flow"
+    if sh == "codeSnippet":
+        return "code_snippet"
+    if sh == "splitRect":
+        return "tree_node"
+    if sh == "doubleCircle":
+        return "state_node"
+    if sh == "zoomWedge":
+        return "non_actor"
+    if sh == "titledGroup":
+        return "titled_group"
+    if sh == "cylinder3":
+        return "cylinder"
+    if sh == "trapezoid":
+        return "trapezoid"
+    if sh == "hexagon":
+        return "hexagon"
+    if "rhombus" in c.style:
+        return "diamond"
+    if sh == "parallelogram":
+        return "parallelogram"
+    if sh == "cube":
+        return "cube"
+    if sh == "note":
+        return "document"
+    if sh == "accentCallout":
+        return "accent_callout"
+    if sh == "curlyBracket":
+        return "non_actor"
+    if sh == "image":
+        return "miniature" if role == "miniature" else "icon"
+    if "ellipse" in c.style:
+        return "ellipse"
+    if c.w <= 34.0 and c.h <= 34.0:
+        return "micro_cell"
+    return "clean_rect"
+
+
+def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[str, object]:
+    """
+    v12 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
+    Anti-Box-itis & Mechanism-Archetype Auditor (13 Gates — 100% backward compatible):
+      - vivid_color_warning: flags saturated fills (HSV sat > 0.35) or vivid/neon strokes (HSV sat > 0.72)
+      - hue_clutter_warning (v12): flags diagrams mixing >= 3 distinct perceptual hue sectors
+        (e.g., red + yellow + blue + green simultaneously! Enforces Strict <= 2-Hue discipline!)
+      - subcaption_position_warning: flags `(a)/(b)/(c)` captions placed at the top instead of below
+      - polygon_overuse_warning: flags > 3 decorative polygons (`hexagon`/`diamond`/`parallelogram`/`trapezoid`)
+      - complexity_warning: flags overcrowded figures (> 18 primary actors -> suggest splitting!)
+      - tiny_font_warning (v7): flags median rendered font < 5.3 pt or min leaf font < 4.5 pt at target LaTeX slot
+      - bloated_container_warning (v7): flags leaf containers whose vertical text fill < 44% (>56% empty vertical air!)
+      - cramped_container_warning (v7): flags leaf containers whose vertical text fill > 96% (clipping risk!)
+      - verbose_box_warning (v8): flags leaf boxes with > 12 words or >= 4 lines (SIGMOD/VLDB median = 3 words, 1-2 lines!)
+      - bullet_list_warning (v8): flags bullet lists (`•`) stuffed inside architecture boxes (published rate = 1.6%!)
+      - text_overload_warning (v8): flags overloaded diagrams with > 175 total words (published median = 71 words!)
+      - box_monotony_warning (v10): flags uniform box/icon-card monotony (box_like_ratio > 0.72, or
+        >= 5 icon_cards with icon_card_ratio > 0.50, or >= 8 actors with <= 2 distinct visual kinds)
+      - code_snippet_overload_warning (v11): flags bloated code snippets (> 10 lines inside a figure!)
+    """
+    pw, ph, cells, _ = parse_drawio(path)
+    eff_slot_pt = float(slot_pt) if slot_pt is not None else (485.0 if pw >= 600 else 236.0)
+    scale = eff_slot_pt / max(1.0, float(pw))
+
+    counts: Dict[str, int] = {}
+    vivid_fills: List[Tuple[str, str, float]] = []
+    vivid_strokes: List[Tuple[str, str, float]] = []
+    seen_strokes = set()
+    hue_sector_map: Dict[str, set] = {}
+    top_subcaps: List[Tuple[str, str, float]] = []
+
+    def _record_hue(hx: str) -> None:
+        sec = classify_hue_sector(hx)
+        if sec is not None:
+            hue_sector_map.setdefault(sec, set()).add(hx.strip().upper())
+    nested_groups = 0
+    split_stage_count = 0
+    stacked_container_count = 0
+    block_arrow_count = 0
+    curved_edge_count = 0
+    standalone_large_icons = 0
+    step_badge_count = 0
+
+    # v11 mechanism counters
+    sequence_count = 0
+    timeline_count = 0
+    contrast_pair_count = 0
+    slot_rail_count = 0
+    code_snippet_count = 0
+    tree_dag_count = 0
+    state_machine_count = 0
+    zoom_callout_count = 0
+    overloaded_code_snippets: List[Tuple[str, int]] = []
+
+    printed_fonts: List[float] = []
+    text_h_fills: List[float] = []
+    bloated_containers: List[Tuple[str, float, float]] = []
+    cramped_containers: List[Tuple[str, float, float]] = []
+    box_word_counts: List[int] = []
+    verbose_boxes: List[Tuple[str, int, int]] = []
+    bullet_boxes: List[str] = []
+    total_words = 0
+
+    for c in cells:
+        # v12 Hue-Harmony scan across ALL style colors, inline HTML colors & embedded SVGs
+        for ckey in ("fillColor", "headerFillColor", "topFillColor", "fillLeft", "fillRight", "accentColor", "strokeColor", "fontColor"):
+            col_v = c.style.get(ckey, "")
+            if col_v:
+                _record_hue(col_v)
+        if c.value:
+            for inline_hx in re.findall(r"color\s*:\s*(#[0-9a-fA-F]{6})\b", c.value, flags=re.I):
+                _record_hue(inline_hx)
+        img_uri = c.style.get("image", "")
+        if img_uri.startswith("data:image/svg+xml"):
+            if "," in img_uri:
+                b64_part = img_uri.split(",", 1)[1]
+                try:
+                    svg_txt = base64.b64decode(b64_part).decode("utf-8", errors="ignore")
+                    svg_hxs = re.findall(r'(?:fill|stroke)="(#[0-9a-fA-F]{6})"', svg_txt, flags=re.I)
+                    if c.style.get("role") == "miniature":
+                        for svg_hx in svg_hxs:
+                            _record_hue(svg_hx)
+                    else:
+                        # For 32x32 duotone icons, record only the icon's dominant chromatic hue
+                        # (ignores 1-2px decorative gold PCIe pins / LED dots while still catching
+                        # icons explicitly tinted with an extraneous accent family!)
+                        ico_counts: Dict[str, List[str]] = {}
+                        for svg_hx in svg_hxs:
+                            sec = classify_hue_sector(svg_hx)
+                            if sec is not None:
+                                ico_counts.setdefault(sec, []).append(svg_hx.strip().upper())
+                        if ico_counts:
+                            dom_sec, dom_hxs = max(ico_counts.items(), key=lambda kv: len(kv[1]))
+                            for dhx in dom_hxs:
+                                hue_sector_map.setdefault(dom_sec, set()).add(dhx)
+                except Exception:
+                    pass
+
+        for skey in ("strokeColor", "accentColor"):
+            sc = c.style.get(skey, "")
+            hsv = hex_hsv(sc)
+            if hsv is not None:
+                _, sat, val = hsv
+                if sat > 0.72 and val > 0.35 and sc.upper() not in seen_strokes:
+                    seen_strokes.add(sc.upper())
+                    vivid_strokes.append((c.cid, sc, round(sat, 2)))
+
+        if c.is_edge:
+            if c.style.get("curved") == "1":
+                curved_edge_count += 1
+            if c.value and c.style.get("role") not in ("badge", "decor"):
+                e_plain = re.sub(r"<br\s*/?>", " ", c.value, flags=re.I)
+                e_plain = re.sub(r"<[^>]+>", "", e_plain)
+                e_plain = e_plain.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").strip()
+                if e_plain:
+                    total_words += len([w for w in re.split(r"\s+", e_plain) if w])
+            continue
+
+        if not c.is_vertex:
+            continue
+        sem = c.style.get("semanticKind", "")
+        if c.style.get("role") == "badge":
+            step_badge_count += 1
+        if c.style.get("role") == "zone" or c.style.get("shape") == "titledGroup":
+            if c.style.get("stackBg") != "1" and sem not in ("sequence_diagram", "timeline_lanes", "tree_dag", "state_machine", "zoom_callout"):
+                nested_groups += 1
+            if sem == "split_stage":
+                split_stage_count += 1
+            elif sem == "stacked_container":
+                stacked_container_count += 1
+            elif sem == "sequence_diagram":
+                sequence_count += 1
+            elif sem == "timeline_lanes":
+                timeline_count += 1
+                t_fs = float(c.style.get("fontSize", "8.6"))
+                printed_fonts.append(t_fs * scale)
+            elif sem == "contrast_pair":
+                contrast_pair_count += 1
+            elif sem == "tree_dag":
+                tree_dag_count += 1
+            elif sem == "state_machine":
+                state_machine_count += 1
+            elif sem == "zoom_callout":
+                zoom_callout_count += 1
+
+        if sem == "slot_rail":
+            slot_rail_count += 1
+            sr_fs = float(c.style.get("fontSize", "8.8"))
+            printed_fonts.append(sr_fs * scale)
+        elif sem == "code_snippet":
+            code_snippet_count += 1
+            n_clines = int(float(c.style.get("codeLineCount", str(max(1, len((c.value or "").splitlines()))))))
+            if n_clines > 10:
+                overloaded_code_snippets.append((c.cid, n_clines))
+            cs_fs = float(c.style.get("fontSize", "8.6"))
+            printed_fonts.append(cs_fs * scale)
+
+        if (
+            c.style.get("shape") == "image"
+            and c.style.get("role") not in ("miniature", "decor")
+            and max(c.w, c.h) >= 24.0
+        ):
+            standalone_large_icons += 1
+
+        if c.style.get("role") not in ("badge", "decor") and (c.w * c.h) >= 400.0:
+            for key in ("fillColor", "headerFillColor", "topFillColor", "fillLeft", "fillRight"):
+                fc = c.style.get(key, "")
+                hsv = hex_hsv(fc)
+                if hsv is not None:
+                    _, sat, val = hsv
+                    if sat > 0.35 and val > 0.25:
+                        vivid_fills.append((c.cid, fc, round(sat, 2)))
+
+        plain_val = re.sub(r"<br\s*/?>", " ", c.value or "", flags=re.I)
+        plain_val = re.sub(r"<[^>]+>", "", plain_val)
+        plain_val = plain_val.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").strip()
+        if plain_val and c.style.get("role") not in ("badge", "decor"):
+            total_words += len([w for w in re.split(r"\s+", plain_val) if w])
+        if re.match(r"^\([a-d]\)\s+\S+", plain_val):
+            if c.abs_y < ph * 0.14:
+                top_subcaps.append((c.cid, plain_val[:36], round(c.abs_y, 1)))
+
+        kind = classify_shape(c)
+        # v7/v8/v10/v11 container-to-text, printed font & text-budget audit on leaf text containers
+        if (
+            kind in ("clean_rect", "icon_card", "accent_callout", "cylinder", "cube", "bridge_banner")
+            and c.style.get("role") not in ("badge", "decor", "zone")
+            and plain_val
+            and c.h >= 18.0
+        ):
+            base_fs = float(c.style.get("fontSize", "9.5"))
+            tw, th, n_lines, med_fs, min_fs = estimate_html_text_metrics(c.value, base_fs)
+            n_words = len([w for w in re.split(r"\s+", plain_val) if w])
+            box_word_counts.append(n_words)
+            if n_words > 12 or n_lines >= 4:
+                verbose_boxes.append((c.cid, n_words, n_lines))
+            if "•" in plain_val:
+                bullet_boxes.append(c.cid)
+            if n_lines > 0:
+                printed_fonts.append(med_fs * scale)
+                printed_fonts.append(min_fs * scale)
+                avail_h = c.h
+                if kind == "cylinder":
+                    avail_h = max(10.0, c.h - min(float(c.style.get("size", "10.5")), c.h * 0.28) * 1.1)
+                elif kind == "cube":
+                    avail_h = max(10.0, c.h - min(float(c.style.get("size", "8.5")), min(c.w, c.h) * 0.28))
+                h_fill = th / max(1.0, avail_h)
+                text_h_fills.append(h_fill)
+                if h_fill < 0.44:
+                    bloated_containers.append((c.cid, round(h_fill, 2), round(med_fs * scale, 2)))
+                elif h_fill > 0.96:
+                    cramped_containers.append((c.cid, round(h_fill, 2), round(med_fs * scale, 2)))
+        elif (
+            kind in ("icon_tile", "actor_node", "block_arrow", "cloud", "multi_doc", "seq_actor", "tree_node", "state_node")
+            and c.style.get("role") not in ("badge", "decor", "zone")
+            and plain_val
+        ):
+            # Pictorial silhouettes, sequence actors & graph/FSM nodes are exempt from bloated_container_warning,
+            # while still audited for printed font size, verbosity & bullet-list hygiene
+            base_fs = float(c.style.get("fontSize", "9.5"))
+            _, _, n_lines, med_fs, min_fs = estimate_html_text_metrics(c.value, base_fs)
+            n_words = len([w for w in re.split(r"\s+", plain_val) if w])
+            box_word_counts.append(n_words)
+            if n_words > 12 or n_lines >= 4:
+                verbose_boxes.append((c.cid, n_words, n_lines))
+            if "•" in plain_val:
+                bullet_boxes.append(c.cid)
+            if n_lines > 0:
+                printed_fonts.append(med_fs * scale)
+                printed_fonts.append(min_fs * scale)
+
+        if kind == "block_arrow":
+            block_arrow_count += 1
+            continue
+        if kind in ("edge", "non_actor", "micro_cell"):
+            continue
+        counts[kind] = counts.get(kind, 0) + 1
+
+    icon_cells = sum(
+        1 for c in cells
+        if c.is_vertex and c.style.get("shape") == "image" and c.style.get("role") != "miniature"
+    )
+    total = sum(counts.values())
+    deco_polys = sum(counts.get(k, 0) for k in ("hexagon", "diamond", "parallelogram", "trapezoid"))
+    med_pt = round(sorted(printed_fonts)[len(printed_fonts) // 2], 2) if printed_fonts else 0.0
+    min_pt = round(min(printed_fonts), 2) if printed_fonts else 0.0
+    med_hfill = round(sorted(text_h_fills)[len(text_h_fills) // 2], 2) if text_h_fills else 0.0
+    med_words = round(sorted(box_word_counts)[len(box_word_counts) // 2], 1) if box_word_counts else 0.0
+    max_words = max(box_word_counts) if box_word_counts else 0
+    tiny_warn = bool(printed_fonts) and (med_pt < 5.3 or min_pt < 4.5)
+
+    # v10/v11 Anti-Box-itis & Mechanism Richness metrics
+    clean_rects = counts.get("clean_rect", 0)
+    icon_cards = counts.get("icon_card", 0)
+    box_like_count = clean_rects + icon_cards
+    plain_rect_ratio = round(clean_rects / total, 3) if total > 0 else 0.0
+    box_like_ratio = round(box_like_count / total, 3) if total > 0 else 0.0
+    icon_card_ratio = round(icon_cards / total, 3) if total > 0 else 0.0
+    pictorial_icon_count = counts.get("icon_tile", 0) + counts.get("actor_node", 0) + standalone_large_icons
+    rich_kinds = (
+        "icon_tile", "actor_node", "slot_queue", "bridge_banner",
+        "cloud", "multi_doc", "chevron_flow", "cylinder", "cube", "document",
+        "stacked", "miniature", "accent_callout",
+        # v11 rich explanatory mechanism kinds
+        "seq_actor", "slot_rail", "code_snippet", "tree_node", "state_node",
+        "ring_buffer", "dimension_bar", "status_badge",
+    )
+    v11_mechanism_count = (
+        sequence_count + timeline_count + (1 if contrast_pair_count > 0 else 0)
+        + slot_rail_count + code_snippet_count + tree_dag_count
+        + state_machine_count + zoom_callout_count
+    )
+    rich_shape_count = (
+        sum(counts.get(k, 0) for k in rich_kinds)
+        + block_arrow_count
+        + split_stage_count
+        + stacked_container_count
+        + curved_edge_count
+        + sequence_count
+        + timeline_count
+        + zoom_callout_count
+    )
+    distinct_visual_kinds = (
+        len(counts)
+        + (1 if block_arrow_count > 0 else 0)
+        + (1 if split_stage_count > 0 else 0)
+        + (1 if stacked_container_count > 0 else 0)
+        + (1 if curved_edge_count > 0 else 0)
+        + (1 if sequence_count > 0 else 0)
+        + (1 if timeline_count > 0 else 0)
+        + (1 if contrast_pair_count > 0 else 0)
+        + (1 if zoom_callout_count > 0 else 0)
+    )
+    box_monotony_warn = bool(
+        total >= 6
+        and (
+            box_like_ratio > 0.72
+            or (icon_cards >= 5 and icon_card_ratio > 0.50)
+            or (total >= 8 and distinct_visual_kinds <= 2)
+        )
+    )
+
+    return {
+        "actor_count": total,
+        "nested_groups": nested_groups,
+        "icon_count": icon_cells,
+        "shape_counts": counts,
+        "decorative_polygons": deco_polys,
+        "vivid_fills": vivid_fills,
+        "vivid_strokes": vivid_strokes,
+        "top_subcaptions": top_subcaps,
+        "est_slot_pt": eff_slot_pt,
+        "est_printed_font_pt": med_pt,
+        "min_printed_font_pt": min_pt,
+        "median_text_h_fill": med_hfill,
+        "bloated_containers": bloated_containers,
+        "cramped_containers": cramped_containers,
+        "total_words": total_words,
+        "median_words_per_box": med_words,
+        "max_words_per_box": max_words,
+        "verbose_boxes": verbose_boxes,
+        "bullet_boxes": bullet_boxes,
+        "plain_rect_ratio": plain_rect_ratio,
+        "box_like_count": box_like_count,
+        "box_like_ratio": box_like_ratio,
+        "icon_card_ratio": icon_card_ratio,
+        "rich_shape_count": rich_shape_count,
+        "rich_idiom_count": rich_shape_count,
+        "v11_mechanism_count": v11_mechanism_count,
+        "step_badge_count": step_badge_count,
+        "sequence_count": sequence_count,
+        "timeline_count": timeline_count,
+        "contrast_pair_count": contrast_pair_count,
+        "slot_rail_count": slot_rail_count,
+        "code_snippet_count": code_snippet_count,
+        "tree_dag_count": tree_dag_count,
+        "state_machine_count": state_machine_count,
+        "zoom_callout_count": zoom_callout_count,
+        "overloaded_code_snippets": overloaded_code_snippets,
+        "pictorial_icon_count": pictorial_icon_count,
+        "block_arrow_count": block_arrow_count,
+        "curved_edge_count": curved_edge_count,
+        "split_stage_count": split_stage_count,
+        "stacked_container_count": stacked_container_count,
+        "distinct_visual_kinds": distinct_visual_kinds,
+        "hue_sectors": sorted(hue_sector_map.keys()),
+        "distinct_hue_sectors": len(hue_sector_map),
+        "hue_sector_details": {k: sorted(list(v))[:4] for k, v in sorted(hue_sector_map.items())},
+        "vivid_color_warning": (len(vivid_fills) > 0 or len(vivid_strokes) > 0),
+        "hue_clutter_warning": len(hue_sector_map) > 2,
+        "subcaption_position_warning": len(top_subcaps) > 0,
+        "polygon_overuse_warning": deco_polys > 3,
+        "complexity_warning": total > 18,
+        "tiny_font_warning": tiny_warn,
+        "bloated_container_warning": len(bloated_containers) > 0,
+        "cramped_container_warning": len(cramped_containers) > 0,
+        "verbose_box_warning": len(verbose_boxes) > 0,
+        "bullet_list_warning": len(bullet_boxes) > 0,
+        "text_overload_warning": total_words > 175,
+        "box_monotony_warning": box_monotony_warn,
+        "code_snippet_overload_warning": len(overloaded_code_snippets) > 0,
+    }
+
+
+def audit_shape_diversity(path: Path) -> Dict[str, object]:
+    """Backward-compatible wrapper returning v10 academic quality & anti-box-itis summary."""
+    q = audit_academic_quality(path)
+    return {
+        **q,
+        "plain_rect_ratio": q["plain_rect_ratio"],
+        "box_monotony_warning": q["box_monotony_warning"],
+    }
+
+
+def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]:
+    x, y, w, h = cell.abs_x, cell.abs_y, cell.w, cell.h
+    sh = cell.style.get("shape", "")
+    px, py = x + fx * w, y + fy * h
+    if cell.style.get("semanticKind") == "stacked" and abs(fx - 1.0) < 1e-6:
+        px += float(cell.style.get("stackDx", "0"))
+    elif sh == "parallelogram":
+        sk = min(float(cell.style.get("size", "10")), w * 0.25)
+        if abs(fx) < 1e-6:
+            px = x + sk * (1.0 - fy)
+        elif abs(fx - 1.0) < 1e-6:
+            px = x + w - sk * fy
+    elif sh == "trapezoid":
+        tdir = cell.style.get("trapDir", "")
+        if not tdir:
+            tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(cell.style.get("direction", "south"), "right")
+        ins = float(cell.style.get("size", "10"))
+        if tdir == "right" and abs(fy) < 1e-6:
+            py = y + min(ins, h * 0.28) * fx
+        elif tdir == "right" and abs(fy - 1.0) < 1e-6:
+            py = y + h - min(ins, h * 0.28) * fx
+        elif tdir == "left" and abs(fy) < 1e-6:
+            py = y + min(ins, h * 0.28) * (1.0 - fx)
+        elif tdir == "left" and abs(fy - 1.0) < 1e-6:
+            py = y + h - min(ins, h * 0.28) * (1.0 - fx)
+        elif tdir == "down" and abs(fx) < 1e-6:
+            px = x + min(ins, w * 0.25) * fy
+        elif tdir == "down" and abs(fx - 1.0) < 1e-6:
+            px = x + w - min(ins, w * 0.25) * fy
+    return (px, py)
+
+
+def compute_edge_polyline(edge: ParsedCell, by_id: Dict[str, ParsedCell]) -> List[Tuple[float, float]]:
+    ox, oy = (by_id[edge.parent].abs_x, by_id[edge.parent].abs_y) if edge.parent not in ("", "0", "1") else (0.0, 0.0)
+    if edge.source is not None:
+        s = by_id[edge.source]
+        ex, ey = float(edge.style.get("exitX", "0.5")), float(edge.style.get("exitY", "0.5"))
+        p0 = _shape_anchor(s, ex, ey)
+    else:
+        assert edge.src_pt is not None, f"Free edge {edge.cid} missing sourcePoint"
+        p0 = (ox + edge.src_pt[0], oy + edge.src_pt[1])
+
+    if edge.target is not None:
+        t = by_id[edge.target]
+        nx, ny = float(edge.style.get("entryX", "0.5")), float(edge.style.get("entryY", "0.5"))
+        p1 = _shape_anchor(t, nx, ny)
+    else:
+        assert edge.tgt_pt is not None, f"Free edge {edge.cid} missing targetPoint"
+        p1 = (ox + edge.tgt_pt[0], oy + edge.tgt_pt[1])
+
+    pts = [p0] + [(ox + wx, oy + wy) for wx, wy in edge.waypoints] + [p1]
+    if edge.style.get("edgeStyle") == "orthogonalEdgeStyle" and len(pts) == 2:
+        (x0, y0), (x1, y1) = p0, p1
+        if abs(x0 - x1) > 1.0 and abs(y0 - y1) > 1.0:
+            ey = float(edge.style.get("exitY", "0.5"))
+            if ey in (0.0, 1.0):
+                my = (y0 + y1) / 2.0
+                pts = [(x0, y0), (x0, my), (x1, my), (x1, y1)]
+            else:
+                mx = (x0 + x1) / 2.0
+                pts = [(x0, y0), (mx, y0), (mx, y1), (x1, y1)]
+    return pts
+
+
+def _seg_intersects_box(
+    p0: Tuple[float, float], p1: Tuple[float, float],
+    bx: float, by: float, bw: float, bh: float, margin: float = 1.5,
+) -> bool:
+    x0, y0 = p0
+    x1, y1 = p1
+    rx0, ry0, rx1, ry1 = bx + margin, by + margin, bx + bw - margin, by + bh - margin
+    if rx1 <= rx0 or ry1 <= ry0:
+        return False
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in [(-dx, x0 - rx0), (dx, rx1 - x0), (-dy, y0 - ry0), (dy, ry1 - y0)]:
+        if abs(p) < 1e-9:
+            if q < 0:
+                return False
+        else:
+            t = q / p
+            if p < 0:
+                if t > t1:
+                    return False
+                t0 = max(t0, t)
+            else:
+                if t < t0:
+                    return False
+                t1 = min(t1, t)
+    return t0 < t1 - 1e-6
+
+
+def validate_drawio(path: Path) -> List[str]:
+    """Validate XML, SVG icons (no raster/pattern/filter), OOB, sibling overlaps, and edge crossings."""
+    pw, ph, cells, by_id = parse_drawio(path)
+    issues: List[str] = []
+
+    verts = [c for c in cells if c.is_vertex]
+    for c in verts:
+        if c.abs_x < -0.5 or c.abs_y < -0.5 or c.abs_x + c.w > pw + 0.5 or c.abs_y + c.h > ph + 0.5:
+            issues.append(f"OOB: {c.cid} ({c.abs_x:.1f},{c.abs_y:.1f},{c.w:.1f},{c.h:.1f}) > ({pw},{ph})")
+        if c.style.get("shadow") == "1":
+            issues.append(f"SHADOW_FORBIDDEN: {c.cid} has shadow=1")
+        if c.style.get("shape") == "image":
+            uri = c.style.get("image", "")
+            if not (uri.startswith("data:image/svg+xml,") or uri.startswith("data:image/svg+xml;base64,")):
+                issues.append(f"NON_SVG_IMAGE: {c.cid} uses non-SVG image URI")
+            else:
+                b64 = uri.split(",", 1)[1]
+                try:
+                    raw = base64.b64decode(b64).decode("utf-8")
+                    ET.fromstring(raw)
+                    if "<image" in raw:
+                        issues.append(f"RASTER_IN_SVG: {c.cid} embeds raster <image>")
+                    if "<pattern" in raw:
+                        issues.append(f"PATTERN_IN_SVG: {c.cid} uses <pattern> (use <clipPath>+<line> for 0-raster PDF)")
+                    if "<filter" in raw:
+                        issues.append(f"FILTER_IN_SVG: {c.cid} uses <filter> (avoid rasterization)")
+                except Exception as exc:
+                    issues.append(f"INVALID_SVG_ICON: {c.cid} failed decode/parse ({exc})")
+
+    # Sibling overlap check (grouped by parent; skips decor/badge/zone/subcaption/overlay/text)
+    by_parent: Dict[str, List[ParsedCell]] = {}
+    for c in verts:
+        if c.style.get("role") in ("decor", "badge", "zone", "subcaption") or c.style.get("overlay") == "1" or "text" in c.style:
+            continue
+        by_parent.setdefault(c.parent, []).append(c)
+
+    for par, siblings in by_parent.items():
+        for i in range(len(siblings)):
+            a = siblings[i]
+            for j in range(i + 1, len(siblings)):
+                b = siblings[j]
+                ox = min(a.abs_x + a.w, b.abs_x + b.w) - max(a.abs_x, b.abs_x)
+                oy = min(a.abs_y + a.h, b.abs_y + b.h) - max(a.abs_y, b.abs_y)
+                if ox > 1.5 and oy > 1.5:
+                    issues.append(f"OVERLAP(parent={par}): {a.cid} overlaps {b.cid} by {ox:.1f}x{oy:.1f}px")
+
+    # Edge-crossing-shape check across non-zone shapes (samples Bezier curves for curved=1!)
+    def _ancestors(cid: Optional[str]) -> set:
+        out = set()
+        cur = cid
+        while cur and cur in by_id:
+            out.add(cur)
+            nxt = by_id[cur].parent
+            if nxt in ("", "0", "1") or nxt in out:
+                break
+            cur = nxt
+        return out
+
+    check_shapes = [c for grp in by_parent.values() for c in grp]
+    for e in cells:
+        if not e.is_edge or e.style.get("role") in ("decor", "divider"):
+            continue
+        if e.style.get("endArrow", "block") == "none" and e.style.get("startArrow", "none") == "none":
+            continue
+        raw_pts = compute_edge_polyline(e, by_id)
+        if e.style.get("curved") == "1":
+            _, pts = _build_edge_path_and_samples(
+                raw_pts, curved=True, rounded=False,
+                curve_bulge=float(e.style.get("curveBulge", "18.0")), samples_per_seg=8,
+            )
+        else:
+            pts = raw_pts
+        skip_ids = _ancestors(e.source) | _ancestors(e.target)
+        for k in range(len(pts) - 1):
+            for b in check_shapes:
+                if b.cid in skip_ids:
+                    continue
+                if _seg_intersects_box(pts[k], pts[k + 1], b.abs_x, b.abs_y, b.w, b.h, margin=1.5):
+                    issues.append(f"EDGE_CROSSES_SHAPE: edge {e.cid} seg {k} crosses {b.cid}")
+                    break
+
+    return issues
+
+
+def _rounded_polyline_path(pts: Sequence[Tuple[float, float]], radius: float = 5.0) -> str:
+    if len(pts) < 2:
+        return ""
+    if len(pts) == 2 or radius <= 0.0:
+        return f"M {pts[0][0]:.2f} {pts[0][1]:.2f} " + " ".join(f"L {px:.2f} {py:.2f}" for px, py in pts[1:])
+    out = [f"M {pts[0][0]:.2f} {pts[0][1]:.2f}"]
+    for i in range(1, len(pts) - 1):
+        p0, p1, p2 = pts[i - 1], pts[i], pts[i + 1]
+        v1 = (p0[0] - p1[0], p0[1] - p1[1])
+        v2 = (p2[0] - p1[0], p2[1] - p1[1])
+        l1, l2 = math.hypot(*v1), math.hypot(*v2)
+        if l1 < 1e-3 or l2 < 1e-3:
+            out.append(f"L {p1[0]:.2f} {p1[1]:.2f}")
+            continue
+        r = min(radius, l1 * 0.4, l2 * 0.4)
+        a = (p1[0] + v1[0] / l1 * r, p1[1] + v1[1] / l1 * r)
+        b = (p1[0] + v2[0] / l2 * r, p1[1] + v2[1] / l2 * r)
+        out.append(f"L {a[0]:.2f} {a[1]:.2f} Q {p1[0]:.2f} {p1[1]:.2f} {b[0]:.2f} {b[1]:.2f}")
+    out.append(f"L {pts[-1][0]:.2f} {pts[-1][1]:.2f}")
+    return " ".join(out)
+
+
+def _build_edge_path_and_samples(
+    pts: Sequence[Tuple[float, float]],
+    curved: bool = False,
+    rounded: bool = True,
+    curve_bulge: float = 18.0,
+    samples_per_seg: int = 10,
+) -> Tuple[str, List[Tuple[float, float]]]:
+    """Build pure-vector SVG path string + sampled polyline points for curved or straight edges."""
+    clean: List[Tuple[float, float]] = []
+    for pt in pts:
+        if not clean or math.hypot(pt[0] - clean[-1][0], pt[1] - clean[-1][1]) > 1e-3:
+            clean.append((float(pt[0]), float(pt[1])))
+    if len(clean) < 2:
+        return "", clean
+
+    if not curved:
+        d = _rounded_polyline_path(clean, radius=5.0 if rounded else 0.0)
+        return d, clean
+
+    if len(clean) == 2:
+        (x0, y0), (x1, y1) = clean[0], clean[1]
+        dx, dy = x1 - x0, y1 - y0
+        dist = max(1e-3, math.hypot(dx, dy))
+        nx, ny = -dy / dist, dx / dist
+        cx, cy = (x0 + x1) / 2.0 + nx * curve_bulge, (y0 + y1) / 2.0 + ny * curve_bulge
+        d = f"M {x0:.2f} {y0:.2f} Q {cx:.2f} {cy:.2f} {x1:.2f} {y1:.2f}"
+        n_s = max(8, samples_per_seg * 2)
+        samples: List[Tuple[float, float]] = []
+        for s in range(n_s + 1):
+            t = s / n_s
+            mt = 1.0 - t
+            samples.append((
+                mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+                mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+            ))
+        return d, samples
+
+    # Centripetal Catmull-Rom (alpha=0.5) -> C1 cubic Bezier segments (zero cusps/overshoot)
+    p_first = (2.0 * clean[0][0] - clean[1][0], 2.0 * clean[0][1] - clean[1][1])
+    p_last = (2.0 * clean[-1][0] - clean[-2][0], 2.0 * clean[-1][1] - clean[-2][1])
+    ext = [p_first] + clean + [p_last]
+    segs = [f"M {clean[0][0]:.2f} {clean[0][1]:.2f}"]
+    samples = [clean[0]]
+    for i in range(len(clean) - 1):
+        p0, p1, p2, p3 = ext[i], ext[i + 1], ext[i + 2], ext[i + 3]
+        d01 = max(1e-3, math.hypot(p1[0] - p0[0], p1[1] - p0[1]) ** 0.5)
+        d12 = max(1e-3, math.hypot(p2[0] - p1[0], p2[1] - p1[1]) ** 0.5)
+        d23 = max(1e-3, math.hypot(p3[0] - p2[0], p3[1] - p2[1]) ** 0.5)
+        m1x = d12 * ((p1[0] - p0[0]) / d01 - (p2[0] - p0[0]) / (d01 + d12) + (p2[0] - p1[0]) / d12)
+        m1y = d12 * ((p1[1] - p0[1]) / d01 - (p2[1] - p0[1]) / (d01 + d12) + (p2[1] - p1[1]) / d12)
+        m2x = d12 * ((p2[0] - p1[0]) / d12 - (p3[0] - p1[0]) / (d12 + d23) + (p3[0] - p2[0]) / d23)
+        m2y = d12 * ((p2[1] - p1[1]) / d12 - (p3[1] - p1[1]) / (d12 + d23) + (p3[1] - p2[1]) / d23)
+        c1 = (p1[0] + m1x / 3.0, p1[1] + m1y / 3.0)
+        c2 = (p2[0] - m2x / 3.0, p2[1] - m2y / 3.0)
+        segs.append(f"C {c1[0]:.2f} {c1[1]:.2f} {c2[0]:.2f} {c2[1]:.2f} {p2[0]:.2f} {p2[1]:.2f}")
+        for s in range(1, samples_per_seg + 1):
+            t = s / samples_per_seg
+            mt = 1.0 - t
+            bx = mt**3 * p1[0] + 3 * mt**2 * t * c1[0] + 3 * mt * t**2 * c2[0] + t**3 * p2[0]
+            by = mt**3 * p1[1] + 3 * mt**2 * t * c1[1] + 3 * mt * t**2 * c2[1] + t**3 * p2[1]
+            samples.append((bx, by))
+    return " ".join(segs), samples
+
+
+def _point_at_arc_fraction(samples: Sequence[Tuple[float, float]], frac: float) -> Tuple[float, float]:
+    """Return `(x, y)` at arc-length fraction `frac in [0, 1]` along `samples`."""
+    if not samples:
+        return (0.0, 0.0)
+    if len(samples) == 1:
+        return samples[0]
+    frac = max(0.0, min(1.0, float(frac)))
+    lens = [0.0]
+    for i in range(1, len(samples)):
+        lens.append(lens[-1] + math.hypot(samples[i][0] - samples[i - 1][0], samples[i][1] - samples[i - 1][1]))
+    total = lens[-1]
+    if total < 1e-6:
+        return samples[0]
+    target = frac * total
+    for i in range(1, len(samples)):
+        if lens[i] >= target:
+            seg_len = max(1e-6, lens[i] - lens[i - 1])
+            t = (target - lens[i - 1]) / seg_len
+            return (
+                samples[i - 1][0] + t * (samples[i][0] - samples[i - 1][0]),
+                samples[i - 1][1] + t * (samples[i][1] - samples[i - 1][1]),
+            )
+    return samples[-1]
+
+
+def _curly_brace_path(x: float, y: float, w: float, h: float, direction: str) -> str:
+    if direction == "right":
+        ym = y + h * 0.5
+        q = min(9.0, h * 0.14)
+        xl, xm, xr = x, x + w * 0.52, x + w
+        return (
+            f"M {xl:.1f} {y:.1f} Q {xm:.1f} {y:.1f} {xm:.1f} {y+q:.1f} "
+            f"L {xm:.1f} {ym-q:.1f} Q {xm:.1f} {ym:.1f} {xr:.1f} {ym:.1f} "
+            f"Q {xm:.1f} {ym:.1f} {xm:.1f} {ym+q:.1f} "
+            f"L {xm:.1f} {y+h-q:.1f} Q {xm:.1f} {y+h:.1f} {xl:.1f} {y+h:.1f}"
+        )
+    if direction == "left":
+        ym = y + h * 0.5
+        q = min(9.0, h * 0.14)
+        xr, xm, xl = x + w, x + w * 0.48, x
+        return (
+            f"M {xr:.1f} {y:.1f} Q {xm:.1f} {y:.1f} {xm:.1f} {y+q:.1f} "
+            f"L {xm:.1f} {ym-q:.1f} Q {xm:.1f} {ym:.1f} {xl:.1f} {ym:.1f} "
+            f"Q {xm:.1f} {ym:.1f} {xm:.1f} {ym+q:.1f} "
+            f"L {xm:.1f} {y+h-q:.1f} Q {xm:.1f} {y+h:.1f} {xr:.1f} {y+h:.1f}"
+        )
+    xm = x + w * 0.5
+    q = min(9.0, w * 0.12)
+    if direction == "down":
+        yt, ym, yb = y, y + h * 0.52, y + h
+        return (
+            f"M {x:.1f} {yt:.1f} Q {x:.1f} {ym:.1f} {x+q:.1f} {ym:.1f} "
+            f"L {xm-q:.1f} {ym:.1f} Q {xm:.1f} {ym:.1f} {xm:.1f} {yb:.1f} "
+            f"Q {xm:.1f} {ym:.1f} {xm+q:.1f} {ym:.1f} "
+            f"L {x+w-q:.1f} {ym:.1f} Q {x+w:.1f} {ym:.1f} {x+w:.1f} {yt:.1f}"
+        )
+    yb, ym, yt = y + h, y + h * 0.48, y
+    return (
+        f"M {x:.1f} {yb:.1f} Q {x:.1f} {ym:.1f} {x+q:.1f} {ym:.1f} "
+        f"L {xm-q:.1f} {ym:.1f} Q {xm:.1f} {ym:.1f} {xm:.1f} {yt:.1f} "
+        f"Q {xm:.1f} {ym:.1f} {xm+q:.1f} {ym:.1f} "
+        f"L {x+w-q:.1f} {ym:.1f} Q {x+w:.1f} {ym:.1f} {x+w:.1f} {yb:.1f}"
+    )
+
+
+def _syntax_highlight_html(line: str, lang: str) -> str:
+    """Deterministic Morandi syntax highlighting (zero neon colors, pure HTML spans)."""
+    P = PALETTE
+    esc = line.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    if lang == "plain":
+        return esc
+    # Split trailing inline comments first
+    comment_html = ""
+    c_pat = r"(--.*$)" if lang == "sql" else (r"(//.*$)" if lang == "c" else r"(#.*$)")
+    m_c = re.search(c_pat, esc)
+    if m_c and lang in ("sql", "python", "c", "cli"):
+        comment_html = f'<span style="color:{P["ink_mut"]};font-style:italic;">{m_c.group(1)}</span>'
+        esc = esc[: m_c.start()]
+
+    # Protect string literals via placeholders
+    strings: List[str] = []
+    def _str_sub(m: re.Match) -> str:
+        idx = len(strings)
+        strings.append(f'<span style="color:{P["teal_dk"]};">{m.group(0)}</span>')
+        return f"__STR{idx}__"
+    esc = re.sub(r"'[^']*'|\"[^\"]*\"", _str_sub, esc)
+
+    if lang == "sql":
+        kws = r"\b(SELECT|FROM|WHERE|GROUP|BY|ORDER|LIMIT|JOIN|INNER|LEFT|RIGHT|ON|CREATE|TABLE|INDEX|KEY|USING|AS|AND|OR|IN|WITH|VALUES|INSERT|INTO|UPDATE|SET|DESC|ASC)\b"
+        esc = re.sub(kws, lambda m: f'<b style="color:{P["blue_dk"]};">{m.group(0)}</b>', esc)
+        esc = re.sub(r"\b([A-Z_][A-Z0-9_]*)\s*(?=\()", lambda m: f'<b style="color:{P["plum_dk"]};">{m.group(1)}</b>', esc)
+    elif lang == "python":
+        esc = re.sub(r"(@[A-Za-z_][A-Za-z0-9_.]*)", lambda m: f'<b style="color:{P["coral_dk"]};">{m.group(1)}</b>', esc)
+        kws = r"\b(def|return|for|in|if|else|elif|with|as|import|from|async|await|class|True|False|None)\b"
+        esc = re.sub(kws, lambda m: f'<b style="color:{P["indigo_dk"]};">{m.group(0)}</b>', esc)
+        esc = re.sub(r"\b(fork|gen|select|parallelize)\b", lambda m: f'<b style="color:{P["blue_dk"]};">{m.group(0)}</b>', esc)
+    elif lang == "c":
+        kws = r"\b(struct|void|int|uint64_t|size_t|const|return|if|else|for|while|auto)\b"
+        esc = re.sub(kws, lambda m: f'<b style="color:{P["blue_dk"]};">{m.group(0)}</b>', esc)
+    elif lang == "json":
+        esc = re.sub(r"(__STR\d+__)\s*:", lambda m: f'<b>{m.group(1)}</b>:', esc)
+    elif lang == "cli":
+        esc = re.sub(r"^(\$\s*\S+)", lambda m: f'<b style="color:{P["blue_dk"]};">{m.group(1)}</b>', esc)
+        esc = re.sub(r"(--[a-zA-Z0-9_-]+)", lambda m: f'<span style="color:{P["indigo_dk"]};">{m.group(1)}</span>', esc)
+
+    for idx, sh in enumerate(strings):
+        esc = esc.replace(f"__STR{idx}__", sh)
+    return esc + comment_html
+
+
+def _inline_svg_data_uri(uri: str, x: float, y: float, w: float, h: float, uid_prefix: str) -> str:
+    b64 = uri.split(",", 1)[1]
+    raw = base64.b64decode(b64).decode("utf-8")
+    raw = re.sub(r"<\?xml[^>]*\?>", "", raw).strip()
+    raw = re.sub(r'id="([^"]+)"', lambda m: f'id="{uid_prefix}_{m.group(1)}"', raw)
+    raw = re.sub(r'url\(#([^)]+)\)', lambda m: f'url(#{uid_prefix}_{m.group(1)})', raw)
+    return re.sub(
+        r"<svg([^>]*)>",
+        lambda m: (
+            f'<svg x="{x:g}" y="{y:g}" width="{w:g}" height="{h:g}" '
+            + re.sub(r'\b(x|y|width|height)="[^"]*"', "", m.group(1)).strip()
+            + ">"
+        ),
+        raw,
+        count=1,
+    )
+
+
+def _poly_str(pts: Sequence[Tuple[float, float]]) -> str:
+    return " ".join(f"{px:.1f},{py:.1f}" for px, py in pts)
+
+
+def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, int], str]:
+    pw, ph, cells, by_id = parse_drawio(drawio_path)
+    edge_colors = sorted({c.style.get("strokeColor", PALETTE["stroke"]) for c in cells if c.is_edge})
+    defs = []
+    for col in edge_colors:
+        mid = re.sub(r"[^A-Za-z0-9]", "", col)
+        defs.append(
+            f'<marker id="arr_{mid}" viewBox="0 0 10 10" refX="8.5" refY="5" '
+            f'markerWidth="5.6" markerHeight="5.6" orient="auto-start-reverse">'
+            f'<path d="M 0 1 L 9 5 L 0 9 z" fill="{col}"/></marker>'
+        )
+
+    def render_vertex(c: ParsedCell) -> str:
+        sh = c.style.get("shape", "")
+        if sh == "image" and "image" in c.style:
+            return _inline_svg_data_uri(c.style["image"], c.abs_x, c.abs_y, c.w, c.h, c.cid)
+        if sh == "curlyBracket":
+            bdir = c.style.get("braceDir", "down")
+            stroke = c.style.get("strokeColor", PALETTE["stroke"])
+            sw = float(c.style.get("strokeWidth", "1.1"))
+            return f'<path d="{_curly_brace_path(c.abs_x, c.abs_y, c.w, c.h, bdir)}" fill="none" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linecap="round"/>'
+
+        fill = c.style.get("fillColor", "none")
+        hatch = c.style.get("hatchKind", "")
+        stroke = c.style.get("strokeColor", "none")
+        sw = float(c.style.get("strokeWidth", "1.1"))
+        dash_pat = c.style.get("dashPattern", "5 3").replace(" ", ",")
+        dash_attr = f' stroke-dasharray="{dash_pat}"' if c.style.get("dashed") == "1" else ""
+        parts: List[str] = []
+
+        x, y, w, h = c.abs_x, c.abs_y, c.w, c.h
+        tx, ty, tw, th = x, y, w, h
+
+        if sh == "titledGroup":
+            hh = min(float(c.style.get("headerHeight", "20")), h * 0.45)
+            hfill = c.style.get("headerFillColor", PALETTE["amber_mid"])
+            arc_pct = float(c.style.get("arcSize", "5"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 6.0) if c.style.get("rounded") == "1" else 0.0
+            clip_id = f"clip_tg_{c.cid}"
+            parts.append(
+                f'<clipPath id="{clip_id}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}"/></clipPath>'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="{fill}" stroke="none"/>'
+                f'<g clip-path="url(#{clip_id})">'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{hh:.1f}" fill="{hfill}" stroke="none"/>'
+                f'<line x1="{x:.1f}" y1="{y + hh:.1f}" x2="{x + w:.1f}" y2="{y + hh:.1f}" stroke="{stroke}" stroke-width="{max(0.8, sw - 0.15):.2f}" stroke-opacity="0.75"/>'
+                f'</g>'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw:.2f}"/>'
+            )
+            tx, ty, tw, th = x + 2.0, y, w - 4.0, hh
+
+        elif sh == "cylinder3":
+            cap = min(float(c.style.get("size", "10.5")), h * 0.28)
+            ry, rx = cap / 2.0, w / 2.0
+            cx, top_y, bot_y = x + rx, y + ry, y + h - ry
+            top_fill = c.style.get("topFillColor", fill)
+            body_d = (
+                f"M {x:.1f} {top_y:.1f} L {x:.1f} {bot_y:.1f} "
+                f"A {rx:.1f} {ry:.1f} 0 0 0 {x+w:.1f} {bot_y:.1f} "
+                f"L {x+w:.1f} {top_y:.1f} Z"
+            )
+            parts.append(f'<path d="{body_d}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+            parts.append(f'<ellipse cx="{cx:.1f}" cy="{top_y:.1f}" rx="{rx:.1f}" ry="{ry:.1f}" fill="{top_fill}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+            parts.append(f'<path d="M {x+2:.1f} {top_y+ry*0.9:.1f} A {max(1,rx-2):.1f} {max(1,ry*0.85):.1f} 0 0 0 {x+w-2:.1f} {top_y+ry*0.9:.1f}" fill="none" stroke="{stroke}" stroke-opacity="0.20" stroke-width="0.85"/>')
+            ty, th = y + cap * 0.9, h - cap * 1.1
+
+        elif sh == "trapezoid":
+            tdir = c.style.get("trapDir", "")
+            if not tdir:
+                tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(c.style.get("direction", "south"), "right")
+            ins = float(c.style.get("size", "10"))
+            if tdir == "right":
+                dy = min(ins, h * 0.28)
+                pts = [(x, y), (x + w, y + dy), (x + w, y + h - dy), (x, y + h)]
+                tx, tw = x + 3, w - 6
+            elif tdir == "left":
+                dy = min(ins, h * 0.28)
+                pts = [(x, y + dy), (x + w, y), (x + w, y + h), (x, y + h - dy)]
+                tx, tw = x + 3, w - 6
+            elif tdir == "down":
+                dx = min(ins, w * 0.25)
+                pts = [(x, y), (x + w, y), (x + w - dx, y + h), (x + dx, y + h)]
+                tx, tw = x + dx * 0.5, w - dx
+            else:
+                dx = min(ins, w * 0.25)
+                pts = [(x + dx, y), (x + w - dx, y), (x + w, y + h), (x, y + h)]
+                tx, tw = x + dx * 0.5, w - dx
+            parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
+
+        elif sh == "hexagon":
+            ins = min(float(c.style.get("size", "11")), w * 0.28)
+            pts = [
+                (x + ins, y), (x + w - ins, y), (x + w, y + h / 2.0),
+                (x + w - ins, y + h), (x + ins, y + h), (x, y + h / 2.0),
+            ]
+            parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
+            tx, tw = x + ins * 0.7, w - ins * 1.4
+
+        elif "rhombus" in c.style:
+            pts = [(x + w / 2.0, y), (x + w, y + h / 2.0), (x + w / 2.0, y + h), (x, y + h / 2.0)]
+            parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
+            tx, tw = x + w * 0.14, w * 0.72
+
+        elif sh == "parallelogram":
+            sk = min(float(c.style.get("size", "10")), w * 0.25)
+            pts = [(x + sk, y), (x + w, y), (x + w - sk, y + h), (x, y + h)]
+            parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
+            tx, tw = x + sk * 0.65, w - sk * 1.3
+
+        elif sh == "cube":
+            d = min(float(c.style.get("size", "8.5")), min(w, h) * 0.28)
+            front = [(x, y + d), (x + w - d, y + d), (x + w - d, y + h), (x, y + h)]
+            top_f = [(x, y + d), (x + d, y), (x + w, y), (x + w - d, y + d)]
+            right_f = [(x + w - d, y + d), (x + w, y), (x + w, y + h - d), (x + w - d, y + h)]
+            parts.append(f'<polygon points="{_poly_str(front)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+            parts.append(f'<polygon points="{_poly_str(top_f)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+            parts.append(f'<polygon points="{_poly_str(top_f)}" fill="#000000" fill-opacity="0.04" stroke="none"/>')
+            parts.append(f'<polygon points="{_poly_str(right_f)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+            parts.append(f'<polygon points="{_poly_str(right_f)}" fill="#000000" fill-opacity="0.10" stroke="none"/>')
+            tx, ty, tw, th = x, y + d, w - d, h - d
+
+        elif sh == "note":
+            fl = min(float(c.style.get("size", "10")), min(w, h) * 0.3)
+            body = [(x, y), (x + w - fl, y), (x + w, y + fl), (x + w, y + h), (x, y + h)]
+            ear = [(x + w - fl, y), (x + w - fl, y + fl), (x + w, y + fl)]
+            parts.append(f'<polygon points="{_poly_str(body)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
+            parts.append(f'<polygon points="{_poly_str(ear)}" fill="#000000" fill-opacity="0.07" stroke="{stroke}" stroke-width="{max(0.85, sw - 0.15):.2f}" stroke-linejoin="round"/>')
+            tx, tw = x + 2, w - 4
+
+        elif sh == "accentCallout":
+            ac = c.style.get("accentColor", PALETTE["blue"])
+            bw = float(c.style.get("barWidth", "3.0"))
+            if fill != "none":
+                parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="3.0" ry="3.0" fill="{fill}" stroke="none"/>')
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{bw:.1f}" height="{h:.1f}" rx="1.5" ry="1.5" fill="{ac}" stroke="none"/>')
+            tx, tw = x + bw + 3.0, max(1.0, w - bw - 4.0)
+
+        elif sh == "splitStage":
+            arc_pct = float(c.style.get("arcSize", "12"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 14.0) if c.style.get("rounded", "1") == "1" else 0.0
+            parts.append(
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+                f'rx="{rx:.1f}" ry="{rx:.1f}" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="{sw:.2f}"{dash_attr}/>'
+            )
+            tx, ty, tw, th = x + 3.0, y + 3.0, max(1.0, w - 6.0), max(1.0, h - 6.0)
+
+        elif sh in ("mxgraph.arrows2.arrow", "mxgraph.arrows2.twoWayArrow"):
+            adir = c.style.get("arrowDir", "")
+            if not adir:
+                adir = {"east": "right", "west": "left", "south": "down", "north": "up"}.get(
+                    c.style.get("direction", "east"), "right"
+                )
+            sr = max(0.18, min(0.82, float(c.style.get("shaftRatio", "0.45"))))
+            hr = max(0.15, min(0.75, float(c.style.get("headRatio", "0.42"))))
+            dbl = (sh == "mxgraph.arrows2.twoWayArrow")
+            if adir in ("right", "left"):
+                head = min(w * hr * (0.72 if dbl else 1.0), w * (0.38 if dbl else 0.72), h * 0.75)
+                sy0 = y + h * (1.0 - sr) / 2.0
+                sy1 = y + h * (1.0 + sr) / 2.0
+                ym = y + h / 2.0
+                if dbl:
+                    pts = [
+                        (x, ym), (x + head, y), (x + head, sy0), (x + w - head, sy0),
+                        (x + w - head, y), (x + w, ym), (x + w - head, y + h),
+                        (x + w - head, sy1), (x + head, sy1), (x + head, y + h),
+                    ]
+                    tx, tw = x + head * 0.7, max(1.0, w - 1.4 * head)
+                elif adir == "right":
+                    pts = [
+                        (x, sy0), (x + w - head, sy0), (x + w - head, y), (x + w, ym),
+                        (x + w - head, y + h), (x + w - head, sy1), (x, sy1),
+                    ]
+                    tx, tw = x + 2.0, max(1.0, w - head * 0.65 - 2.0)
+                else:
+                    pts = [
+                        (x, ym), (x + head, y), (x + head, sy0), (x + w, sy0),
+                        (x + w, sy1), (x + head, sy1), (x + head, y + h),
+                    ]
+                    tx, tw = x + head * 0.65, max(1.0, w - head * 0.65 - 2.0)
+            else:
+                head = min(h * hr * (0.72 if dbl else 1.0), h * (0.38 if dbl else 0.72), w * 0.75)
+                sx0 = x + w * (1.0 - sr) / 2.0
+                sx1 = x + w * (1.0 + sr) / 2.0
+                xm = x + w / 2.0
+                if dbl:
+                    pts = [
+                        (xm, y), (x + w, y + head), (sx1, y + head), (sx1, y + h - head),
+                        (x + w, y + h - head), (xm, y + h), (x, y + h - head),
+                        (sx0, y + h - head), (sx0, y + head), (x, y + head),
+                    ]
+                    ty, th = y + head * 0.7, max(1.0, h - 1.4 * head)
+                elif adir == "down":
+                    pts = [
+                        (sx0, y), (sx1, y), (sx1, y + h - head), (x + w, y + h - head),
+                        (xm, y + h), (x, y + h - head), (sx0, y + h - head),
+                    ]
+                    ty, th = y + 2.0, max(1.0, h - head * 0.65 - 2.0)
+                else:
+                    pts = [
+                        (xm, y), (x + w, y + head), (sx1, y + head), (sx1, y + h),
+                        (sx0, y + h), (sx0, y + head), (x, y + head),
+                    ]
+                    ty, th = y + head * 0.65, max(1.0, h - head * 0.65 - 2.0)
+            parts.append(
+                f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>'
+            )
+
+        elif sh == "cloud":
+            # Canonical Draw.io mxCloud cubic Bezier contour scaled to (x, y, w, h)
+            def _cp(fx: float, fy: float) -> str:
+                return f"{x + fx * w:.1f} {y + fy * h:.1f}"
+            cloud_d = (
+                f"M {_cp(0.25, 0.25)} "
+                f"C {_cp(0.05, 0.25)} {_cp(0.00, 0.50)} {_cp(0.16, 0.55)} "
+                f"C {_cp(0.00, 0.66)} {_cp(0.18, 0.90)} {_cp(0.31, 0.80)} "
+                f"C {_cp(0.40, 1.00)} {_cp(0.70, 1.00)} {_cp(0.80, 0.80)} "
+                f"C {_cp(1.00, 0.80)} {_cp(1.00, 0.60)} {_cp(0.875, 0.50)} "
+                f"C {_cp(1.00, 0.30)} {_cp(0.80, 0.10)} {_cp(0.625, 0.20)} "
+                f"C {_cp(0.50, 0.05)} {_cp(0.30, 0.05)} {_cp(0.25, 0.25)} Z"
+            )
+            parts.append(
+                f'<path d="{cloud_d}" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>'
+            )
+            tx, ty, tw, th = x + w * 0.16, y + h * 0.20, w * 0.68, h * 0.62
+
+        elif sh == "mxgraph.flowchart.multi-document":
+            n_l = max(2, min(4, int(float(c.style.get("docLayers", "3")))))
+            d_off = float(c.style.get("docOffset", "4.0"))
+            dx_tot = d_off * (n_l - 1)
+            fw = max(14.0, w - dx_tot)
+            fh = max(14.0, h - dx_tot)
+            bfill = c.style.get("backFillColor", PALETTE["white"])
+            wave_h = min(7.0, fh * 0.18)
+
+            def _doc_path(px: float, py: float, pw_i: float, ph_i: float) -> str:
+                yb = py + ph_i - wave_h * 0.55
+                return (
+                    f"M {px:.1f} {py:.1f} L {px + pw_i:.1f} {py:.1f} L {px + pw_i:.1f} {yb:.1f} "
+                    f"Q {px + pw_i * 0.75:.1f} {yb - wave_h:.1f} {px + pw_i * 0.50:.1f} {yb:.1f} "
+                    f"Q {px + pw_i * 0.25:.1f} {yb + wave_h:.1f} {px:.1f} {yb:.1f} Z"
+                )
+
+            for k in range(n_l - 1, 0, -1):
+                bx = x + k * d_off
+                by = y + (n_l - 1 - k) * d_off
+                parts.append(
+                    f'<path d="{_doc_path(bx, by, fw, fh)}" fill="{bfill}" stroke="{stroke}" '
+                    f'stroke-width="{max(0.9, sw - 0.15):.2f}" stroke-linejoin="round"/>'
+                )
+            parts.append(
+                f'<path d="{_doc_path(x, y + dx_tot, fw, fh)}" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>'
+            )
+            tx, ty, tw, th = x + 2.0, y + dx_tot + 2.0, max(1.0, fw - 4.0), max(1.0, fh - wave_h - 3.0)
+
+        elif sh == "step":
+            tip = min(float(c.style.get("size", "10.0")), w * 0.35, h * 0.5)
+            is_first = c.style.get("chevronFirst") == "1"
+            if is_first:
+                pts = [(x, y), (x + w - tip, y), (x + w, y + h / 2.0), (x + w - tip, y + h), (x, y + h)]
+                tx, tw = x + 3.0, max(1.0, w - tip * 0.9 - 4.0)
+            else:
+                pts = [
+                    (x, y), (x + w - tip, y), (x + w, y + h / 2.0),
+                    (x + w - tip, y + h), (x, y + h), (x + tip, y + h / 2.0),
+                ]
+                tx, tw = x + tip * 0.85, max(1.0, w - tip * 1.65)
+            parts.append(
+                f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" '
+                f'stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>'
+            )
+
+        elif sh == "splitRect":
+            arc_pct = float(c.style.get("arcSize", "14"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 10.0) if c.style.get("rounded", "1") == "1" else 0.0
+            fl = c.style.get("fillLeft", PALETTE["blue_mid"])
+            fr = c.style.get("fillRight", PALETTE["amber_mid"])
+            clip_id = f"clip_sr_{c.cid}"
+            div_line = (
+                f'<line x1="{x + w/2.0:.1f}" y1="{y:.1f}" x2="{x + w/2.0:.1f}" y2="{y + h:.1f}" '
+                f'stroke="{stroke}" stroke-opacity="0.35" stroke-width="0.85"/>'
+                if c.style.get("splitDivider") == "1"
+                else ""
+            )
+            parts.append(
+                f'<clipPath id="{clip_id}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}"/></clipPath>'
+                f'<g clip-path="url(#{clip_id})">'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w/2.0:.1f}" height="{h:.1f}" fill="{fl}" stroke="none"/>'
+                f'<rect x="{x + w/2.0:.1f}" y="{y:.1f}" width="{w/2.0 + 0.5:.1f}" height="{h:.1f}" fill="{fr}" stroke="none"/>'
+                f'{div_line}'
+                f'</g>'
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>'
+            )
+
+        elif sh == "doubleCircle":
+            cx, cy = x + w / 2.0, y + h / 2.0
+            rx_o, ry_o = w / 2.0, h / 2.0
+            ins = min(3.4, min(rx_o, ry_o) * 0.22)
+            parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx_o:.1f}" ry="{ry_o:.1f}" fill="{PALETTE["white"]}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+            parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{max(1.0, rx_o - ins):.1f}" ry="{max(1.0, ry_o - ins):.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{max(0.85, sw - 0.15):.2f}"/>')
+
+        elif sh == "zoomWedge":
+            pts_raw = c.style.get("zoomPts", "")
+            zpts: List[Tuple[float, float]] = []
+            for tok in pts_raw.split(","):
+                if ":" in tok:
+                    px_s, py_s = tok.split(":", 1)
+                    zpts.append((float(px_s), float(py_s)))
+            if len(zpts) == 4:
+                zstyle = c.style.get("zoomStyle", "trapezoid")
+                fop = float(c.style.get("fillOpacity", "0.48"))
+                if zstyle != "dashed_rays" and fill != "none":
+                    parts.append(
+                        f'<polygon points="{_poly_str(zpts)}" fill="{fill}" fill-opacity="{fop:.2f}" stroke="none"/>'
+                    )
+                # Two outer projection rays: (p0 -> p3) and (p1 -> p2)
+                parts.append(
+                    f'<line x1="{zpts[0][0]:.1f}" y1="{zpts[0][1]:.1f}" x2="{zpts[3][0]:.1f}" y2="{zpts[3][1]:.1f}" '
+                    f'stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>'
+                )
+                parts.append(
+                    f'<line x1="{zpts[1][0]:.1f}" y1="{zpts[1][1]:.1f}" x2="{zpts[2][0]:.1f}" y2="{zpts[2][1]:.1f}" '
+                    f'stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>'
+                )
+            return "\n".join(parts)
+
+        elif sh == "codeSnippet":
+            P = PALETTE
+            arc_pct = float(c.style.get("arcSize", "5"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 6.0)
+            hdr_h = float(c.style.get("codeHeaderH", "0"))
+            ctitle = c.style.get("codeTitle", "")
+            ctitle_sz = float(c.style.get("codeTitleSize", "9.0"))
+            clang = c.style.get("codeLang", "sql")
+            cacc = c.style.get("codeAccent", P["blue_dk"])
+            cacc_bg = c.style.get("codeAccentBg", P["blue_mid"])
+            chl_fill = c.style.get("codeHighlightFill", P["blue_lt"])
+            show_ln = c.style.get("codeLineNums") == "1"
+            hl_set = {int(v) for v in c.style.get("codeHighlight", "").split(",") if v.strip().isdigit()}
+            fs = float(c.style.get("fontSize", "8.6"))
+            code_lines = re.split(r"<br\s*/?>|\n", c.value or "", flags=re.IGNORECASE)
+            n_ln = max(1, len(code_lines))
+
+            clip_id = f"clip_cs_{c.cid}"
+            parts.append(f'<clipPath id="{clip_id}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}"/></clipPath>')
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="{fill}" stroke="none"/>')
+            parts.append(f'<g clip-path="url(#{clip_id})">')
+            if hdr_h > 0 and ctitle:
+                parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{hdr_h:.1f}" fill="{cacc_bg}" stroke="none"/>')
+                parts.append(f'<line x1="{x:.1f}" y1="{y + hdr_h:.1f}" x2="{x + w:.1f}" y2="{y + hdr_h:.1f}" stroke="{stroke}" stroke-width="0.85"/>')
+                parts.append(
+                    f'<text x="{x + 7.0:.1f}" y="{y + hdr_h/2.0 + ctitle_sz * 0.34:.1f}" text-anchor="start" '
+                    f'font-family="Helvetica,Arial,sans-serif" font-size="{ctitle_sz:.1f}" font-weight="700" fill="{cacc}">{ctitle}</text>'
+                )
+            body_y0 = y + hdr_h + 4.0
+            body_h = max(12.0, h - hdr_h - 8.0)
+            lh = body_h / n_ln
+            for li in hl_set:
+                if 0 <= li < n_ln:
+                    hy = body_y0 + li * lh
+                    parts.append(f'<rect x="{x + 1.0:.1f}" y="{hy:.1f}" width="{w - 2.0:.1f}" height="{lh:.1f}" fill="{chl_fill}" stroke="none"/>')
+                    parts.append(f'<rect x="{x + 1.0:.1f}" y="{hy:.1f}" width="2.6" height="{lh:.1f}" fill="{cacc}" stroke="none"/>')
+            parts.append('</g>')
+            parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw:.2f}"/>')
+
+            # Render crisp monospace lines via foreignObject (100% vector text in Chrome PDF)
+            rows_html: List[str] = []
+            for li, raw_ln in enumerate(code_lines):
+                num_span = f'<span style="display:inline-block;width:14px;color:{P["ink_mut"]};user-select:none;">{li + 1}</span>' if show_ln else ""
+                hi_html = _syntax_highlight_html(raw_ln, clang)
+                rows_html.append(
+                    f'<div style="height:{lh:.2f}px;line-height:{lh:.2f}px;white-space:pre;overflow:hidden;">'
+                    f'{num_span}{hi_html}</div>'
+                )
+            parts.append(
+                f'<foreignObject x="{x + 6.0:.1f}" y="{body_y0:.1f}" width="{max(10.0, w - 10.0):.1f}" height="{body_h + 2.0:.1f}">'
+                f'<div xmlns="http://www.w3.org/1999/xhtml" '
+                f'style="width:100%;height:100%;font-family:Menlo,Consolas,\'Courier New\',monospace;'
+                f'font-size:{fs:.1f}px;color:{P["ink"]};">{"".join(rows_html)}</div></foreignObject>'
+            )
+            return "\n".join(parts)
+
+        elif "ellipse" in c.style:
+            cx, cy = x + w / 2.0, y + h / 2.0
+            parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{w/2.0:.1f}" ry="{h/2.0:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+
+        elif fill != "none" or stroke != "none":
+            arc_pct = float(c.style.get("arcSize", "0"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 14.0) if c.style.get("rounded") == "1" else 0.0
+            bg_fill = PALETTE["slate_lt"] if hatch == "slate" else (PALETTE["red_lt"] if hatch == "red" else (PALETTE["coral_lt"] if hatch == "coral" else fill))
+            parts.append(
+                f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+                f'rx="{rx:.1f}" ry="{rx:.1f}" fill="{bg_fill}" stroke="{"none" if hatch else stroke}" '
+                f'stroke-width="{sw:.2f}"{"" if hatch else dash_attr}/>'
+            )
+            if hatch in ("slate", "red", "coral"):
+                clip_id = f"clip_{c.cid}"
+                h_col = {"slate": "#CBD2DA", "red": "#DFC0C0", "coral": "#DEC0B6"}[hatch]
+                h_sw, step = 1.35, 9.0
+                lines = []
+                pos = -h
+                while pos <= w + h:
+                    lines.append(
+                        f'<line x1="{x + pos:.1f}" y1="{y + h:.1f}" '
+                        f'x2="{x + pos + h:.1f}" y2="{y:.1f}" stroke="{h_col}" stroke-width="{h_sw}"/>'
+                    )
+                    pos += step
+                parts.append(
+                    f'<clipPath id="{clip_id}"><rect x="{x:.1f}" y="{y:.1f}" '
+                    f'width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}"/></clipPath>'
+                    f'<g clip-path="url(#{clip_id})">{"".join(lines)}</g>'
+                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" '
+                    f'rx="{rx:.1f}" ry="{rx:.1f}" fill="none" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>'
+                )
+
+        if c.value:
+            lpad_extra = float(c.style.get("textLeftPad", "0"))
+            rpad_extra = float(c.style.get("textRightPad", "0"))
+            tpad_extra = float(c.style.get("textTopPad", "0"))
+            if lpad_extra > 0:
+                tx += lpad_extra
+                tw = max(1.0, tw - lpad_extra)
+            if rpad_extra > 0:
+                tw = max(1.0, tw - rpad_extra)
+            if tpad_extra > 0:
+                ty += tpad_extra
+                th = max(1.0, th - tpad_extra)
+            fc = c.style.get("fontColor", PALETTE["ink"])
+            fs = float(c.style.get("fontSize", "9.5"))
+            fst = int(c.style.get("fontStyle", "0"))
+            fw = "700" if (fst & 1) else "400"
+            fi = "italic" if (fst & 2) else "normal"
+            align = c.style.get("align", "center")
+            valign = c.style.get("verticalAlign", "middle")
+            just = {"left": "flex-start", "right": "flex-end"}.get(align, "center")
+            aitem = {"top": "flex-start", "bottom": "flex-end"}.get(valign, "center")
+            sp = float(c.style.get("spacing", "2"))
+            parts.append(
+                f'<foreignObject x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th:.1f}">'
+                f'<div xmlns="http://www.w3.org/1999/xhtml" '
+                f'style="width:100%;height:100%;box-sizing:border-box;display:flex;'
+                f'align-items:{aitem};justify-content:{just};text-align:{align};'
+                f'padding:1px {sp:.0f}px;font-family:{FONT_STACK};font-size:{fs:.1f}px;'
+                f'font-weight:{fw};font-style:{fi};color:{fc};line-height:1.18;overflow:hidden;">'
+                f'<div style="width:100%;">{c.value}</div></div></foreignObject>'
+            )
+        return "\n".join(parts)
+
+    edge_label_boxes: List[Tuple[float, float, float, float]] = []
+
+    def render_edge(c: ParsedCell) -> str:
+        pts = compute_edge_polyline(c, by_id)
+        is_curved = c.style.get("curved") == "1"
+        is_rounded = c.style.get("rounded", "1") != "0"
+        bulge = float(c.style.get("curveBulge", "18.0"))
+        path_d, samples = _build_edge_path_and_samples(
+            pts, curved=is_curved, rounded=is_rounded, curve_bulge=bulge, samples_per_seg=10,
+        )
+        col = c.style.get("strokeColor", PALETTE["stroke"])
+        sw = float(c.style.get("strokeWidth", "1.35"))
+        dash_pat = c.style.get("dashPattern", "5 3").replace(" ", ",")
+        dash_attr = f' stroke-dasharray="{dash_pat}"' if c.style.get("dashed") == "1" else ""
+        mid = re.sub(r"[^A-Za-z0-9]", "", col)
+        end_m = f' marker-end="url(#arr_{mid})"' if c.style.get("endArrow", "block") != "none" else ""
+        start_m = f' marker-start="url(#arr_{mid})"' if c.style.get("startArrow", "none") != "none" else ""
+        svg_parts = [
+            f'<path d="{path_d}" fill="none" stroke="{col}" '
+            f'stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
+            f'{dash_attr}{start_m}{end_m}/>'
+        ]
+        if c.value:
+            lpos = float(c.style.get("labelPos", "0.5"))
+            ox_l = float(c.style.get("labelOffX", "0.0"))
+            oy_l = float(c.style.get("labelOffY", "-9.0"))
+            lx, ly = _point_at_arc_fraction(samples, lpos)
+            lx += ox_l
+            ly += oy_l
+            fs = float(c.style.get("fontSize", "8.8"))
+            fc = c.style.get("fontColor", PALETTE["ink"])
+            fst = int(c.style.get("fontStyle", "0"))
+            fw = "700" if (fst & 1) else "400"
+            fi = "italic" if (fst & 2) else "normal"
+            lbg = c.style.get("labelBackgroundColor", "none")
+            est_w, est_h, _, _, _ = estimate_html_text_metrics(c.value, fs)
+            lw = max(28.0, est_w + 10.0)
+            lh = max(14.0, est_h + 4.0)
+            bx0, by0 = lx - lw / 2.0, ly - lh / 2.0
+            edge_label_boxes.append((bx0, by0, bx0 + lw, by0 + lh))
+            if lbg and lbg != "none":
+                svg_parts.append(
+                    f'<rect x="{bx0:.1f}" y="{by0:.1f}" width="{lw:.1f}" height="{lh:.1f}" '
+                    f'rx="3.0" ry="3.0" fill="{lbg}" fill-opacity="0.94" stroke="none"/>'
+                )
+            svg_parts.append(
+                f'<foreignObject x="{bx0:.1f}" y="{by0:.1f}" width="{lw:.1f}" height="{lh:.1f}">'
+                f'<div xmlns="http://www.w3.org/1999/xhtml" '
+                f'style="width:100%;height:100%;box-sizing:border-box;display:flex;'
+                f'align-items:center;justify-content:center;text-align:center;'
+                f'padding:0 2px;font-family:{FONT_STACK};font-size:{fs:.1f}px;'
+                f'font-weight:{fw};font-style:{fi};color:{fc};line-height:1.14;overflow:hidden;">'
+                f'<div style="width:100%;">{c.value}</div></div></foreignObject>'
+            )
+        return "\n".join(svg_parts)
+
+    elems: List[str] = []
+    # Layer 0: Zones, split stages, stacked containers, titled groups & dividers (in XML order!)
+    for c in cells:
+        if c.is_vertex and c.style.get("role") == "zone":
+            elems.append(render_vertex(c))
+    for c in cells:
+        if c.is_edge and c.style.get("role") == "divider":
+            elems.append(render_edge(c))
+    # Layer 1: Regular vertices, pictorial tiles, nested data structures & subcaptions
+    for c in cells:
+        if c.is_vertex and c.style.get("role") not in ("badge", "zone") and c.style.get("overlay") != "1":
+            elems.append(render_vertex(c))
+    # Layer 1.5: Bridge banners (straddle Layer 0/1 borders while letting Layer 2 arrows land crisply on top!)
+    for c in cells:
+        if c.is_vertex and c.style.get("semanticKind") == "bridge_banner":
+            elems.append(render_vertex(c))
+    # Layer 2: Flow arrows, curved feedback arcs, callout leader arrows & undirected polylines (0 duplication!)
+    for c in cells:
+        if c.is_edge and c.style.get("role") != "divider":
+            elems.append(render_edge(c))
+    # Layer 3: Step badges & non-bridge overlays on top
+    for c in cells:
+        if (
+            c.is_vertex
+            and (c.style.get("role") == "badge" or c.style.get("overlay") == "1")
+            and c.style.get("semanticKind") != "bridge_banner"
+        ):
+            elems.append(render_vertex(c))
+
+    xs, ys, x2s, y2s = [], [], [], []
+    for c in cells:
+        if c.is_vertex:
+            xs.append(c.abs_x); ys.append(c.abs_y)
+            x2s.append(c.abs_x + c.w); y2s.append(c.abs_y + c.h)
+        elif c.is_edge:
+            raw_pts = compute_edge_polyline(c, by_id)
+            if c.style.get("curved") == "1":
+                _, e_pts = _build_edge_path_and_samples(
+                    raw_pts, curved=True, rounded=False,
+                    curve_bulge=float(c.style.get("curveBulge", "18.0")), samples_per_seg=8,
+                )
+            else:
+                e_pts = raw_pts
+            for px, py in e_pts:
+                xs.append(px); ys.append(py); x2s.append(px); y2s.append(py)
+    for bx0, by0, bx1, by1 in edge_label_boxes:
+        xs.append(bx0); ys.append(by0); x2s.append(bx1); y2s.append(by1)
+    pad = 4
+    vx = max(0, int(math.floor(min(xs))) - pad) if xs else 0
+    vy = max(0, int(math.floor(min(ys))) - pad) if ys else 0
+    vx2 = min(pw, int(math.ceil(max(x2s))) + pad) if x2s else pw
+    vy2 = min(ph, int(math.ceil(max(y2s))) + pad) if y2s else ph
+
+    sub_css = (
+        "sub,sup{font-size:72%;line-height:0;position:relative;vertical-align:baseline;}"
+        "sup{top:-0.36em;}sub{bottom:-0.20em;}"
+    )
+    svg = (
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{pw}" height="{ph}" '
+        f'viewBox="0 0 {pw} {ph}" style="display:block;background:#FFFFFF;">\n'
+        f'  <defs><style>{sub_css}</style>{"".join(defs)}</defs>\n'
+        f'  <rect x="0" y="0" width="{pw}" height="{ph}" fill="#FFFFFF"/>\n'
+        f'  {"".join(elems)}\n'
+        f'</svg>'
+    )
+    return pw, ph, (vx, vy, max(1, vx2 - vx), max(1, vy2 - vy)), svg
+
+
+def export_drawio(
+    drawio_path: Path,
+    png_path: Optional[Path] = None,
+    pdf_path: Optional[Path] = None,
+    tight_crop_pdf: bool = True,
+    verify_pdf_pure_vector: bool = True,
+) -> Dict[str, object]:
+    """Validate .drawio XML, run v5 academic quality audit, render 2x PNG, and export 0-raster PDF."""
+    issues = validate_drawio(drawio_path)
+    if issues:
+        raise AssertionError(f"{drawio_path.name} failed validation:\n  - " + "\n  - ".join(issues))
+
+    chrome = find_chrome_binary()
+    pw, ph, (vx, vy, cw, ch), svg_str = build_master_svg(drawio_path)
+    info: Dict[str, object] = {
+        "width": pw,
+        "height": ph,
+        "crop": (vx, vy, cw, ch),
+        "academic_quality": audit_academic_quality(drawio_path),
+        "shape_diversity": audit_shape_diversity(drawio_path),
+    }
+
+    sub_css = "sub,sup{font-size:72%;line-height:0;position:relative;vertical-align:baseline;}sup{top:-0.36em;}sub{bottom:-0.20em;}"
+
+    if png_path is not None:
+        png_path.parent.mkdir(parents=True, exist_ok=True)
+        html = (
+            f"<!DOCTYPE html><html><head><meta charset='utf-8'/>"
+            f"<style>html,body{{margin:0;padding:0;width:{pw}px;height:{ph}px;background:#FFFFFF;overflow:hidden;}}{sub_css}</style>"
+            f"</head><body>{svg_str}</body></html>"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tf:
+            tf.write(html)
+            tmp_html = Path(tf.name)
+        try:
+            subprocess.run(
+                [
+                    chrome, "--headless=new", "--disable-gpu", "--hide-scrollbars",
+                    "--force-device-scale-factor=2", f"--window-size={pw},{ph}",
+                    f"--screenshot={png_path}", tmp_html.as_uri(),
+                ],
+                check=True, capture_output=True, text=True,
+            )
+            info["png_bytes"] = png_path.stat().st_size
+        finally:
+            tmp_html.unlink(missing_ok=True)
+
+    if pdf_path is not None:
+        pdf_path.parent.mkdir(parents=True, exist_ok=True)
+        tw, th = (cw, ch) if tight_crop_pdf else (pw, ph)
+        vb = f"{vx} {vy} {cw} {ch}" if tight_crop_pdf else f"0 0 {pw} {ph}"
+        svg_pdf = re.sub(
+            r"<svg[^>]*>",
+            f'<svg xmlns="http://www.w3.org/2000/svg" width="{tw}px" height="{th}px" '
+            f'viewBox="{vb}" style="display:block;background:#FFFFFF;">',
+            svg_str, count=1,
+        )
+        pdf_html = (
+            f"<!DOCTYPE html><html><head><meta charset='utf-8'/>"
+            f"<style>@page{{size:{tw}px {th}px;margin:0;}}"
+            f"*,html,body{{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}"
+            f"html,body{{margin:0;padding:0;width:{tw}px;height:{th}px;background:#FFFFFF;overflow:hidden;}}{sub_css}</style>"
+            f"</head><body>{svg_pdf}</body></html>"
+        )
+        with tempfile.NamedTemporaryFile("w", suffix=".html", delete=False, encoding="utf-8") as tfp:
+            tfp.write(pdf_html)
+            tmp_pdf_html = Path(tfp.name)
+        try:
+            subprocess.run(
+                [
+                    chrome, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                    f"--print-to-pdf={pdf_path}", tmp_pdf_html.as_uri(),
+                ],
+                check=True, capture_output=True, text=True,
+            )
+        finally:
+            tmp_pdf_html.unlink(missing_ok=True)
+
+        raw = pdf_path.read_bytes()
+        assert raw.startswith(b"%PDF-"), f"{pdf_path.name}: invalid PDF header"
+        info["pdf_bytes"] = len(raw)
+
+        if verify_pdf_pure_vector:
+            import fitz
+            doc = fitz.open(str(pdf_path))
+            try:
+                assert len(doc) == 1, f"{pdf_path.name}: expected 1 page, got {len(doc)}"
+                pg = doc[0]
+                n_img = len(pg.get_images())
+                raw_img = len(re.findall(rb"/Subtype\s*/Image\b", raw))
+                assert n_img == 0 and raw_img == 0, (
+                    f"{pdf_path.name}: raster image detected (fitz={n_img}, raw /Image={raw_img})!"
+                )
+                info["pdf_rect_pt"] = (round(pg.rect.width, 1), round(pg.rect.height, 1))
+                info["pdf_drawings"] = len(pg.get_drawings())
+                info["pdf_fonts"] = len(pg.get_fonts())
+                info["pdf_images"] = 0
+            finally:
+                doc.close()
+
+    return info
+
+
+def build_icon_gallery_diagram() -> DrawioBuilder:
+    """Build a crisp, categorized visual gallery of all Morandi duotone SVG icons (v10)."""
+    P = PALETTE
+    cols = 6
+    cell_w, cell_h = 152, 54
+    gap_x, gap_y = 6, 6
+    pad_x = 14
+    W = pad_x * 2 + cols * cell_w + (cols - 1) * gap_x  # 970 px
+
+    cat_headers = {
+        "Hardware & Compute":      (P["blue_mid"],   P["blue_dk"],   "gpu"),
+        "Storage & Indexes":       (P["teal_mid"],   P["teal_dk"],   "database"),
+        "AI & LLM Runtime":        (P["indigo_mid"], P["indigo_dk"], "transformer"),
+        "Clients & Streams":       (P["slate_bg"],   P["ink"],       "users_multi"),
+        "Operators & Control":     (P["amber_mid"],  P["amber_dk"],  "switch"),
+        "Verify & Metrics":        (P["sage_mid"],   P["sage_dk"],   "shield"),
+        "Multimodal Media":        (P["coral_mid"],  P["coral_dk"],  "image_frame"),
+        "Cloud & Container Infra": (P["cyan_mid"],   P["cyan_dk"],   "container_cube"),
+        "Dataflow & Queues":       (P["plum_mid"],   P["plum_dk"],   "slot_queue"),
+    }
+
+    # Pre-calculate exact canvas height
+    cur_y = 10
+    blocks = []
+    for cat in ICON_CATEGORIES:
+        names = list_icons(cat)
+        if not names:
+            continue
+        nrows = math.ceil(len(names) / cols)
+        bh = 24 + nrows * cell_h + (nrows - 1) * gap_y + 12
+        blocks.append((cat, names, cur_y, bh))
+        cur_y += bh + 10
+    H = cur_y + 24
+
+    b = DrawioBuilder("icon-gallery-v11", f"Academic Draw.io v11 Icon Catalog ({len(ICON_CATALOG)} Icons)", W, H)
+    for cat, names, by, bh in blocks:
+        if cat in ICON_CATEGORY_META:
+            h_acc, hico = ICON_CATEGORY_META[cat]
+            th_acc = ACCENT_THEMES.get(h_acc, ACCENT_THEMES["slate"])
+            hfill = P["slate_bg"] if h_acc == "slate" else th_acc["mid"]
+            hcol = P["ink"] if h_acc == "slate" else th_acc["dk"]
+        else:
+            hfill, hcol, hico = cat_headers.get(cat, (P["slate_bg"], P["ink"], names[0]))
+        if hico not in ICON_CATALOG:
+            hico = names[0]
+        b.add_titled_group(
+            10, by, W - 20, bh, f"{cat} ({len(names)} icons)",
+            header_fill=hfill, header_color=hcol, body_fill=P["white"],
+            stroke=P["rule_dk"], header_h=22, title_size=9.5, title_align="left",
+            icon=hico, icon_size=14.5,
+        )
+        for idx, nm in enumerate(names):
+            r, c = divmod(idx, cols)
+            cx = pad_x + 4 + c * (cell_w + gap_x)
+            cy = by + 29 + r * (cell_h + gap_y)
+            _, _, desc = ICON_CATALOG[nm]
+            b.add_icon_card(
+                cx, cy, cell_w - 6, cell_h - 4,
+                title=f"<code>{nm}</code>", subtitle=desc,
+                icon=nm, icon_size=26.0, icon_well=False,
+                fill=P["stone_lt"], stroke=P["rule"], stroke_width=0.9,
+                title_size=8.6, subtitle_size=7.6, role="decor",
+            )
+    b.add_subcaption(
+        10, H - 22, W - 20,
+        f"v11 Morandi Duotone Pure-Vector Icon Library ({len(ICON_CATALOG)} icons × {len(COLOR_FAMILIES)} accents × {len(THEME_NAMES)} whole-paper themes)",
+        font_size=9.2,
+    )
+    return b
+
+
+def _run_self_test(out_png: Optional[Path] = None, out_pdf: Optional[Path] = None) -> None:
+    """Showcase & self-test v12 strict 2-Hue harmony, mechanism primitives, timelines, slot rails & calibrated typography."""
+    FP = get_figure_palette("steel_coral")
+    b = DrawioBuilder("self-test-v12", "Top-Conference v12 Strict 2-Hue Mechanism & Anti-Box-itis Self-Test", 860, 320)
+
+    # --- Left Panel: Contrast Pair (Baseline vs Ours) + Timeline Lanes + Vertical Brace ---
+    panels = b.add_contrast_pair(
+        10, 10, 412, 274,
+        left_title="Baseline FCFS", right_title="Chunked Prefill",
+        orientation="vertical", gap=28.0, bridge_label="Chunk",
+        left_status=("cross", "Stalled"), right_status=("check", "No Stalls"),
+        left_accent="slate", right_accent="blue", header_h=24.0, title_size=10.2,
+        cid="cp_sched",
+    )
+    p0, p1 = panels[0], panels[1]
+    b.add_timeline_lanes(
+        float(p0["x"]), float(p0["y"]), float(p0["w"]) - 44.0, float(p0["h"]),
+        lanes=[{
+            "label": "GPU 0",
+            "blocks": [
+                {"t0": 0.0, "t1": 2.0, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"]},
+                {"t0": 2.0, "t1": 6.5, "text": "C<sub>p</sub> (Long)", "fill": FP["slate_bg"], "stroke": FP["stroke"]},
+                {"t0": 6.5, "t1": 8.2, "text": "Stall", "fill": FP["alt_lt"], "stroke": FP["alt_dk"], "kind": "bubble", "hatch": "red"},
+                {"t0": 8.2, "t1": 10.0, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"], "kind": "chevron"},
+            ],
+        }],
+        t_max=10.0, label_w=46.0, show_axis=True, axis_label="t",
+        events=[{"t": 2.0, "label": "C arrives", "pos": "top", "color": FP["alt_dk"]}],
+        block_font_size=9.8, font_size=9.8, cid="tl_base",
+    )
+    b.add_curly_brace(
+        float(p0["x"]) + float(p0["w"]) - 40.0, float(p0["y"]) + 18.0, 9.0, 34.0,
+        direction="right", stroke=FP["alt_dk"], label="TBT+", label_w=32.0, label_font_size=9.2, label_bold=True,
+    )
+    b.add_timeline_lanes(
+        float(p1["x"]), float(p1["y"]), float(p1["w"]) - 44.0, float(p1["h"]),
+        lanes=[{
+            "label": "GPU 0",
+            "blocks": [
+                {"t0": 0.0, "t1": 1.8, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"]},
+                {"t0": 1.8, "t1": 4.2, "text": "C<sub>p1</sub>+A<sub>d</sub>", "fill": FP["pri_mid"], "stroke": FP["pri_dk"]},
+                {"t0": 4.2, "t1": 6.6, "text": "C<sub>p2</sub>+A<sub>d</sub>", "fill": FP["pri_mid"], "stroke": FP["pri_dk"]},
+                {"t0": 6.6, "t1": 8.8, "text": "A<sub>d</sub>,C<sub>d</sub>", "fill": FP["pri_ln"], "stroke": FP["pri_dk"], "kind": "chevron"},
+            ],
+        }],
+        t_max=10.0, label_w=46.0, show_axis=True, axis_label="t",
+        spans=[{"t0": 1.8, "t1": 4.2, "pos": "bottom", "label": "Smooth TBT", "stroke": FP["pri_dk"]}],
+        block_font_size=9.8, font_size=9.8, cid="tl_ours",
+    )
+    b.add_subcaption(10, 290, 412, "(a) Contrast pair, Gantt timeline lanes &amp; vertical brace", font_size=10.6)
+
+    # --- Right Panel: Sequence Lifelines + Slot Rail + Code Snippet + Tree DAG ---
+    b.add_titled_group(
+        436, 10, 414, 274, "Protocol Lifelines, Slot Mapping &amp; Code-to-DAG",
+        cid="grp_r", header_fill=FP["pri_mid"], header_color=FP["pri_dk"],
+        body_fill=FP["white"], stroke=FP["rule_dk"], header_h=24.0, title_size=10.4, title_align="left",
+        icon="raft_consensus", icon_accent="blue", icon_size=15.0,
+    )
+    b.add_sequence_diagram(
+        446, 40, 210, 128,
+        actors=[("Client", "slate"), ("Router", "blue"), ("Worker", "blue")],
+        messages=[
+            {"src": 0, "dst": 1, "y": 0.14, "label": "Req", "step": "1", "stroke": FP["stroke"]},
+            {"src": 1, "dst": 2, "y": 0.45, "y_end": 0.56, "label": "KV", "step": "2", "stroke": FP["pri_dk"], "stroke_width": 2.0},
+            {"src": 2, "dst": 0, "y": 0.84, "label": "Ack", "step": "3", "dashed": True, "stroke": FP["acc_dk"]},
+        ],
+        activations=[(1, 0.12, 0.50, FP["slate_lt"], FP["stroke"]), (2, 0.50, 0.88, FP["pri_lt"], FP["pri_dk"])],
+        actor_h=24.0, font_size=9.8, msg_font_size=9.4, cid="seq_st",
+    )
+    b.add_code_snippet(
+        666, 40, 174, 68,
+        lines=["SELECT id, AI_SUM(doc)", "FROM corpus", "WHERE yr >= 2025;"],
+        language="sql", title="SQL Query", highlight_lines=[0], accent="blue",
+        font_size=9.6, title_size=9.4, cid="cs_st",
+    )
+    b.add_tree_dag(
+        666, 114, 174, 68,
+        nodes=[
+            {"id": "r", "nx": 0.5, "ny": 0.0, "label": "Join", "shape": "split", "w": 54, "h": 22, "fills": (FP["pri_lt"], FP["acc_lt"])},
+            {"id": "l", "nx": 0.05, "ny": 1.0, "label": "Hit", "state": "hit", "w": 48, "h": 22},
+            {"id": "m", "nx": 0.95, "ny": 1.0, "label": "New", "state": "new", "w": 48, "h": 22},
+        ],
+        edges=[("r", "l"), ("r", "m")], font_size=9.8, cid="td_st",
+    )
+    _, v_slots = b.add_slot_rail(
+        446, 180, 198, 34, slots=["V0", "V1", "V2"], title="Virtual", title_pos="left",
+        fills=[FP["pri_lt"], FP["pri_mid"], FP["acc_lt"]], font_size=9.8, title_size=9.8, cid="sr_v",
+    )
+    _, p_slots = b.add_slot_rail(
+        446, 238, 198, 34, slots=["P0", "P1", "P2"], title="Physical", title_pos="left",
+        fills=[FP["pri_mid"], FP["pri_lt"], FP["stone_lt"]], dimmed_indices=[2], font_size=9.8, title_size=9.8, cid="sr_p",
+    )
+    b.add_mapping_links(v_slots, p_slots, [(0, 1, FP["pri_dk"]), (1, 0, FP["stroke"])], direction="vertical", cid_prefix="ml_st")
+    b.add_ring_buffer(706, 222, 26.0, segments=8, seg_colors={0: FP["pri_mid"], 1: FP["pri_ln"], 2: FP["acc_mid"]}, head_idx=0, tail_idx=3, center_label="KLog", font_size=9.0, cid="rb_st")
+    b.add_dimension_bar(754, 214, [(38, "4ns", FP["pri_dk"]), (46, "19ns", FP["acc_dk"])], font_size=9.0, cid="db_st")
+    b.add_legend(668, 261, [("solid", FP["stroke"], "Ctrl"), ("heavy", FP["pri_dk"], "Data")], font_size=9.0, cid="leg_st")
+    b.add_subcaption(436, 290, 414, "(b) Sequence lifelines, code-to-DAG, slot rails &amp; ring buffer", font_size=10.6)
+
+    with tempfile.TemporaryDirectory() as td:
+        tdp = Path(td)
+        xml_p = tdp / "test_v12.drawio"
+        png_p = out_png or (tdp / "preview_test_v12.png")
+        pdf_p = out_pdf or (tdp / "test_v12.pdf")
+        xml_p.write_text(b.to_xml_string(), encoding="utf-8")
+        res = export_drawio(xml_p, png_path=png_p, pdf_path=pdf_p)
+        q = res["academic_quality"]
+        assert not q["vivid_color_warning"], f"Self-test vivid colors: {q['vivid_fills']} / {q['vivid_strokes']}"
+        assert not q["hue_clutter_warning"], f"Self-test hue clutter ({q['distinct_hue_sectors']}): {q['hue_sector_details']}"
+        assert not q["subcaption_position_warning"], f"Self-test top subcaps: {q['top_subcaptions']}"
+        assert not q["polygon_overuse_warning"], f"Self-test polygon overuse: {q}"
+        assert not q["tiny_font_warning"], f"Self-test tiny font: {q['est_printed_font_pt']}pt / min {q['min_printed_font_pt']}pt"
+        assert not q["bloated_container_warning"], f"Self-test bloated containers: {q['bloated_containers']}"
+        assert not q["cramped_container_warning"], f"Self-test cramped containers: {q['cramped_containers']}"
+        assert not q["box_monotony_warning"], f"Self-test box monotony: {q}"
+        assert not q["code_snippet_overload_warning"], f"Self-test code overload: {q['overloaded_code_snippets']}"
+        assert res["pdf_images"] == 0, "Self-test raster image detected!"
+        print("[PASS] drawio_toolkit v12 self-test:", res)
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Validate & export calm top-conference Draw.io diagrams (v12).")
+    ap.add_argument("--validate-and-export", type=Path, help="Path to uncompressed .drawio XML file.")
+    ap.add_argument("--png", type=Path, default=None, help="Output path for 2x Retina PNG preview.")
+    ap.add_argument("--pdf", type=Path, default=None, help="Output path for 1-page pure-vector PDF.")
+    ap.add_argument("--no-crop", action="store_true", help="Disable tight bounding-box PDF crop.")
+    ap.add_argument("--theme", type=str, default=None, help=f"Select whole-paper color theme ({', '.join(THEME_NAMES)}).")
+    ap.add_argument("--list-themes", action="store_true", help="Print all 6 curated whole-paper color themes & 12 color families.")
+    ap.add_argument("--list-presets", action="store_true", help="Print all 7 strict 1-2 Hue single-diagram palette presets.")
+    ap.add_argument("--self-test", action="store_true", help="Run built-in v12 strict 2-Hue mechanism & anti-box-itis pure-vector self-test.")
+    ap.add_argument("--list-icons", action="store_true", help=f"Print all {len(ICON_CATALOG)} Morandi duotone icons by category.")
+    ap.add_argument("--icon-gallery", type=Path, default=None, help=f"Generate visual {len(ICON_CATALOG)}-icon gallery .drawio (+ --png/--pdf).")
+    args = ap.parse_args()
+
+    if args.theme:
+        set_paper_theme(args.theme)
+    if args.list_themes:
+        print(f"Active theme: {get_active_theme()} | 12 families: {', '.join(COLOR_FAMILIES)}\n")
+        for nm, title, sub, venues in list_themes():
+            print(f"  {nm:18s} — {title}\n      {sub} ({venues})")
+        return 0
+    if args.list_presets:
+        print(f"Active theme: {get_active_theme()} | Strict <= 2-Hue Draw.io Diagram Presets:\n")
+        for nm, title, pair, use in list_figure_presets():
+            print(f"  {nm:14s} [{pair:20s}] — {title}\n      Best for: {use}")
+        return 0
+    if args.list_icons:
+        for cat in ICON_CATEGORIES:
+            names = list_icons(cat)
+            print(f"[{cat}] ({len(names)}):")
+            for nm in names:
+                _, acc, desc = ICON_CATALOG[nm]
+                print(f"  {nm:16s} ({acc:6s}) — {desc}")
+        return 0
+    if args.icon_gallery:
+        args.icon_gallery.parent.mkdir(parents=True, exist_ok=True)
+        b = build_icon_gallery_diagram()
+        args.icon_gallery.write_text(b.to_xml_string(), encoding="utf-8")
+        res = export_drawio(args.icon_gallery, png_path=args.png, pdf_path=args.pdf, tight_crop_pdf=not args.no_crop)
+        print(f"[PASS] icon gallery ({len(ICON_CATALOG)} icons): {res}")
+        return 0
+    if args.self_test:
+        _run_self_test(out_png=args.png, out_pdf=args.pdf)
+        return 0
+    if args.validate_and_export:
+        res = export_drawio(
+            args.validate_and_export,
+            png_path=args.png,
+            pdf_path=args.pdf,
+            tight_crop_pdf=not args.no_crop,
+        )
+        print(f"[PASS] {args.validate_and_export.name}: {res}")
+        return 0
+    ap.print_help()
+    return 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

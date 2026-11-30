@@ -1,0 +1,60 @@
+# Reusable Prompt Templates for Academic Figures & Experimental Plots (v11 — Prose-to-Figure Archetype Selection, Anti-Box-itis & Unified Whole-Paper Theme)
+
+Copy and adapt these prompts when instructing an agent (single-agent or `/swarm`) to start from **Prose-to-Figure Archetype Selection (`U1–U10`)**, build mechanism-accurate or Anti-Box-itis native Draw.io diagrams using v11 primitives (`58` `add_*` helpers) and `111` dual-scale Morandi icons, lock one whole-paper color theme across all Draw.io diagrams and Matplotlib plots, and enforce `12/12` audit gates with zero contrast shock and `0` raster `/Image` XObjects.
+
+---
+
+## 1. Architecture & Explanatory Mechanism Diagram Prompt (v11 — Prose-to-Figure First, Anti-Box-itis, Theme-Locked)
+
+### 中文版
+> 请激活 `academic-drawio-figures` skill (v11)，根据我给出的论文正文段落与核心机制，绘制顶会级可编辑原生 Draw.io 图（`.drawio` XML + 2× 预览 PNG 视觉把关，确认无误后再导出 100% 纯矢量 PDF；先参考 `references/prose-to-figure-playbook.md`、`examples/ex3_multimodal_platform_arch.png`、`examples/ex4_protocol_and_memory_map.png`、`examples/ex5_timeline_and_code_dag.png`、`examples/icon_gallery.png` 与 `examples/theme_gallery.png`）：
+> 0. **第 0 步——正文到图型选择（Prose-to-Figure Archetype Selection，严禁未读正文就默认画“系统总览方框图”！）**：先对照 `references/prose-to-figure-playbook.md` 的 **10 大系统图型决策矩阵（`U1–U10`）** 识别本段正文的核心表意，并匹配对应 v11 机制原语：
+>    - 若讲 **分层/解耦系统架构（U1）**：用 `add_split_stage` + `add_stacked_container` + 无框大象形 `add_icon_tile` + 粗块箭头 `add_block_arrow` + 跨边界 `add_bridge_banner` + 贝塞尔反馈弧 + 右侧竖向大括号 `add_curly_brace(direction="right")` 标注目标函数；
+>    - 若讲 **基线瓶颈与本文方案对比（U2）**：用 `add_contrast_pair` + `add_status_badge`（`check`/`cross`/`warn`/`halt`/`prune`）保持相同运行示例与骨架，仅切换机制；
+>    - 若讲 **物理字节/页表/内存映射（U3）或宏微观缩放（U10）**：用可寻址槽轨 `add_slot_rail` + `add_mapping_links` + 梯形/虚线放大镜 `add_zoom_callout` + 升级版 `add_memory_strip(pointers=, top_pins=, tag_colors=, wavy_end=)` + 阶段底条 `add_phase_strip`；
+>    - 若讲 **多道调度甘特图/气泡/离散状态演化（U4）或硬件逐跳时延（U6）**：用 `add_timeline_lanes`（含斜纹气泡 `bubble`、切分推进 `chevron`、到达/退出刻度）+ `add_span_bracket`（`TTFT`/`TBT`）+ 逐跳尺度条 `add_dimension_bar`；
+>    - 若讲 **前缀树/Radix/分片算子 DAG/生命周期状态机（U7）**：用可编辑 `add_tree_dag`（支持双色分片节点 `split` 与 `new`/`hit`/`evicted` 状态）与 `add_state_machine`；
+>    - 若讲 **多方 RPC / 热迁移 / 2PC / 复制协议（U8）**：用 `add_sequence_diagram`（生命线、斜向异步流、自环、步骤圆标 `❶–❺`、竖向时延跨度）+ `add_ring_buffer` + 语义图例 `add_legend`；
+>    - 若讲 **SQL / DSL 代码到执行计划/优化映射（U9）**：用 `add_code_snippet`（`<= 10` 行、焦点行高亮与右侧引导注释，避免触发 `code_snippet_overload_warning`）联动下游算子 DAG。
+> 1. **正文–图示双向同步 5 法则**：(i) 图中 `❶–❺` 步骤号、`（§N）` 章节锚点及 `(I)/(II)/(III)` 阶段标签与正文 1-对-1 精确呼应；(ii) 用 **1 个具体运行示例**（如 `A_d/C_p1`、`V0→P2`、`LSN 299`）替代抽象 `Req_i/Key_k`；(iii) 显式区分控制面/数据面/异步线型并配 `add_legend`；(iv) 遵循“概览短标题（4–22 词）”或“机制三段式自包含图注（范围 + 视觉图例解码 + 核心结论）”；(v) 背景/基线保持中性石白，仅对 **1–2 个核心创新点**施加主题柔和强调色与 `✓/✗` 裁决徽章。
+> 2. **打破“方框病（Box-itis）”与 111 枚双尺度莫兰迪图标**：严禁把所有角色塞进千篇一律的矩形或 `add_icon_card` 网格（`box_like_ratio <= 0.72`，`add_icon_card <= 50%`）；严格按 `references/icon-catalog.md` 的 **111 枚图标（9 大领域）** 选用精准隐喻（如 `lsm_tree`、`bloom_filter`、`page_table`、`radix_tree`、`token_seq`、`microvm_sandbox`、`raft_consensus`、`cxl_switch`、`simd_lanes`、`evict_trash`、`live_migrate`、`fsm_automaton` 等）。
+> 3. **全篇统一主题 + 单图严格 `<= 2` 色相铁律（v12 — 严禁红黄蓝绿混杂！）**：调用唯一 `set_paper_theme("<theme>")`（默认 `morandi_sigmod`），并在每张 Draw.io 图内调用 **`FP = get_figure_palette("steel_coral")`**（或 `"teal_amber"`/`"blue_amber"`/`"blue_teal"`/`"mono_blue"`），保持 `75–85%` 中性白/石灰画布 + **1 个主色相的明暗梯度** + **至多 1 个克制强调色**（硬件侧轨标题与 `(a)/(b)` 子图标题统一保持中性炭黑），绝不在同一张架构/时序图中混用红+黄+蓝+绿；12 色族仅供多系列 Matplotlib 实验图使用。
+> 4. **精简文字预算、底部子图标题与 13 项审计门禁**：坚持“一图一核心表意”，遵循顶会中位 `3` 词/框、`71` 词/图预算，**严禁项目符号列表（`•`）或实验微指标**；`(a)/(b)/(c)` 居中置于子图**正下方**；印刷字号校准在 `5.6–7.0 pt`，通过 `drawio_toolkit.py` 全部 **13 项审计门禁**（含 **`hue_clutter_warning == False`**、`box_monotony_warning == False` 与 `code_snippet_overload_warning == False`）及 **`0` 光栅 `/Image`** 校验。
+
+### English Version
+> Activate `academic-drawio-figures` (v11) to design camera-ready Draw.io diagrams directly from my manuscript prose (inspect `references/prose-to-figure-playbook.md`, `examples/ex3_multimodal_platform_arch.png`, `examples/ex4_protocol_and_memory_map.png`, `examples/ex5_timeline_and_code_dag.png`, `examples/icon_gallery.png`, and `examples/theme_gallery.png` first; output editable uncompressed `.drawio` XML + 2× Retina `preview_*.png` first, and export 100% pure-vector PDFs only after visual gate sign-off):
+> 0. **Step 0 — Prose-to-Figure Archetype Selection (NEVER default blindly to a box-and-arrow overview!)**: Match the citing paragraph's explanatory verb against the **10-archetype Decision Matrix (`U1–U10`)** in `references/prose-to-figure-playbook.md` and select the exact native v11 mechanism primitives:
+>    - **Layered / Disaggregated Architecture (`U1`)**: `add_split_stage`, `add_stacked_container`, borderless `add_icon_tile`, bold `add_block_arrow`, straddling `add_bridge_banner`, curved dashed feedback edges, and vertical `add_curly_brace(direction="right")` for formal objectives.
+>    - **Baseline-vs-Ours Contrast (`U2`)**: `add_contrast_pair` + `add_status_badge` (`check`/`cross`/`warn`/`halt`/`prune`) holding one running example and spatial skeleton fixed.
+>    - **Memory/Byte Layout & Mapping (`U3`) / Zoom-In Lens (`U10`)**: addressable `add_slot_rail` + `add_mapping_links` + `add_zoom_callout` (`trapezoid`/`dashed_rays`) + upgraded `add_memory_strip(pointers=, top_pins=, tag_colors=, wavy_end=)` + `add_phase_strip`.
+>    - **Execution Gantt / State-Evolution Swimlane (`U4`) & Hop Latency (`U6`)**: `add_timeline_lanes` (flush/bubble/chevron blocks or `discrete_grid=True`) + `add_span_bracket` (`TTFT`/`TBT`) + `add_dimension_bar`.
+>    - **Dynamic Tree / Radix / Operator DAG / FSM (`U7`)**: native editable `add_tree_dag` (split two-tone sharded nodes & `new`/`hit`/`evicted` states) + `add_state_machine`.
+>    - **Multi-Party RPC / Migration / 2PC Protocol (`U8`)**: `add_sequence_diagram` (lifelines, slanted async arrows, self-loops, `❶–❺` step badges, vertical spans) + `add_ring_buffer` + `add_legend`.
+>    - **Code / SQL / DSL-to-Plan (`U9`)**: `add_code_snippet` (`<= 10` lines, highlighted focal lines + right-margin leader annotations) linked directly to downstream operators.
+> 1. **5 Bidirectional Text–Figure Synchronization Laws**: (i) Match step badges (`❶–❺`), section tags (`(§4)`), and phase strips (`(I)–(III)`) 1-to-1 with citing prose; (ii) bind a **concrete running example** (`A_d/C_p1`, `V0→P2`, `LSN 299`) rather than abstract `Req_i`; (iii) visually separate control vs. data vs. async planes with `add_legend`; (iv) pair with a concise Overview caption (`4–22` words) or 3-part Mechanism caption (`Scope + Visual Key + Takeaway Verdict`); (v) keep baseline/background tiers neutral and reserve theme tints + `✓/✗` badges for your **1–2 novel contributions**.
+> 2. **Strict `<= 2`-Hue Single-Diagram Discipline & Exact Icon Metaphors (v12)**: Lock ONE whole-paper theme via `set_paper_theme(...)` AND inside every Draw.io diagram use **`FP = get_figure_palette("steel_coral")`** (or `"teal_amber"` / `"mono_blue"` — ~80% neutral canvas + 1 primary hue tonal ladder + at most 1 accent hue; NEVER mix red+yellow+blue+green in one figure; keep rail titles & subcaptions neutral charcoal). Enforce `box_like_ratio <= 0.72` and exact `111`-icon domain pictograms.
+> 3. **Concise Text Budget, Bottom Subcaptions & 13-Gate Audit**: Target `<= 14` logical actors, `2–6` words/box (`71` words/fig median), **0 bullet lists (`•`)**, **0 eval micro-timings**, `(a)/(b)/(c)` centered **BELOW** each panel, printed font **`5.6–7.0 pt`**, snug containers (`58–86%` vertical fill), all **13 audit gates `False`** (including **`hue_clutter_warning == False`**, `box_monotony_warning == False`, and `code_snippet_overload_warning == False`), and strictly **`0` `/Image` XObjects**.
+
+---
+
+## 2. Whole-Paper Experimental Plot Unification & Harmony Audit Prompt (v11 — Matplotlib)
+
+> 请激活 `academic-drawio-figures` skill (v11) 的全篇统一色系与实验图规范（`scripts/palette_themes.py` + `scripts/exp_plot_toolkit.py` + `references/color-themes.md`）：
+> 1. **与架构图/机制图共享同一主题（零色系割裂 / 零饱和度断层）**：在所有实验绘图脚本顶部显式调用与 Draw.io 架构/机制图**完全相同的 `set_paper_theme("<theme>")`**，直接使用派生自同一 6 级色阶的 `EXP_PALETTE`（柱面用柔和 `bar` 色，细曲线用深一档 `*_line` 色，多系列比较从 12 色族 `get_series_cycle(n)` 取色），**严禁出现刺眼霓虹色或与前文图示割裂的色盘**。
+> 2. **全篇锁定的方法–颜色注册表 + 四通道突出重点**：基线固定用中性 `slate`（`baseline_dark`/`baseline_mid`），失效/退化基线固定用低饱和 `red`/`coral`（`alert_primary`/`alert_secondary`），本文方法固定用 `blue`/`teal`（`ours_primary`/`ours_secondary`，绝不跨图变色，绝不用红色画我方定理或最优解）；结合实线加粗 `lw=2.0` + 最高 `zorder` + 无边框加速比标注（`2.97×`、`0.00%`）与 `↑ better` 方向提示。
+> 3. **1:1 物理尺寸、跨图和谐度审计与纯矢量验证**：双栏图按 `figsize=(7.0, ...)`、单栏 `3.33 in`、上方无框图例（`frameon=False`）绘制，全部通过 `save_and_audit_exp_pdf` 的 `0` 光栅校验，并对全篇全部架构/机制图 + 实验图 PDF 运行 `audit_paper_color_harmony(...)` 确保 `contrast_shock_warning == False`、`0` 霓虹异常点。
+
+---
+
+## 3. Multi-Agent `/swarm` Visual Gate & Whole-Paper Harmony Rubric (v11)
+
+```markdown
+### Strict v11 Prose-to-Figure, Mechanism-Archetype, Anti-Box-itis, Harmony & Pure-Vector Audit Gate
+1. **Prose-to-Figure Archetype Match & Bidirectional Sync (`references/prose-to-figure-playbook.md`)**: Selected from `U1–U10` to match the citing paragraph's explanatory verb (using native v11 mechanism primitives `add_sequence_diagram`, `add_contrast_pair`, `add_timeline_lanes`, `add_slot_rail` + `add_mapping_links`, `add_zoom_callout`, `add_code_snippet`, `add_tree_dag`, `add_state_machine`, `add_dimension_bar`, `add_span_bracket`, `add_ring_buffer`, `add_legend`, `add_phase_strip`, `add_status_badge` when explaining protocols, contrasts, timelines, memory maps, trees/FSMs, or code-to-plan — modeled on `examples/ex4_protocol_and_memory_map.png` and `examples/ex5_timeline_and_code_dag.png`). Step badges (`❶–❺`), `(§N)` tags, worked running examples, and control-vs-data legends match citing prose 1-to-1.
+2. **Anti-Box-itis & Native Draw.io Visual Grammar**: Breaks uniform rectangle / icon-card monotony (`box_monotony_warning == False`, `box_like_ratio <= 0.72`, `icon_card_ratio <= 0.50` when `>= 5` cards, `distinct_visual_kinds >= 3` for `>= 8` actors) via borderless pictorial tiles (`add_icon_tile`), open split stages (`add_split_stage`), bold block stage arrows (`add_block_arrow`), curved labeled Bezier loops, stacked worker containers (`add_stacked_container`), tokenized slot queues (`add_slot_queue`), straddling banners (`add_bridge_banner`), and v11 mechanism idioms (`ex3`, `ex4`, `ex5`).
+3. **Whole-Paper Single-Theme Lock & Zero Contrast Shock**: Every Draw.io and Matplotlib script invokes the SAME `set_paper_theme("<theme>")` from the 6 curated themes (`morandi_sigmod`, `nordic_slate`, `editorial_nature`, `botanical_earth`, `mineral_vermeer`, `okabe_calm`); `audit_paper_color_harmony(all_fig_pdfs)` passes with `contrast_shock_warning == False` and `neon_outliers == []`.
+4. **Focused Scope, Planar Routing & Code Budget**: 1 clear core message (`<= 14` logical actors, or `<= 18` for compact multi-stage platforms); 0 unintended overlaps or edge crossings (`validate_drawio() == []`, including Bezier curve sampling & ancestor-safe nested slot routing); any `add_code_snippet` stays `<= 10` lines (`code_snippet_overload_warning == False`).
+5. **Concise Text Budget & Focal Hierarchy**: Leaf boxes `<= 6` ideal / `<= 12` max words (`1–2` lines), `<= 175` total words/fig, **0 bullet lists (`•`)**, **0 eval micro-timings** (`verbose_box_warning == False`, `bullet_list_warning == False`, `text_overload_warning == False`).
+6. **Dual-Scale Morandi Iconography (111 Icons × 9 Categories × 12 Accents)**: Exact domain pictograms (zero wrong-metaphor substitutions) rendered cleanly at `28–44 px` borderless tiles and `16–22 px` inline module/lifeline/header slots.
+7. **Empirically Calibrated Proportions & 12-Gate Audit**: Printed PDF font **`5.6–7.0 pt`** (`tiny_font_warning == False`), snug leaf boxes (`58%–86%` vertical fill; `bloated_container_warning == False`, `cramped_container_warning == False`), `(a)/(b)/(c)` centered below panels, all **12 Draw.io audit gates `False`**, and strictly **`0` `/Image` XObjects** (`fitz` + raw bytes) across all figures and compiled PDFs.
+```
