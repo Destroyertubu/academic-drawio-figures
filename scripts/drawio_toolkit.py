@@ -470,21 +470,144 @@ class DrawioBuilder:
         arc_size: int = 6,
         title_color: str = PALETTE["ink_sub"],
         title_size: float = 9.0,
+        borderless: bool = False,
     ) -> str:
-        """Layer-0 ultra-soft tinted or dashed semantic grouping zone (cleanly nests children)."""
+        """Layer-0 ultra-soft tinted or dashed semantic grouping zone (cleanly nests children).
+        Pass `borderless=True` (v14) to switch any legacy zone to strokeColor=none in one flag."""
         cid = cid or self._next_id("zone")
+        eff_stroke = "none" if borderless else stroke
         st = [
             "rounded=1" if arc_size > 0 else "rounded=0",
             f"fillColor={fill}",
-            f"strokeColor={stroke}",
-            f"strokeWidth={stroke_width}",
+            f"strokeColor={eff_stroke}",
+            f"strokeWidth={0.0 if borderless else stroke_width}",
             f"arcSize={arc_size}",
             "role=zone",
             *self._text_style_tokens(title_color, title_size, True, "left", "top", 5),
         ]
-        if dashed and stroke != "none":
+        if borderless or eff_stroke == "none":
+            st.append("semanticKind=borderless_zone")
+        if dashed and eff_stroke != "none":
             st.extend(["dashed=1", "dashPattern=5 3"])
         return self._emit_vertex(cid, title, st, x, y, w, h, parent)
+
+    def add_borderless_zone(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        title: str = "",
+        fill: str = PALETTE["stone_lt"],
+        accent_bar: str = "top",
+        accent_color: Optional[str] = None,
+        accent_thickness: float = 2.0,
+        arc_size: int = 2,
+        title_color: Optional[str] = None,
+        title_size: float = 9.8,
+        title_align: str = "left",
+        icon: Optional[str] = None,
+        icon_accent: str = "slate",
+        icon_size: float = 14.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v14 Borderless-by-Default Logical Grouping Zone (Law 13):
+        Defines a semantic region via ultra-light tint wash (`strokeColor=none`) plus an
+        optional thin top or left accent rule (`accent_bar='top'|'left'|'none'`) and clean
+        title — eliminating redundant box-in-box borders while keeping layout tight.
+        """
+        cid = cid or self._next_id("bzone")
+        bar_mode = accent_bar if accent_bar in ("top", "left", "none") else "top"
+        acol = accent_color or PALETTE["blue"]
+        tcol = title_color or PALETTE["ink"]
+        bar_pad_l = (accent_thickness + 5.0) if bar_mode == "left" else 4.0
+        bar_pad_t = (accent_thickness + 2.0) if bar_mode == "top" else 2.0
+        ico_pad = (icon_size + 6.0) if icon else 0.0
+        st = [
+            "shape=borderlessZone",
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            f"arcSize={arc_size}",
+            f"fillColor={fill}",
+            "strokeColor=none",
+            "strokeWidth=0",
+            f"accentBar={bar_mode}",
+            f"accentColor={acol}",
+            f"accentThickness={accent_thickness:g}",
+            "role=zone",
+            "semanticKind=borderless_zone",
+            *self._text_style_tokens(tcol, title_size, True, title_align, "top", 4),
+        ]
+        if title_align == "left":
+            st.append(f"textLeftPad={bar_pad_l + ico_pad:.1f}")
+        st.append(f"textTopPad={bar_pad_t:.1f}")
+        self._emit_vertex(cid, title, st, x, y, w, h, parent)
+        if icon:
+            ix = (bar_pad_l + 3.0) if title_align == "left" else max(4.0, (w - icon_size) / 2.0)
+            iy = bar_pad_t + 3.5
+            self.add_icon(
+                ix, iy, icon_size, icon_size, icon, accent=icon_accent,
+                cid=f"{cid}_ico", parent=cid, role="decor",
+            )
+        return cid
+
+    def add_clean_section_header(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        title: str,
+        subtitle: str = "",
+        h: float = 20.0,
+        rule: str = "bottom",
+        rule_color: str = "#1F2937",
+        rule_width: float = 0.85,
+        title_color: str = "#111827",
+        title_size: float = 10.0,
+        subtitle_color: str = "#4B5563",
+        subtitle_size: float = 8.4,
+        align: str = "left",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v14 Authentic Academic Print Section Header (Law 15 — Anti-Cartoon):
+        Pure white/transparent typographic heading with optional crisp hairline bottom/left
+        rule (`rule='bottom'|'left'|'none'`). Replaces SaaS-dashboard colored rounded banners
+        and header clipart icons with genuine OSDI / SIGMOD / VLDB print typography.
+        """
+        cid = cid or self._next_id("sechdr")
+        if subtitle:
+            html_lbl = (
+                f"<b>{title}</b> "
+                f"<span style='font-weight:400;font-size:{subtitle_size:g}px;color:{subtitle_color};'>"
+                f"{subtitle}</span>"
+            )
+        else:
+            html_lbl = f"<b>{title}</b>"
+        lx = x + (5.0 if rule == "left" else 0.0)
+        lw = max(16.0, w - (5.0 if rule == "left" else 0.0))
+        self.add_text(
+            lx, y, lw, h - (2.0 if rule == "bottom" else 0.0), html_lbl,
+            cid=cid, parent=parent, font_color=title_color, font_size=title_size,
+            bold=False, align=align, valign="middle", role="decor",
+        )
+        if rule == "bottom":
+            self.add_free_edge(
+                (x, y + h - 1.0), (x + w, y + h - 1.0),
+                stroke=rule_color, stroke_width=rule_width, dashed=False,
+                end_arrow="none", rounded=False, role="divider",
+                cid=f"{cid}_rule", parent=parent,
+            )
+        elif rule == "left":
+            self.add_free_edge(
+                (x + 1.0, y + 2.0), (x + 1.0, y + h - 2.0),
+                stroke=rule_color, stroke_width=max(1.8, rule_width * 2.0), dashed=False,
+                end_arrow="none", rounded=False, role="divider",
+                cid=f"{cid}_rule", parent=parent,
+            )
+        return cid
 
     def add_subcaption(
         self,
@@ -1632,8 +1755,8 @@ class DrawioBuilder:
                 ico_sz = min(15.0, actor_h - 8.0)
                 lpad = ico_sz + 8.0
                 ast = [
-                    "rounded=1", "arcSize=12", "semanticKind=seq_actor",
-                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=1.15",
+                    "rounded=1", "arcSize=3", "semanticKind=seq_actor",
+                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=0.9",
                     f"textLeftPad={lpad:g}", f"spacingLeft={lpad:g}",
                     *self._text_style_tokens(afcol, font_size, True, "left", "middle", 2),
                 ]
@@ -1644,8 +1767,8 @@ class DrawioBuilder:
                 )
             else:
                 ast = [
-                    "rounded=1", "arcSize=12", "semanticKind=seq_actor",
-                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=1.15",
+                    "rounded=1", "arcSize=3", "semanticKind=seq_actor",
+                    f"fillColor={afill}", f"strokeColor={astroke}", "strokeWidth=0.9",
                     *self._text_style_tokens(afcol, font_size, True, "center", "middle", 2),
                 ]
                 self._emit_vertex(acid, aname, ast, ax, y, eff_aw, actor_h, parent)
@@ -3324,6 +3447,109 @@ class DrawioBuilder:
             front_st.append(f"role={role}")
         return self._emit_vertex(cid, label, front_st, x, y + dx, fw, fh, parent)
 
+    def add_stacked_module(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        layers: int = 3,
+        dx: float = 5.0,
+        dy: float = -4.0,
+        fill: str = PALETTE["white"],
+        stroke: str = "#1F2937",
+        back_fills: Optional[Sequence[str]] = None,
+        stroke_width: float = 0.85,
+        arc_size: int = 0,
+        icon: Optional[str] = None,
+        icon_accent: str = "slate",
+        icon_size: float = 16.0,
+        font_color: str = "#111111",
+        font_size: float = 9.4,
+        bold: bool = False,
+        spacing: int = 3,
+        role: str = "",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v14 Native Stacked Geometric Module (Law 14 — Multi-Head / Multi-Page / Multi-Layer):
+        Renders 2–4 offset stacked layers strictly within `(x, y, w, h)` with progressively
+        faded same-hue rear layers (zero hue clutter!) and a focal foreground layer with
+        optional inline duotone icon.
+        """
+        def _tint_white(hx: str, blend: float) -> str:
+            hstr = (hx or "").strip()
+            if len(hstr) == 7 and hstr.startswith("#"):
+                try:
+                    r = int(hstr[1:3], 16)
+                    g = int(hstr[3:5], 16)
+                    b = int(hstr[5:7], 16)
+                    nr = int(round(r + (255 - r) * blend))
+                    ng = int(round(g + (255 - g) * blend))
+                    nb = int(round(b + (255 - b) * blend))
+                    return f"#{nr:02X}{ng:02X}{nb:02X}"
+                except ValueError:
+                    pass
+            return PALETTE["white"]
+
+        cid = cid or self._next_id("stkmod")
+        layers = max(2, min(4, int(layers)))
+        span_x = abs(dx) * (layers - 1)
+        span_y = abs(dy) * (layers - 1)
+        fw = max(18.0, w - span_x)
+        fh = max(16.0, h - span_y)
+        fx = x if dx >= 0.0 else (x + span_x)
+        fy = (y + span_y) if dy < 0.0 else y
+
+        default_blends = (0.42, 0.68, 0.84)
+        for k in range(layers - 1, 0, -1):
+            bx = fx + k * dx
+            by = fy + k * dy
+            if back_fills and (k - 1) < len(back_fills):
+                bf = back_fills[k - 1]
+            else:
+                bf = _tint_white(fill, default_blends[min(k - 1, len(default_blends) - 1)])
+            bg_st = [
+                "rounded=1" if arc_size > 0 else "rounded=0",
+                f"fillColor={bf}",
+                f"strokeColor={stroke}",
+                f"strokeWidth={max(0.85, stroke_width - 0.25):g}",
+                f"arcSize={arc_size}",
+                "role=decor",
+                "stackBg=1",
+                "shadow=0",
+            ]
+            self._emit_vertex(f"{cid}_bg{k}", "", bg_st, bx, by, fw, fh, parent)
+
+        lpad = (icon_size + 10.0) if icon else 0.0
+        front_st = [
+            "rounded=1" if arc_size > 0 else "rounded=0",
+            "semanticKind=stacked_module",
+            f"stackDx={span_x if dx > 0 else 0.0:g}",
+            f"stackDy={span_y if dy < 0 else 0.0:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width}",
+            f"arcSize={arc_size}",
+            *self._text_style_tokens(
+                font_color, font_size, bold, "left" if icon else "center", "middle", spacing
+            ),
+        ]
+        if lpad > 0.0:
+            front_st.append(f"textLeftPad={lpad:.1f}")
+        if role:
+            front_st.append(f"role={role}")
+        self._emit_vertex(cid, label, front_st, fx, fy, fw, fh, parent)
+        if icon:
+            iy = max(2.0, (fh - icon_size) / 2.0)
+            self.add_icon(
+                6.0, iy, icon_size, icon_size, icon, accent=icon_accent,
+                cid=f"{cid}_ico", parent=cid, role="decor",
+            )
+        return cid
+
     def add_trapezoid(
         self,
         x: float,
@@ -3982,6 +4208,55 @@ class DrawioBuilder:
             cid=cid, parent=parent,
         )
 
+    def add_divider_line(
+        self,
+        x1: float,
+        y1: float,
+        x2: float,
+        y2: float,
+        dashed: bool = False,
+        color: str = PALETTE["rule_dk"],
+        stroke_width: float = 1.0,
+        label: str = "",
+        label_color: Optional[str] = None,
+        label_size: float = 8.4,
+        label_bg: str = "none",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v14 Minimalist Divider Line (Law 13):
+        Clean thin separator dividing adjacent compact modules without wrapping both
+        sides in redundant framed boxes. Supports an optional centered inline label
+        (pass `label_bg='#F5F6F8'` or `'#FFFFFF'` to mask the divider cleanly behind text).
+        """
+        cid = cid or self._next_id("divline")
+        self.add_free_edge(
+            (x1, y1), (x2, y2), stroke=color, stroke_width=stroke_width,
+            dashed=dashed, end_arrow="none", rounded=False, role="divider",
+            cid=cid, parent=parent,
+        )
+        if label:
+            mx, my = 0.5 * (x1 + x2), 0.5 * (y1 + y2)
+            lw = max(36.0, len(label) * label_size * 0.58 + 10.0)
+            lh = label_size + 5.0
+            if label_bg and label_bg != "none":
+                self.add_rect(
+                    mx - lw / 2.0, my - lh / 2.0, lw, lh, label,
+                    cid=f"{cid}_lbl", parent=parent, fill=label_bg, stroke="none",
+                    stroke_width=0.0, arc_size=0, font_color=label_color or PALETTE["ink_sub"],
+                    font_size=label_size, bold=False, role="decor",
+                )
+            else:
+                self.add_text(
+                    mx - lw / 2.0, my - lh / 2.0, lw, lh, label,
+                    cid=f"{cid}_lbl", parent=parent,
+                    font_color=label_color or PALETTE["ink_sub"],
+                    font_size=label_size, bold=False, align="center", valign="middle",
+                    role="decor",
+                )
+        return cid
+
     def add_edge(
         self,
         source: str,
@@ -4005,6 +4280,7 @@ class DrawioBuilder:
         label_italic: bool = False,
         label_color: Optional[str] = None,
         curve_bulge: float = 18.0,
+        end_size: Optional[float] = None,
         role: str = "",
         cid: Optional[str] = None,
         parent: str = "1",
@@ -4029,6 +4305,8 @@ class DrawioBuilder:
             "entryDx=0",
             "entryDy=0",
         ]
+        if end_size is not None:
+            st.append(f"endSize={end_size:g}")
         if curved:
             st.extend(["rounded=0", f"curveBulge={curve_bulge:g}"])
         if dashed:
@@ -4264,6 +4542,8 @@ def classify_shape(c: ParsedCell) -> str:
     sem = c.style.get("semanticKind", "")
     if sem == "bridge_banner":
         return "bridge_banner"
+    if sem == "stacked_module":
+        return "stacked"
     role = c.style.get("role", "")
     if role in ("decor", "badge", "zone", "subcaption") or c.style.get("overlay") == "1" or "text" in c.style:
         return "non_actor"
@@ -4315,10 +4595,92 @@ def classify_shape(c: ParsedCell) -> str:
     return "clean_rect"
 
 
+def get_academic_print_style(preset: str = "steel_coral") -> Dict[str, object]:
+    """
+    v14 Authentic Top-Venue Print Style Preset (Law 15 — OSDI / SIGMOD / VLDB Anti-Cartoon):
+    Empirically calibrated on N=30 accepted OSDI '25/'26 + ICDE pure-vector figures
+    (see `references/anti-cartoon-aesthetic-calibration.md`):
+    achromatic dark-ink strokes (0.85px #1F2937), fine dark arrows (0.95px, end_size=4.5),
+    sharp right angles by default (arc_size=0, soft_arc=3), pure #111111 Regular body text,
+    pure white & neutral soft-gray grounds (#F5F6F8), and restrained low-saturation local fills.
+    """
+    FP = get_figure_palette(preset)
+    return {
+        **FP,
+        "preset": preset,
+        "ink": "#111111",
+        "ink_sub": "#374151",
+        "ink_mut": "#6B7280",
+        "stroke": "#1F2937",
+        "stroke_black": "#111827",
+        "stroke_muted": "#6B7280",
+        "rule": "#D1D5DB",
+        "divider": "#9CA3AF",
+        "bg": "#FFFFFF",
+        "wash_neutral": "#F5F6F8",
+        "wash_pri": FP["pri_lt"],
+        "wash_acc": FP["acc_lt"],
+        "stroke_width": 0.85,
+        "thin_stroke_width": 0.70,
+        "edge_width": 0.95,
+        "arrow_size": 4.5,
+        "arc_size": 0,
+        "soft_arc": 3,
+        "sharp_arc": 0,
+    }
+
+
+def _hex_chroma_lum(hx: str) -> Optional[Tuple[float, float]]:
+    """Return perceptual RGB chroma C=max-min and luminance L in [0, 1] for a #RRGGBB hex string."""
+    s = (hx or "").strip()
+    if len(s) == 4 and s.startswith("#"):
+        s = "#" + "".join(ch * 2 for ch in s[1:])
+    if len(s) != 7 or not s.startswith("#"):
+        return None
+    try:
+        r = int(s[1:3], 16) / 255.0
+        g = int(s[3:5], 16) / 255.0
+        b = int(s[5:7], 16) / 255.0
+    except ValueError:
+        return None
+    return (max(r, g, b) - min(r, g, b), 0.299 * r + 0.587 * g + 0.114 * b)
+
+
+def _largest_empty_rect_grid(grid: List[List[bool]]) -> Tuple[float, Tuple[int, int, int, int]]:
+    """Find largest contiguous False (empty) rectangle in a 2D boolean occupancy grid (O(R*C))."""
+    H = len(grid)
+    if H == 0:
+        return 0.0, (0, 0, 0, 0)
+    W = len(grid[0])
+    if W == 0:
+        return 0.0, (0, 0, 0, 0)
+    heights = [0] * W
+    best_area = 0
+    best_box = (0, 0, 0, 0)
+    for r in range(H):
+        row = grid[r]
+        for c in range(W):
+            heights[c] = 0 if row[c] else (heights[c] + 1)
+        stack: List[Tuple[int, int]] = []
+        for c in range(W + 1):
+            cur_h = heights[c] if c < W else 0
+            start = c
+            while stack and stack[-1][1] > cur_h:
+                sc, sh = stack.pop()
+                area = sh * (c - sc)
+                if area > best_area:
+                    best_area = area
+                    best_box = (r - sh + 1, sc, r + 1, c)
+                start = sc
+            stack.append((start, cur_h))
+    return best_area / float(H * W), best_box
+
+
 def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[str, object]:
     """
-    v12 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
-    Anti-Box-itis & Mechanism-Archetype Auditor (13 Gates — 100% backward compatible):
+    v14 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
+    Anti-Box-itis, Mechanism-Archetype, Anti-Whitespace-Bloat, Anti-Border-Spam &
+    Anti-Cartoon Print Auditor (16 Gates — 100% backward compatible):
       - vivid_color_warning: flags saturated fills (HSV sat > 0.35) or vivid/neon strokes (HSV sat > 0.72)
       - hue_clutter_warning (v12): flags diagrams mixing >= 3 distinct perceptual hue sectors
         (e.g., red + yellow + blue + green simultaneously! Enforces Strict <= 2-Hue discipline!)
@@ -4334,8 +4696,21 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
       - box_monotony_warning (v10): flags uniform box/icon-card monotony (box_like_ratio > 0.72, or
         >= 5 icon_cards with icon_card_ratio > 0.50, or >= 8 actors with <= 2 distinct visual kinds)
       - code_snippet_overload_warning (v11): flags bloated code snippets (> 10 lines inside a figure!)
+      - whitespace_bloat_warning (v13): flags excessive outer blank margins (> 18%), sparse overall
+        foreground coverage (< 38%), or major containers with > 50% empty interior (fg_fill < 0.50)
+        or a large contiguous empty dead-zone rectangle (> 22% of interior area) — banning hollow
+        dashed boxes with tiny floating clipart icons!
+      - border_spam_warning (v14): enforces Law 13 (Borderless-by-Default & Selective Framing) by
+        flagging >= 3-level visible-bordered container nesting ("box-in-box-in-box",
+        `max_border_nesting_depth >= 3`) or excessive redundant framed grouping zones (`>= 8` large
+        zones with 100% visible borders and 0 borderless zones), recommending `add_borderless_zone()`
+        or `add_divider_line()`.
+      - cartoon_look_warning (v14): enforces Law 15 (Authentic Academic Print Aesthetic, calibrated
+        on N=30 accepted OSDI '25/'26 + ICDE vector figures) via 6 indicators (C1 SaaS colored
+        header bars, C2 bubble rounded corners, C3 chromatic border spam, C4 chromatic body text,
+        C5 heavy strokes / over-bolding, C6 cute Unicode badges / fat arrowheads; warns when score >= 2).
     """
-    pw, ph, cells, _ = parse_drawio(path)
+    pw, ph, cells, by_id = parse_drawio(path)
     eff_slot_pt = float(slot_pt) if slot_pt is not None else (485.0 if pw >= 600 else 236.0)
     scale = eff_slot_pt / max(1.0, float(pw))
 
@@ -4617,6 +4992,498 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         )
     )
 
+    # Gate 14 (v13): Anti-Whitespace Bloat & Container Information-Density Auditor
+    ws_step = 4.0
+    gw = max(1, int(round(pw / ws_step)))
+    gh = max(1, int(round(ph / ws_step)))
+    occ_grid: List[List[bool]] = [[False] * gw for _ in range(gh)]
+    ws_containers: List[ParsedCell] = []
+    ws_fg_cells: List[ParsedCell] = []
+    ws_edges: List[ParsedCell] = []
+    ub_x0, ub_y0, ub_x1, ub_y1 = float(pw), float(ph), 0.0, 0.0
+    for c in cells:
+        if c.is_edge:
+            ws_edges.append(c)
+            continue
+        if not c.is_vertex or c.w <= 0.0 or c.h <= 0.0:
+            continue
+        if c.style.get("stackBg") == "1":
+            continue
+        ub_x0 = min(ub_x0, c.abs_x)
+        ub_y0 = min(ub_y0, c.abs_y)
+        ub_x1 = max(ub_x1, c.abs_x + c.w)
+        ub_y1 = max(ub_y1, c.abs_y + c.h)
+        sem = c.style.get("semanticKind", "")
+        if sem in ("sequence_diagram", "timeline_lanes", "tree_dag", "state_machine", "zoom_callout"):
+            ws_fg_cells.append(c)
+            continue
+        is_cont = (
+            c.style.get("role") == "zone"
+            or c.style.get("shape") == "titledGroup"
+            or sem in ("split_stage", "stacked_container", "contrast_pair", "dashed_group")
+            or (c.style.get("dashed") == "1" and (c.w * c.h) >= 4000.0)
+        )
+        if is_cont:
+            if (c.w * c.h) >= 5500.0:
+                ws_containers.append(c)
+            continue
+        if (
+            c.style.get("fillColor") == "none"
+            and c.style.get("strokeColor") == "none"
+            and not (c.value or "").strip()
+            and c.style.get("shape") != "image"
+        ):
+            continue
+        ws_fg_cells.append(c)
+
+    if ub_x1 > ub_x0 and ub_y1 > ub_y0 and pw > 0 and ph > 0:
+        outer_margin_waste = max(0.0, 1.0 - ((ub_x1 - ub_x0) * (ub_y1 - ub_y0)) / float(pw * ph))
+    else:
+        outer_margin_waste = 1.0
+
+    for c in ws_fg_cells:
+        x0, y0, x1, y1 = c.abs_x, c.abs_y, c.abs_x + c.w, c.abs_y + c.h
+        # Trim borderless transparent text/icon-tile wrappers to true text extent so empty padding isn't counted as fill
+        if (
+            c.style.get("fillColor") == "none"
+            and c.style.get("strokeColor") == "none"
+            and c.style.get("shape") != "image"
+            and (c.value or "").strip()
+        ):
+            base_fs = float(c.style.get("fontSize", "9.5"))
+            tw, th, _, _, _ = estimate_html_text_metrics(c.value, base_fs)
+            tw = min(c.w, max(tw + 6.0, 14.0))
+            th = min(c.h, max(th + 4.0, 10.0))
+            al = c.style.get("align", "center")
+            if al == "left":
+                x1 = x0 + tw
+            elif al == "right":
+                x0 = x1 - tw
+            else:
+                cx = 0.5 * (x0 + x1)
+                x0, x1 = cx - 0.5 * tw, cx + 0.5 * tw
+            valign = c.style.get("verticalAlign", "middle")
+            if valign == "top":
+                y1 = y0 + th
+            elif valign == "bottom":
+                y0 = y1 - th
+            else:
+                cy = 0.5 * (y0 + y1)
+                y0, y1 = cy - 0.5 * th, cy + 0.5 * th
+        gx0 = max(0, int((x0 - 2.0) / ws_step))
+        gy0 = max(0, int((y0 - 2.0) / ws_step))
+        gx1 = min(gw, int(math.ceil((x1 + 2.0) / ws_step)))
+        gy1 = min(gh, int(math.ceil((y1 + 2.0) / ws_step)))
+        for gy in range(gy0, gy1):
+            row = occ_grid[gy]
+            for gx in range(gx0, gx1):
+                row[gx] = True
+
+    for e in ws_edges:
+        pts = compute_edge_polyline(e, by_id)
+        for i in range(len(pts) - 1):
+            xA, yA = pts[i]
+            xB, yB = pts[i + 1]
+            n_s = max(2, int(math.hypot(xB - xA, yB - yA) / ws_step) + 1)
+            for k in range(n_s + 1):
+                t = k / float(n_s)
+                gx = int((xA + (xB - xA) * t) / ws_step)
+                gy = int((yA + (yB - yA) * t) / ws_step)
+                for dy in (-1, 0, 1):
+                    ry = gy + dy
+                    if 0 <= ry < gh:
+                        row = occ_grid[ry]
+                        for dx in (-1, 0, 1):
+                            rx = gx + dx
+                            if 0 <= rx < gw:
+                                row[rx] = True
+
+    # Canvas foreground coverage inside union content bbox
+    ugx0, ugy0 = max(0, int(ub_x0 / ws_step)), max(0, int(ub_y0 / ws_step))
+    ugx1, ugy1 = min(gw, int(math.ceil(ub_x1 / ws_step))), min(gh, int(math.ceil(ub_y1 / ws_step)))
+    if ugx1 > ugx0 and ugy1 > ugy0:
+        u_true = sum(1 for r in range(ugy0, ugy1) for c_i in range(ugx0, ugx1) if occ_grid[r][c_i])
+        canvas_fg_coverage = u_true / float((ugy1 - ugy0) * (ugx1 - ugx0))
+    else:
+        canvas_fg_coverage = 0.0
+
+    ws_bloat_containers: List[Dict[str, object]] = []
+    worst_c_fill = 1.0
+    worst_c_dead = 0.0
+    audited_cont_count = 0
+    for c in ws_containers:
+        hdr_h = (
+            float(c.style.get("headerH", "24"))
+            if c.style.get("shape") == "titledGroup"
+            else (18.0 if (c.value or "").strip() else 6.0)
+        )
+        ix0, iy0 = c.abs_x + 6.0, c.abs_y + hdr_h + 4.0
+        ix1, iy1 = c.abs_x + c.w - 6.0, c.abs_y + c.h - 6.0
+        if (ix1 - ix0) < 48.0 or (iy1 - iy0) < 36.0:
+            continue
+        gx0, gy0 = max(0, int(ix0 / ws_step)), max(0, int(iy0 / ws_step))
+        gx1, gy1 = min(gw, int(ix1 / ws_step)), min(gh, int(iy1 / ws_step))
+        if gx1 <= gx0 or gy1 <= gy0:
+            continue
+        sub = [occ_grid[r][gx0:gx1] for r in range(gy0, gy1)]
+        sub_cells = len(sub) * len(sub[0])
+        c_fill = sum(1 for row in sub for v in row if v) / float(sub_cells)
+        c_dead, (dr0, dc0, dr1, dc1) = _largest_empty_rect_grid(sub)
+        audited_cont_count += 1
+        worst_c_fill = min(worst_c_fill, c_fill)
+        worst_c_dead = max(worst_c_dead, c_dead)
+        if c_fill < 0.50 or c_dead > 0.22:
+            dz_bbox = (
+                round((gx0 + dc0) * ws_step, 1),
+                round((gy0 + dr0) * ws_step, 1),
+                round((gx0 + dc1) * ws_step, 1),
+                round((gy0 + dr1) * ws_step, 1),
+            )
+            reasons = []
+            if c_fill < 0.50:
+                reasons.append(f"fg_fill={c_fill:.2f}<0.50")
+            if c_dead > 0.22:
+                reasons.append(f"dead_zone={c_dead:.2f}>0.22")
+            ws_bloat_containers.append({
+                "cid": c.cid,
+                "bbox": (round(c.abs_x, 1), round(c.abs_y, 1), round(c.w, 1), round(c.h, 1)),
+                "fg_fill": round(c_fill, 3),
+                "max_dead_rect": round(c_dead, 3),
+                "dead_zone_bbox": dz_bbox,
+                "reason": ", ".join(reasons),
+                "suggestion": (
+                    f"Tighten container '{c.cid}' ({c.w:.0f}x{c.h:.0f}) around dead zone {dz_bbox}, "
+                    "or replace sparse floating icons with concrete bit/index/register sub-structures."
+                ),
+            })
+    if audited_cont_count == 0:
+        worst_c_fill = canvas_fg_coverage
+
+    whitespace_bloat_warn = bool(
+        (outer_margin_waste > 0.18 and (pw * ph) >= 40000)
+        or (len(ws_containers) > 0 and canvas_fg_coverage < 0.38)
+        or len(ws_bloat_containers) > 0
+    )
+
+    # Gate 15 (v14): Anti-Border-Spam & Selective Framing Auditor (Law 13)
+    # 1. Identify visible-bordered containers (explicit zone/group containers OR any visible-bordered
+    #    box that geometrically encloses >= 1 non-decor child vertex) and count bordered vs borderless zones.
+    def _has_visible_border(cell: ParsedCell) -> bool:
+        st_col = (cell.style.get("strokeColor") or "").strip().lower()
+        if st_col in ("", "none", "transparent"):
+            return False
+        try:
+            sw_val = float(cell.style.get("strokeWidth", "1.0"))
+        except ValueError:
+            sw_val = 1.0
+        return sw_val > 0.0
+
+    def _encloses(outer: ParsedCell, inner: ParsedCell, tol: float = 1.5) -> bool:
+        return (
+            outer.cid != inner.cid
+            and outer.abs_x <= inner.abs_x + tol
+            and outer.abs_y <= inner.abs_y + tol
+            and (outer.abs_x + outer.w) >= (inner.abs_x + inner.w - tol)
+            and (outer.abs_y + outer.h) >= (inner.abs_y + inner.h - tol)
+            and (inner.w * inner.h) < 0.90 * (outer.w * outer.h)
+        )
+
+    non_decor_verts: List[ParsedCell] = [
+        c for c in cells
+        if c.is_vertex
+        and c.w > 0.0
+        and c.h > 0.0
+        and c.style.get("stackBg") != "1"
+        and c.style.get("role", "") not in ("badge", "decor", "subcaption", "divider")
+    ]
+    all_large_zones: List[ParsedCell] = []
+    bordered_zones: List[ParsedCell] = []
+    bordered_boxes_all: List[ParsedCell] = []
+    bordered_containers: List[ParsedCell] = []
+
+    for c in non_decor_verts:
+        sh = c.style.get("shape", "")
+        sem = c.style.get("semanticKind", "")
+        role = c.style.get("role", "")
+        if sh in ("image", "curlyBracket", "mxgraph.arrows2.arrow", "mxgraph.arrows2.twoWayArrow", "accentCallout"):
+            continue
+        if sem in ("status_badge", "block_arrow", "dimension_bar", "phase_strip", "slot_rail", "code_snippet", "sequence_diagram", "timeline_lanes", "tree_dag", "state_machine", "zoom_callout"):
+            continue
+        vis_border = _has_visible_border(c)
+        is_zone_cont = (
+            role == "zone"
+            or sh in ("titledGroup", "borderlessZone", "splitStage")
+            or sem in ("split_stage", "stacked_container", "contrast_pair", "dashed_group", "borderless_zone")
+        )
+        if is_zone_cont and (c.w * c.h) >= 4000.0:
+            all_large_zones.append(c)
+            if vis_border:
+                bordered_zones.append(c)
+        if vis_border and (c.w * c.h) >= 600.0 and min(c.w, c.h) >= 16.0:
+            is_graph_node = (sh in ("splitRect", "doubleCircle") or "ellipse" in c.style or sem in ("tree_node", "state_node"))
+            if not is_graph_node:
+                bordered_boxes_all.append(c)
+            has_child = any(_encloses(c, ch) for ch in non_decor_verts)
+            if is_zone_cont or (has_child and not is_graph_node):
+                bordered_containers.append(c)
+
+    # Longest strict containment chain among visible-bordered containers (catches >= 3-layer box-in-box-in-box!)
+    bordered_containers.sort(key=lambda c: c.w * c.h, reverse=True)
+    n_bc = len(bordered_containers)
+    bc_depth = [1] * n_bc
+    bc_parent = [-1] * n_bc
+    for i in range(n_bc):
+        for j in range(i):
+            if _encloses(bordered_containers[j], bordered_containers[i]):
+                if bc_depth[j] + 1 > bc_depth[i]:
+                    bc_depth[i] = bc_depth[j] + 1
+                    bc_parent[i] = j
+    max_border_nesting_depth = max(bc_depth) if bc_depth else 0
+    border_nesting_chain: List[str] = []
+    if bc_depth:
+        deep_i = max(range(n_bc), key=lambda idx: bc_depth[idx])
+        cur_i = deep_i
+        while cur_i != -1:
+            border_nesting_chain.append(bordered_containers[cur_i].cid)
+            cur_i = bc_parent[cur_i]
+        border_nesting_chain.reverse()
+
+    total_zone_count = len(all_large_zones)
+    bordered_zone_count = len(bordered_zones)
+    bordered_zone_ratio = round(bordered_zone_count / float(total_zone_count), 3) if total_zone_count > 0 else 0.0
+    bordered_box_count = len(bordered_boxes_all)
+    bordered_box_density = round(
+        bordered_box_count / float(max(1, total + total_zone_count)), 3
+    )
+
+    border_spam_offenders: List[Dict[str, object]] = []
+    if max_border_nesting_depth >= 3:
+        border_spam_offenders.append({
+            "kind": "deep_border_nesting",
+            "depth": max_border_nesting_depth,
+            "chain": border_nesting_chain,
+            "suggestion": (
+                f"Detected {max_border_nesting_depth}-level box-in-box nesting ({' > '.join(border_nesting_chain)}). "
+                "Replace logical grouping frames with `add_borderless_zone()` or `add_divider_line()` to keep <= 2 framed levels."
+            ),
+        })
+    if bordered_zone_count >= 8 and bordered_zone_ratio >= 0.99:
+        border_spam_offenders.append({
+            "kind": "all_zones_bordered",
+            "bordered_zones": [z.cid for z in bordered_zones],
+            "bordered_zone_ratio": bordered_zone_ratio,
+            "suggestion": (
+                f"All {bordered_zone_count}/{total_zone_count} large grouping zones draw explicit borders. "
+                "Convert secondary logical groups to `add_borderless_zone()` or `add_zone(..., borderless=True)`."
+            ),
+        })
+    if (
+        bordered_box_density > 0.90
+        and bordered_box_count >= 14
+        and bordered_zone_ratio >= 0.99
+        and max_border_nesting_depth >= 2
+    ):
+        border_spam_offenders.append({
+            "kind": "excessive_bordered_box_density",
+            "bordered_box_density": bordered_box_density,
+            "bordered_box_count": bordered_box_count,
+            "suggestion": (
+                f"High bordered box density ({bordered_box_density:.2f}, {bordered_box_count} framed boxes with 0 borderless zones). "
+                "Prefer alignment, `add_borderless_zone()`, `add_divider_line()`, and borderless `add_icon_tile()`."
+            ),
+        })
+    border_spam_warn = len(border_spam_offenders) > 0
+
+    # Gate 16 (v14): Anti-Cartoon / Authentic Academic Print Auditor (Law 15, calibrated on N=30 OSDI/ICDE figs)
+    # 6 empirical indicators (C1-C6); triggers cartoon_look_warning when cartoon_score >= 2.
+    CUTE_UNICODE_CHARS = set("★☆✓✔✗✘⚡🔥🎯📌💡")
+    c1_saas_headers: List[str] = []
+    c2_arc_sizes: List[float] = []
+    c2_total_boxes = 0
+    c2_rounded_boxes = 0
+    c3_stroked_total = 0
+    c3_chromatic_strokes = 0
+    c4_text_total = 0
+    c4_chromatic_text = 0
+    c5_stroke_widths: List[float] = []
+    c5_bold_cells = 0
+    c6_cute_symbols = 0
+    c6_end_sizes: List[float] = []
+
+    large_conts_c1 = [
+        c for c in cells
+        if c.is_vertex and c.w >= 120.0 and c.h >= 60.0 and c.style.get("stackBg") != "1"
+    ]
+
+    for c in cells:
+        if c.is_edge:
+            if c.style.get("endArrow", "block") != "none":
+                es_raw = c.style.get("endSize")
+                if es_raw is not None:
+                    try:
+                        c6_end_sizes.append(float(es_raw))
+                    except ValueError:
+                        pass
+            continue
+        if not c.is_vertex or c.w <= 0.0 or c.h <= 0.0:
+            continue
+        if c.style.get("stackBg") == "1":
+            continue
+
+        sh = c.style.get("shape", "")
+        sem = c.style.get("semanticKind", "")
+        role = c.style.get("role", "")
+
+        # C6: cute decorative Unicode symbols in any cell text
+        if c.value:
+            plain_c6 = re.sub(r"<[^>]+>", "", c.value)
+            c6_cute_symbols += sum(1 for ch in plain_c6 if ch in CUTE_UNICODE_CHARS)
+
+        # C1: SaaS / PPT colored rounded header strip
+        if sh == "titledGroup":
+            hcl = _hex_chroma_lum(c.style.get("headerFillColor", ""))
+            if hcl is not None and hcl[0] > 0.04 and hcl[1] < 0.93:
+                c1_saas_headers.append(c.cid)
+        elif (
+            c.w >= 110.0 and 14.0 <= c.h <= 34.0 and (c.w / max(1.0, c.h)) >= 4.0
+            and role not in ("subcaption", "divider")
+        ):
+            fcl = _hex_chroma_lum(c.style.get("fillColor", ""))
+            if fcl is not None and fcl[0] > 0.04 and fcl[1] < 0.93:
+                flush_top = any(
+                    oc.cid != c.cid
+                    and oc.h >= c.h * 2.0
+                    and abs(c.abs_y - oc.abs_y) <= 6.0
+                    and c.abs_x >= oc.abs_x - 3.0
+                    and (c.abs_x + c.w) <= (oc.abs_x + oc.w + 3.0)
+                    for oc in large_conts_c1
+                )
+                if flush_top:
+                    c1_saas_headers.append(c.cid)
+
+        # Skip pure images / curly braces / thin accent bars / decorative badges for box metrics
+        if sh in ("image", "curlyBracket", "mxgraph.arrows2.arrow", "mxgraph.arrows2.twoWayArrow"):
+            continue
+        is_thin_bar = (c.w <= 4.5 or c.h <= 4.5)
+
+        # C2: Bubble rounded corners on structural boxes
+        if (
+            not is_thin_bar
+            and "ellipse" not in c.style
+            and sh not in ("doubleCircle", "zoomWedge")
+            and role not in ("badge", "decor", "subcaption", "divider")
+            and c.w >= 24.0 and c.h >= 16.0
+            and (_has_visible_border(c) or (c.style.get("fillColor", "none").lower() not in ("", "none")))
+        ):
+            c2_total_boxes += 1
+            if c.style.get("rounded") == "1":
+                try:
+                    arc_v = float(c.style.get("arcSize", "6"))
+                except ValueError:
+                    arc_v = 6.0
+                if arc_v > 0.0:
+                    c2_rounded_boxes += 1
+                    c2_arc_sizes.append(arc_v)
+
+        # C3 & C5(strokeWidth): chromatic border share + stroke thickness
+        if (
+            not is_thin_bar
+            and role not in ("badge", "decor", "subcaption", "divider")
+            and _has_visible_border(c)
+        ):
+            c3_stroked_total += 1
+            scl = _hex_chroma_lum(c.style.get("strokeColor", ""))
+            if scl is not None and scl[0] > 0.14:
+                c3_chromatic_strokes += 1
+            try:
+                c5_stroke_widths.append(float(c.style.get("strokeWidth", "1.0")))
+            except ValueError:
+                pass
+
+        # C4 & C5(bold): chromatic body text share + bold ratio
+        if c.value and role not in ("badge", "decor", "subcaption", "divider"):
+            plain_t = re.sub(r"<[^>]+>", "", c.value).strip()
+            if plain_t:
+                c4_text_total += 1
+                # Check explicit fontColor or inline style="color:#..."
+                f_hex = c.style.get("fontColor", "")
+                inline_cols = re.findall(r"color\s*:\s*(#[0-9a-fA-F]{6})\b", c.value, flags=re.I)
+                is_chrom_txt = False
+                for t_hx in ([f_hex] + inline_cols):
+                    tcl = _hex_chroma_lum(t_hx)
+                    if tcl is not None and tcl[0] > 0.14:
+                        is_chrom_txt = True
+                        break
+                if is_chrom_txt:
+                    c4_chromatic_text += 1
+                try:
+                    fst = int(c.style.get("fontStyle", "0"))
+                except ValueError:
+                    fst = 0
+                is_bold_cell = bool(fst & 1) or bool(re.match(r"^\s*<b[\s>]", c.value, flags=re.I))
+                if is_bold_cell:
+                    c5_bold_cells += 1
+
+    rounded_box_pct = round(c2_rounded_boxes / float(c2_total_boxes), 3) if c2_total_boxes > 0 else 0.0
+    med_arc_size = round(sorted(c2_arc_sizes)[len(c2_arc_sizes) // 2], 1) if c2_arc_sizes else 0.0
+    max_arc_size = round(max(c2_arc_sizes), 1) if c2_arc_sizes else 0.0
+    chromatic_stroke_pct = round(c3_chromatic_strokes / float(c3_stroked_total), 3) if c3_stroked_total > 0 else 0.0
+    chromatic_text_pct = round(c4_chromatic_text / float(c4_text_total), 3) if c4_text_total > 0 else 0.0
+    sw_sorted = sorted(c5_stroke_widths)
+    sw_med = round(sw_sorted[len(sw_sorted) // 2], 2) if sw_sorted else 0.0
+    sw_p90 = round(sw_sorted[min(len(sw_sorted) - 1, int(0.9 * len(sw_sorted)))], 2) if sw_sorted else 0.0
+    bold_text_pct = round(c5_bold_cells / float(c4_text_total), 3) if c4_text_total > 0 else 0.0
+    end_size_med = round(sorted(c6_end_sizes)[len(c6_end_sizes) // 2], 2) if c6_end_sizes else 0.0
+
+    cartoon_score = 0
+    cartoon_triggers: List[str] = []
+    if len(c1_saas_headers) >= 1:
+        cartoon_score += 2
+        cartoon_triggers.append(
+            f"C1_saas_header_bar({len(c1_saas_headers)}: {c1_saas_headers[:4]}): replace colored header bars with `add_clean_section_header()`"
+        )
+    if max_arc_size >= 10.0 or (rounded_box_pct > 0.55 and med_arc_size >= 6.0):
+        cartoon_score += 2
+        cartoon_triggers.append(
+            f"C2_bubble_corners(rounded={rounded_box_pct:.0%}, med_arc={med_arc_size}, max_arc={max_arc_size}): use sharp `rounded=0` or `arc_size<=4`"
+        )
+    if chromatic_stroke_pct > 0.60:
+        cartoon_score += 2
+        cartoon_triggers.append(
+            f"C3_chromatic_border_spam({chromatic_stroke_pct:.0%}>60%): switch structural strokes to dark ink `#1F2937`/`#111827`"
+        )
+    elif chromatic_stroke_pct > 0.40:
+        cartoon_score += 1
+        cartoon_triggers.append(
+            f"C3_chromatic_border_spam({chromatic_stroke_pct:.0%}>40%): keep structural strokes achromatic dark ink (`<=30%` chromatic)"
+        )
+    if chromatic_text_pct > 0.30:
+        cartoon_score += 2
+        cartoon_triggers.append(
+            f"C4_chromatic_body_text({chromatic_text_pct:.0%}>30%): print body text in `#111111` ink (`<=12%` chromatic)"
+        )
+    elif chromatic_text_pct > 0.18:
+        cartoon_score += 1
+        cartoon_triggers.append(
+            f"C4_chromatic_body_text({chromatic_text_pct:.0%}>18%): avoid coloring body labels to match container borders"
+        )
+    if sw_med > 1.15 or sw_p90 >= 1.60 or (c4_text_total >= 8 and bold_text_pct > 0.45):
+        cartoon_score += 1
+        cartoon_triggers.append(
+            f"C5_heavy_stroke_or_overbold(sw_med={sw_med}px, sw_p90={sw_p90}px, bold={bold_text_pct:.0%}): use 0.85px hairlines & Regular body text"
+        )
+    if c6_cute_symbols >= 1:
+        cartoon_score += 1
+        cartoon_triggers.append(
+            f"C6_cute_unicode({c6_cute_symbols} symbols): remove decorative ★/✓/✗/⚡ symbols from academic figures"
+        )
+    if end_size_med >= 6.5:
+        cartoon_score += 1
+        cartoon_triggers.append(
+            f"C6_fat_arrowheads(endSize_med={end_size_med}): tighten edge `end_size=4.5`"
+        )
+    cartoon_look_warn = cartoon_score >= 2
+
     return {
         "actor_count": total,
         "nested_groups": nested_groups,
@@ -4663,6 +5530,34 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         "hue_sectors": sorted(hue_sector_map.keys()),
         "distinct_hue_sectors": len(hue_sector_map),
         "hue_sector_details": {k: sorted(list(v))[:4] for k, v in sorted(hue_sector_map.items())},
+        "outer_margin_waste": round(outer_margin_waste, 3),
+        "canvas_fg_coverage": round(canvas_fg_coverage, 3),
+        "worst_container_fg_fill": round(worst_c_fill, 3),
+        "worst_container_dead_rect": round(worst_c_dead, 3),
+        "whitespace_bloat_containers": ws_bloat_containers,
+        "max_border_nesting_depth": max_border_nesting_depth,
+        "border_nesting_chain": border_nesting_chain,
+        "total_zone_count": total_zone_count,
+        "bordered_zone_count": bordered_zone_count,
+        "bordered_zone_ratio": bordered_zone_ratio,
+        "bordered_box_count": bordered_box_count,
+        "bordered_box_density": bordered_box_density,
+        "border_spam_offenders": border_spam_offenders,
+        "cartoon_score": cartoon_score,
+        "cartoon_triggers": cartoon_triggers,
+        "cartoon_metrics": {
+            "saas_header_bars": len(c1_saas_headers),
+            "rounded_box_pct": rounded_box_pct,
+            "med_arc_size": med_arc_size,
+            "max_arc_size": max_arc_size,
+            "chromatic_stroke_pct": chromatic_stroke_pct,
+            "chromatic_text_pct": chromatic_text_pct,
+            "stroke_width_med": sw_med,
+            "stroke_width_p90": sw_p90,
+            "bold_text_pct": bold_text_pct,
+            "cute_symbol_count": c6_cute_symbols,
+            "end_size_med": end_size_med,
+        },
         "vivid_color_warning": (len(vivid_fills) > 0 or len(vivid_strokes) > 0),
         "hue_clutter_warning": len(hue_sector_map) > 2,
         "subcaption_position_warning": len(top_subcaps) > 0,
@@ -4676,6 +5571,9 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         "text_overload_warning": total_words > 175,
         "box_monotony_warning": box_monotony_warn,
         "code_snippet_overload_warning": len(overloaded_code_snippets) > 0,
+        "whitespace_bloat_warning": whitespace_bloat_warn,
+        "border_spam_warning": border_spam_warn,
+        "cartoon_look_warning": cartoon_look_warn,
     }
 
 
@@ -4693,8 +5591,10 @@ def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]
     x, y, w, h = cell.abs_x, cell.abs_y, cell.w, cell.h
     sh = cell.style.get("shape", "")
     px, py = x + fx * w, y + fy * h
-    if cell.style.get("semanticKind") == "stacked" and abs(fx - 1.0) < 1e-6:
+    if cell.style.get("semanticKind") in ("stacked", "stacked_module") and abs(fx - 1.0) < 1e-6:
         px += float(cell.style.get("stackDx", "0"))
+    if cell.style.get("semanticKind") == "stacked_module" and abs(fy) < 1e-6:
+        py -= float(cell.style.get("stackDy", "0"))
     elif sh == "parallelogram":
         sk = min(float(cell.style.get("size", "10")), w * 0.25)
         if abs(fx) < 1e-6:
@@ -5085,13 +5985,17 @@ def _poly_str(pts: Sequence[Tuple[float, float]]) -> str:
 
 def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, int], str]:
     pw, ph, cells, by_id = parse_drawio(drawio_path)
-    edge_colors = sorted({c.style.get("strokeColor", PALETTE["stroke"]) for c in cells if c.is_edge})
+    edge_markers = sorted({
+        (c.style.get("strokeColor", PALETTE["stroke"]), round(float(c.style.get("endSize", "5.6")), 1))
+        for c in cells if c.is_edge
+    })
     defs = []
-    for col in edge_colors:
+    for col, esz in edge_markers:
         mid = re.sub(r"[^A-Za-z0-9]", "", col)
+        msz_tag = str(esz).replace(".", "p")
         defs.append(
-            f'<marker id="arr_{mid}" viewBox="0 0 10 10" refX="8.5" refY="5" '
-            f'markerWidth="5.6" markerHeight="5.6" orient="auto-start-reverse">'
+            f'<marker id="arr_{mid}_{msz_tag}" viewBox="0 0 10 10" refX="8.5" refY="5" '
+            f'markerWidth="{esz:.1f}" markerHeight="{esz:.1f}" orient="auto-start-reverse">'
             f'<path d="M 0 1 L 9 5 L 0 9 z" fill="{col}"/></marker>'
         )
 
@@ -5210,6 +6114,30 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             parts.append(f'<polygon points="{_poly_str(body)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"/>')
             parts.append(f'<polygon points="{_poly_str(ear)}" fill="#000000" fill-opacity="0.07" stroke="{stroke}" stroke-width="{max(0.85, sw - 0.15):.2f}" stroke-linejoin="round"/>')
             tx, tw = x + 2, w - 4
+
+        elif sh == "borderlessZone":
+            arc_pct = float(c.style.get("arcSize", "8"))
+            rx = min(min(w, h) * (arc_pct / 100.0), 10.0) if c.style.get("rounded", "1") == "1" else 0.0
+            abar = c.style.get("accentBar", "top")
+            acol = c.style.get("accentColor", PALETTE["blue"])
+            athick = float(c.style.get("accentThickness", "2.6"))
+            clip_id = f"clip_bz_{c.cid}"
+            parts.append(f'<clipPath id="{clip_id}"><rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}"/></clipPath>')
+            if fill != "none":
+                parts.append(f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{h:.1f}" rx="{rx:.1f}" ry="{rx:.1f}" fill="{fill}" stroke="none"/>')
+            if abar == "top" and athick > 0:
+                parts.append(
+                    f'<g clip-path="url(#{clip_id})">'
+                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{w:.1f}" height="{athick:.1f}" fill="{acol}" stroke="none"/>'
+                    f'</g>'
+                )
+            elif abar == "left" and athick > 0:
+                parts.append(
+                    f'<g clip-path="url(#{clip_id})">'
+                    f'<rect x="{x:.1f}" y="{y:.1f}" width="{athick:.1f}" height="{h:.1f}" fill="{acol}" stroke="none"/>'
+                    f'</g>'
+                )
+            tx, ty, tw, th = x + 3.0, y + 2.0, max(1.0, w - 6.0), min(h, 24.0)
 
         elif sh == "accentCallout":
             ac = c.style.get("accentColor", PALETTE["blue"])
@@ -5548,8 +6476,10 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
         dash_pat = c.style.get("dashPattern", "5 3").replace(" ", ",")
         dash_attr = f' stroke-dasharray="{dash_pat}"' if c.style.get("dashed") == "1" else ""
         mid = re.sub(r"[^A-Za-z0-9]", "", col)
-        end_m = f' marker-end="url(#arr_{mid})"' if c.style.get("endArrow", "block") != "none" else ""
-        start_m = f' marker-start="url(#arr_{mid})"' if c.style.get("startArrow", "none") != "none" else ""
+        esz = round(float(c.style.get("endSize", "5.6")), 1)
+        msz_tag = str(esz).replace(".", "p")
+        end_m = f' marker-end="url(#arr_{mid}_{msz_tag})"' if c.style.get("endArrow", "block") != "none" else ""
+        start_m = f' marker-start="url(#arr_{mid}_{msz_tag})"' if c.style.get("startArrow", "none") != "none" else ""
         svg_parts = [
             f'<path d="{path_d}" fill="none" stroke="{col}" '
             f'stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
@@ -5832,108 +6762,113 @@ def build_icon_gallery_diagram() -> DrawioBuilder:
 
 
 def _run_self_test(out_png: Optional[Path] = None, out_pdf: Optional[Path] = None) -> None:
-    """Showcase & self-test v12 strict 2-Hue harmony, mechanism primitives, timelines, slot rails & calibrated typography."""
-    FP = get_figure_palette("steel_coral")
-    b = DrawioBuilder("self-test-v12", "Top-Conference v12 Strict 2-Hue Mechanism & Anti-Box-itis Self-Test", 860, 320)
+    """Showcase & self-test v14 Authentic Academic Print, Borderless Zones, Stacked Modules & 16-Gate Auditor."""
+    AP = get_academic_print_style("steel_coral")
+    b = DrawioBuilder("self-test-v14", "Top-Conference v14 Academic Print, Borderless & Stacked Self-Test", 860, 290)
 
-    # --- Left Panel: Contrast Pair (Baseline vs Ours) + Timeline Lanes + Vertical Brace ---
-    panels = b.add_contrast_pair(
-        10, 10, 412, 274,
-        left_title="Baseline FCFS", right_title="Chunked Prefill",
-        orientation="vertical", gap=28.0, bridge_label="Chunk",
-        left_status=("cross", "Stalled"), right_status=("check", "No Stalls"),
-        left_accent="slate", right_accent="blue", header_h=24.0, title_size=10.2,
-        cid="cp_sched",
+    # --- Left Panel: Borderless Zone + Clean Section Header + Stacked Modules + Timeline Lanes ---
+    b.add_borderless_zone(
+        10, 10, 412, 248, title="", fill=AP["wash_neutral"], accent_bar="none", arc_size=0, cid="bz_left",
     )
-    p0, p1 = panels[0], panels[1]
+    b.add_clean_section_header(
+        20, 14, 392, "A. Chunked Prefill Scheduling", subtitle="(OSDI/VLDB Print Style)",
+        rule="bottom", rule_color=AP["stroke"], rule_width=0.85, title_color=AP["ink"], cid="hdr_left",
+    )
     b.add_timeline_lanes(
-        float(p0["x"]), float(p0["y"]), float(p0["w"]) - 44.0, float(p0["h"]),
+        20, 42, 344, 88,
         lanes=[{
             "label": "GPU 0",
             "blocks": [
-                {"t0": 0.0, "t1": 2.0, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"]},
-                {"t0": 2.0, "t1": 6.5, "text": "C<sub>p</sub> (Long)", "fill": FP["slate_bg"], "stroke": FP["stroke"]},
-                {"t0": 6.5, "t1": 8.2, "text": "Stall", "fill": FP["alt_lt"], "stroke": FP["alt_dk"], "kind": "bubble", "hatch": "red"},
-                {"t0": 8.2, "t1": 10.0, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"], "kind": "chevron"},
+                {"t0": 0.0, "t1": 2.0, "text": "A<sub>d</sub>", "fill": AP["wash_pri"], "stroke": AP["stroke"]},
+                {"t0": 2.0, "t1": 6.2, "text": "C<sub>p</sub> (Long)", "fill": AP["bg"], "stroke": AP["stroke"]},
+                {"t0": 6.2, "t1": 8.0, "text": "Stall", "fill": AP["wash_acc"], "stroke": AP["stroke"], "kind": "bubble", "hatch": "red"},
+                {"t0": 8.0, "t1": 10.0, "text": "A<sub>d</sub>", "fill": AP["wash_pri"], "stroke": AP["stroke"], "kind": "chevron"},
             ],
         }],
         t_max=10.0, label_w=46.0, show_axis=True, axis_label="t",
-        events=[{"t": 2.0, "label": "C arrives", "pos": "top", "color": FP["alt_dk"]}],
-        block_font_size=9.8, font_size=9.8, cid="tl_base",
+        events=[{"t": 2.0, "label": "C arrives", "pos": "top", "color": AP["ink"]}],
+        block_font_size=9.6, font_size=9.6, cid="tl_base",
     )
     b.add_curly_brace(
-        float(p0["x"]) + float(p0["w"]) - 40.0, float(p0["y"]) + 18.0, 9.0, 34.0,
-        direction="right", stroke=FP["alt_dk"], label="TBT+", label_w=32.0, label_font_size=9.2, label_bold=True,
+        368, 56, 8.0, 32.0, direction="right", stroke=AP["stroke"], stroke_width=0.85,
+        label="TBT+", label_w=34.0, label_font_size=9.2, label_color=AP["ink"], label_bold=False,
     )
+    b.add_divider_line(20, 138, 412, 138, dashed=True, color=AP["stroke_muted"], stroke_width=0.8, label="Chunked", label_color=AP["ink_sub"], label_bg=AP["wash_neutral"], cid="div_sched")
     b.add_timeline_lanes(
-        float(p1["x"]), float(p1["y"]), float(p1["w"]) - 44.0, float(p1["h"]),
+        20, 152, 344, 92,
         lanes=[{
             "label": "GPU 0",
             "blocks": [
-                {"t0": 0.0, "t1": 1.8, "text": "A<sub>d</sub>", "fill": FP["pri_lt"], "stroke": FP["pri_dk"]},
-                {"t0": 1.8, "t1": 4.2, "text": "C<sub>p1</sub>+A<sub>d</sub>", "fill": FP["pri_mid"], "stroke": FP["pri_dk"]},
-                {"t0": 4.2, "t1": 6.6, "text": "C<sub>p2</sub>+A<sub>d</sub>", "fill": FP["pri_mid"], "stroke": FP["pri_dk"]},
-                {"t0": 6.6, "t1": 8.8, "text": "A<sub>d</sub>,C<sub>d</sub>", "fill": FP["pri_ln"], "stroke": FP["pri_dk"], "kind": "chevron"},
+                {"t0": 0.0, "t1": 1.8, "text": "A<sub>d</sub>", "fill": AP["wash_pri"], "stroke": AP["stroke"]},
+                {"t0": 1.8, "t1": 4.2, "text": "C<sub>p1</sub>+A<sub>d</sub>", "fill": AP["pri_mid"], "stroke": AP["stroke"]},
+                {"t0": 4.2, "t1": 6.6, "text": "C<sub>p2</sub>+A<sub>d</sub>", "fill": AP["pri_mid"], "stroke": AP["stroke"]},
+                {"t0": 6.6, "t1": 8.8, "text": "A<sub>d</sub>,C<sub>d</sub>", "fill": AP["wash_pri"], "stroke": AP["stroke"], "kind": "chevron"},
             ],
         }],
         t_max=10.0, label_w=46.0, show_axis=True, axis_label="t",
-        spans=[{"t0": 1.8, "t1": 4.2, "pos": "bottom", "label": "Smooth TBT", "stroke": FP["pri_dk"]}],
-        block_font_size=9.8, font_size=9.8, cid="tl_ours",
+        spans=[{"t0": 1.8, "t1": 4.2, "pos": "bottom", "label": "Smooth TBT", "stroke": AP["stroke"]}],
+        block_font_size=9.6, font_size=9.6, cid="tl_ours",
     )
-    b.add_subcaption(10, 290, 412, "(a) Contrast pair, Gantt timeline lanes &amp; vertical brace", font_size=10.6)
+    b.add_stacked_module(
+        366, 166, 46, 56, label="KV", layers=3, dx=3, dy=-3,
+        fill=AP["wash_pri"], stroke=AP["stroke"], stroke_width=0.85, arc_size=0,
+        font_color=AP["ink"], font_size=9.4, bold=False, cid="sm_kv_s",
+    )
+    b.add_subcaption(10, 264, 412, "(a) Borderless timeline contrast &amp; stacked KV module", font_size=10.2)
 
-    # --- Right Panel: Sequence Lifelines + Slot Rail + Code Snippet + Tree DAG ---
-    b.add_titled_group(
-        436, 10, 414, 274, "Protocol Lifelines, Slot Mapping &amp; Code-to-DAG",
-        cid="grp_r", header_fill=FP["pri_mid"], header_color=FP["pri_dk"],
-        body_fill=FP["white"], stroke=FP["rule_dk"], header_h=24.0, title_size=10.4, title_align="left",
-        icon="raft_consensus", icon_accent="blue", icon_size=15.0,
+    # --- Right Panel: Borderless Zone + Clean Header + Sequence + Slot Rails + Stacked Workers ---
+    b.add_borderless_zone(
+        436, 10, 414, 248, title="", fill=AP["wash_neutral"], accent_bar="none", arc_size=0, cid="bz_right",
+    )
+    b.add_clean_section_header(
+        446, 14, 394, "B. Protocol Lifelines, Slot Map &amp; Stacked Workers",
+        rule="bottom", rule_color=AP["stroke"], rule_width=0.85, title_color=AP["ink"], cid="hdr_right",
     )
     b.add_sequence_diagram(
-        446, 40, 210, 128,
-        actors=[("Client", "slate"), ("Router", "blue"), ("Worker", "blue")],
+        446, 42, 204, 114,
+        actors=[("Client", "slate"), ("Router", "slate"), ("Worker", "slate")],
         messages=[
-            {"src": 0, "dst": 1, "y": 0.14, "label": "Req", "step": "1", "stroke": FP["stroke"]},
-            {"src": 1, "dst": 2, "y": 0.45, "y_end": 0.56, "label": "KV", "step": "2", "stroke": FP["pri_dk"], "stroke_width": 2.0},
-            {"src": 2, "dst": 0, "y": 0.84, "label": "Ack", "step": "3", "dashed": True, "stroke": FP["acc_dk"]},
+            {"src": 0, "dst": 1, "y": 0.16, "label": "Req", "step": "1", "stroke": AP["stroke"]},
+            {"src": 1, "dst": 2, "y": 0.48, "y_end": 0.58, "label": "KV", "step": "2", "stroke": AP["pri_dk"], "stroke_width": 1.4},
+            {"src": 2, "dst": 0, "y": 0.84, "label": "Ack", "step": "3", "dashed": True, "stroke": AP["stroke"]},
         ],
-        activations=[(1, 0.12, 0.50, FP["slate_lt"], FP["stroke"]), (2, 0.50, 0.88, FP["pri_lt"], FP["pri_dk"])],
-        actor_h=24.0, font_size=9.8, msg_font_size=9.4, cid="seq_st",
+        activations=[(1, 0.14, 0.52, AP["bg"], AP["stroke"]), (2, 0.52, 0.88, AP["wash_pri"], AP["stroke"])],
+        actor_h=22.0, font_size=9.4, msg_font_size=9.2, cid="seq_st",
     )
-    b.add_code_snippet(
-        666, 40, 174, 68,
-        lines=["SELECT id, AI_SUM(doc)", "FROM corpus", "WHERE yr >= 2025;"],
-        language="sql", title="SQL Query", highlight_lines=[0], accent="blue",
-        font_size=9.6, title_size=9.4, cid="cs_st",
+    b.add_divider_line(658, 42, 658, 248, dashed=False, color=AP["rule"], stroke_width=0.9, cid="div_r")
+    b.add_stacked_module(
+        668, 44, 172, 54, label="Multi-Head Attention<br/><span style='font-size:8.4px'>32 Heads · GQA</span>",
+        layers=3, dx=4, dy=-3, fill=AP["bg"], stroke=AP["stroke"], stroke_width=0.85, arc_size=0,
+        font_color=AP["ink"], font_size=9.4, bold=False, cid="sm_mha",
     )
-    b.add_tree_dag(
-        666, 114, 174, 68,
-        nodes=[
-            {"id": "r", "nx": 0.5, "ny": 0.0, "label": "Join", "shape": "split", "w": 54, "h": 22, "fills": (FP["pri_lt"], FP["acc_lt"])},
-            {"id": "l", "nx": 0.05, "ny": 1.0, "label": "Hit", "state": "hit", "w": 48, "h": 22},
-            {"id": "m", "nx": 0.95, "ny": 1.0, "label": "New", "state": "new", "w": 48, "h": 22},
-        ],
-        edges=[("r", "l"), ("r", "m")], font_size=9.8, cid="td_st",
+    b.add_stacked_module(
+        668, 110, 172, 54, label="NVMe Shard Pool<br/><span style='font-size:8.4px'>4 KiB Aligned Planes</span>",
+        layers=3, dx=4, dy=-3, fill=AP["wash_pri"], stroke=AP["stroke"], stroke_width=0.85, arc_size=0,
+        font_color=AP["ink"], font_size=9.4, bold=False, cid="sm_nvme",
+    )
+    b.add_edge(
+        "sm_mha", "sm_nvme", (0.5, 1.0), (0.5, 0.0),
+        stroke=AP["stroke"], stroke_width=AP["edge_width"], end_size=AP["arrow_size"], cid="e_mha_nvme",
     )
     _, v_slots = b.add_slot_rail(
-        446, 180, 198, 34, slots=["V0", "V1", "V2"], title="Virtual", title_pos="left",
-        fills=[FP["pri_lt"], FP["pri_mid"], FP["acc_lt"]], font_size=9.8, title_size=9.8, cid="sr_v",
+        446, 166, 202, 32, slots=["V0", "V1", "V2"], title="Virtual", title_pos="left",
+        fills=[AP["wash_pri"], AP["bg"], AP["wash_acc"]], stroke=AP["stroke"], font_size=9.4, title_size=9.4, cid="sr_v",
     )
     _, p_slots = b.add_slot_rail(
-        446, 238, 198, 34, slots=["P0", "P1", "P2"], title="Physical", title_pos="left",
-        fills=[FP["pri_mid"], FP["pri_lt"], FP["stone_lt"]], dimmed_indices=[2], font_size=9.8, title_size=9.8, cid="sr_p",
+        446, 218, 202, 32, slots=["P0", "P1", "P2"], title="Phys.", title_pos="left",
+        fills=[AP["bg"], AP["wash_pri"], AP["wash_neutral"]], stroke=AP["stroke"], dimmed_indices=[2], font_size=9.4, title_size=9.4, cid="sr_p",
     )
-    b.add_mapping_links(v_slots, p_slots, [(0, 1, FP["pri_dk"]), (1, 0, FP["stroke"])], direction="vertical", cid_prefix="ml_st")
-    b.add_ring_buffer(706, 222, 26.0, segments=8, seg_colors={0: FP["pri_mid"], 1: FP["pri_ln"], 2: FP["acc_mid"]}, head_idx=0, tail_idx=3, center_label="KLog", font_size=9.0, cid="rb_st")
-    b.add_dimension_bar(754, 214, [(38, "4ns", FP["pri_dk"]), (46, "19ns", FP["acc_dk"])], font_size=9.0, cid="db_st")
-    b.add_legend(668, 261, [("solid", FP["stroke"], "Ctrl"), ("heavy", FP["pri_dk"], "Data")], font_size=9.0, cid="leg_st")
-    b.add_subcaption(436, 290, 414, "(b) Sequence lifelines, code-to-DAG, slot rails &amp; ring buffer", font_size=10.6)
+    b.add_mapping_links(v_slots, p_slots, [(0, 1, AP["stroke"]), (1, 0, AP["stroke"])], direction="vertical", cid_prefix="ml_st")
+    b.add_ring_buffer(704, 206, 25.0, segments=8, seg_colors={0: AP["pri_mid"], 1: AP["wash_pri"], 2: AP["wash_acc"]}, head_idx=0, tail_idx=3, center_label="KLog", font_size=9.0, cid="rb_st")
+    b.add_dimension_bar(744, 198, [(44, "4ns", AP["stroke"]), (50, "19ns", AP["acc_dk"])], font_size=9.0, cid="db_st")
+    b.add_legend(668, 236, [("solid", AP["stroke"], "Ctrl"), ("heavy", AP["pri_dk"], "Data")], font_size=9.0, cid="leg_st")
+    b.add_subcaption(436, 264, 414, "(b) Crisp academic print lifelines, stacked modules &amp; slot rails", font_size=10.2)
 
     with tempfile.TemporaryDirectory() as td:
         tdp = Path(td)
-        xml_p = tdp / "test_v12.drawio"
-        png_p = out_png or (tdp / "preview_test_v12.png")
-        pdf_p = out_pdf or (tdp / "test_v12.pdf")
+        xml_p = tdp / "test_v14.drawio"
+        png_p = out_png or (tdp / "preview_test_v14.png")
+        pdf_p = out_pdf or (tdp / "test_v14.pdf")
         xml_p.write_text(b.to_xml_string(), encoding="utf-8")
         res = export_drawio(xml_p, png_path=png_p, pdf_path=pdf_p)
         q = res["academic_quality"]
@@ -5946,12 +6881,23 @@ def _run_self_test(out_png: Optional[Path] = None, out_pdf: Optional[Path] = Non
         assert not q["cramped_container_warning"], f"Self-test cramped containers: {q['cramped_containers']}"
         assert not q["box_monotony_warning"], f"Self-test box monotony: {q}"
         assert not q["code_snippet_overload_warning"], f"Self-test code overload: {q['overloaded_code_snippets']}"
+        assert not q["whitespace_bloat_warning"], (
+            f"Self-test whitespace bloat: outer={q['outer_margin_waste']}, "
+            f"fg={q['canvas_fg_coverage']}, conts={q['whitespace_bloat_containers']}"
+        )
+        assert not q["border_spam_warning"], (
+            f"Self-test border spam: depth={q['max_border_nesting_depth']}, "
+            f"offenders={q['border_spam_offenders']}"
+        )
+        assert not q["cartoon_look_warning"], (
+            f"Self-test cartoon look (score={q['cartoon_score']}): {q['cartoon_triggers']} | {q['cartoon_metrics']}"
+        )
         assert res["pdf_images"] == 0, "Self-test raster image detected!"
-        print("[PASS] drawio_toolkit v12 self-test:", res)
+        print("[PASS] drawio_toolkit v14 (16-gate) self-test:", res)
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate & export calm top-conference Draw.io diagrams (v12).")
+    ap = argparse.ArgumentParser(description="Validate & export authentic academic-print Draw.io diagrams (v14, 16-Gate).")
     ap.add_argument("--validate-and-export", type=Path, help="Path to uncompressed .drawio XML file.")
     ap.add_argument("--png", type=Path, default=None, help="Output path for 2x Retina PNG preview.")
     ap.add_argument("--pdf", type=Path, default=None, help="Output path for 1-page pure-vector PDF.")
@@ -5959,7 +6905,7 @@ def main() -> int:
     ap.add_argument("--theme", type=str, default=None, help=f"Select whole-paper color theme ({', '.join(THEME_NAMES)}).")
     ap.add_argument("--list-themes", action="store_true", help="Print all 6 curated whole-paper color themes & 12 color families.")
     ap.add_argument("--list-presets", action="store_true", help="Print all 7 strict 1-2 Hue single-diagram palette presets.")
-    ap.add_argument("--self-test", action="store_true", help="Run built-in v12 strict 2-Hue mechanism & anti-box-itis pure-vector self-test.")
+    ap.add_argument("--self-test", action="store_true", help="Run built-in v14 academic-print 16-Gate pure-vector self-test.")
     ap.add_argument("--list-icons", action="store_true", help=f"Print all {len(ICON_CATALOG)} Morandi duotone icons by category.")
     ap.add_argument("--icon-gallery", type=Path, default=None, help=f"Generate visual {len(ICON_CATALOG)}-icon gallery .drawio (+ --png/--pdf).")
     args = ap.parse_args()

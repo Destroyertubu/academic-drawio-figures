@@ -1,21 +1,36 @@
 #!/usr/bin/env python3
 """
-icon_library.py (v11) — 111 Handcrafted, Themeable, High-Silhouette Morandi Duotone
-Pure-Vector SVG Icons (32x32 viewBox) across 9 Domain Categories for Top-Conference
+icon_library.py (v14) — 131 Handcrafted, Themeable, High-Silhouette Morandi Duotone
+Pure-Vector SVG Icons (32x32 viewBox) across 10 Domain Categories for Top-Conference
 Academic Architecture & Systems Figures (SIGMOD, VLDB, ICDE, OSDI, SOSP, NSDI,
-FAST, ISCA, ASPLOS, EuroSys, SIGCOMM, NeurIPS, MLSys).
+FAST, ISCA, ASPLOS, EuroSys, SIGCOMM, NeurIPS, and MLSys).
+
+v14 Upgrades:
+  - +20 stacked-layer & geometric composite scientific icons (`V14_NEW_ICONS`):
+    Graph Theory / Neural Nets (`neural_net`, `gnn_graph`, `attention_matrix`,
+    `transformer_stack`, `moe_experts_stack`), Compute Silicon (`gpu_chip`,
+    `gpu_card_stack`, `simd_register_stack`, `mma_tile_3d`), Stacked Tensors &
+    Storage (`tensor_stack`, `kv_cache_pages`, `hbm_stack`, `nvme_ssd_stack`,
+    `bit_planes`, `checkpoint_delta`, `embedding_space`), and Retrieval / DB
+    Internals (`vector_index`, `bplus_tree`, `page_pool`, `chained_hash_buckets`).
+  - v14 Authentic Academic Print Aesthetic (Anti-Cartoon Engineering Blueprint):
+    All 20 new v14 scientific icons and `make_stacked_layer_svg` use crisp
+    0.80-1.05px dark-ink linework, mitered sharp/micro-chamfered corners
+    (`rx=0..0.5`), and restrained white/ultra-light fills with minimal single-hue
+    accent emphasis (matching published OSDI/SIGMOD/VLDB/ISCA vector schematics).
+  - Generic geometric stack constructor `make_stacked_layer_svg(...)` for
+    synthesizing custom 2-4 layer offset rectangular or isometric stacked icons
+    in any active whole-paper theme.
 
 Design Guarantees:
   - 100% pure-vector SVG (0 <image>, 0 <pattern>, 0 <filter>, 0 <text>, 0 raster effects)
-  - Dual-scale legibility: crisp BOTH inside 16-20px cards AND as 28-44px borderless
-    pictorial tiles (`add_icon_tile` / `add_split_stage` / `add_actor_node`)
-  - Bold balanced outer contours (1.6-1.9px) + structured Morandi duotone fills
-    (`MID` / `LN` / `BAR` + `W` highlights + `DK` / `S` accents) — zero spidery wireframes!
+  - Dual-scale legibility: crisp BOTH inside 16-20px labels AND as 28-48px borderless
+    pictorial schematics (`add_icon_tile` / `add_split_stage` / `add_actor_node`)
+  - v14 print icons: fine 0.80-1.05px dark charcoal contours + sharp engineering geometry
+    (v11 icons preserved 100% intact for backwards compatibility)
   - Zero hardcoded hexes outside `PALETTE` / `ACCENT_THEMES`: inherits `set_paper_theme(...)`
     atomically across ALL 6 curated whole-paper themes × 12 harmonious color families
-    (`blue`, `teal`, `sage`, `amber`, `coral`, `red`, `indigo`, `plum`, `cyan`, `olive`,
-    `bronze`, `slate`) with zero neon outliers (`audit_paper_color_harmony` safe!)
-  - 100% backwards-compatible with all 57 v9 & 89 v10 icon names and `build_default_icons()`
+  - 100% backwards-compatible with all 111 v11 icon names and `build_default_icons()`
 """
 
 from __future__ import annotations
@@ -53,6 +68,15 @@ def _wrap32(body: str) -> str:
         '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" '
         'viewBox="0 0 32 32" fill="none" stroke-linecap="round" '
         f'stroke-linejoin="round">{body}</svg>'
+    )
+
+
+def _wrap32_print(body: str) -> str:
+    """Academic-print technical schematic wrapper (sharp miters, fine ink linework)."""
+    return (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" '
+        'viewBox="0 0 32 32" fill="none" stroke-linecap="butt" '
+        f'stroke-linejoin="miter" stroke-miterlimit="3">{body}</svg>'
     )
 
 
@@ -189,7 +213,52 @@ ICON_CATALOG: Dict[str, Tuple[str, str, str]] = {
     "chart_mini":      ("Verify & Metrics",        "blue",   "Telemetry / Stats"),
     "telemetry_pulse": ("Verify & Metrics",        "bronze", "Runtime Stats Monitor"),
     "profiler_trace":  ("Verify & Metrics",        "amber",  "Gantt Trace Profiler"),
+
+    # 10. Scientific & Stacked Composites (20 NEW in v14 — Graph/NN, Silicon, Stacked Tensors/Storage, DB)
+    "neural_net":           ("Scientific & Stacked Composites", "blue",   "MLP Neural Network (3-4-2)"),
+    "gnn_graph":            ("Scientific & Stacked Composites", "indigo", "GNN Multi-Hop Graph"),
+    "attention_matrix":     ("Scientific & Stacked Composites", "blue",   "Causal Attention Matrix"),
+    "transformer_stack":    ("Scientific & Stacked Composites", "indigo", "Stacked Transformer Layers"),
+    "moe_experts_stack":    ("Scientific & Stacked Composites", "amber",  "MoE Stacked Expert FFNs"),
+    "gpu_chip":             ("Scientific & Stacked Composites", "blue",   "GPU Die (4x4 SM Array)"),
+    "gpu_card_stack":       ("Scientific & Stacked Composites", "plum",   "Stacked PCIe GPU Cards"),
+    "simd_register_stack":  ("Scientific & Stacked Composites", "teal",   "Stacked AVX-512 SIMD Lanes"),
+    "mma_tile_3d":          ("Scientific & Stacked Composites", "blue",   "3D Tensor Core MMA Tile"),
+    "tensor_stack":         ("Scientific & Stacked Composites", "blue",   "4-Slice Stacked 3D Tensor"),
+    "kv_cache_pages":       ("Scientific & Stacked Composites", "teal",   "Stacked Paged KV Blocks"),
+    "hbm_stack":            ("Scientific & Stacked Composites", "cyan",   "3D HBM Stack + TSV Vias"),
+    "nvme_ssd_stack":       ("Scientific & Stacked Composites", "coral",  "Stacked NVMe Flash Array"),
+    "bit_planes":           ("Scientific & Stacked Composites", "indigo", "Progressive Bit-Plane Stack"),
+    "checkpoint_delta":     ("Scientific & Stacked Composites", "bronze", "Stacked Delta Checkpoints"),
+    "embedding_space":      ("Scientific & Stacked Composites", "indigo", "3D Latent Embedding Space"),
+    "vector_index":         ("Scientific & Stacked Composites", "blue",   "k-NN Vector Cluster Index"),
+    "bplus_tree":           ("Scientific & Stacked Composites", "teal",   "B+-Tree + Leaf Chain"),
+    "page_pool":            ("Scientific & Stacked Composites", "amber",  "3x3 Slotted Page Pool"),
+    "chained_hash_buckets": ("Scientific & Stacked Composites", "blue",   "Chained Hash Buckets"),
 }
+
+V14_NEW_ICONS: Tuple[str, ...] = (
+    "neural_net",
+    "gnn_graph",
+    "attention_matrix",
+    "transformer_stack",
+    "moe_experts_stack",
+    "gpu_chip",
+    "gpu_card_stack",
+    "simd_register_stack",
+    "mma_tile_3d",
+    "tensor_stack",
+    "kv_cache_pages",
+    "hbm_stack",
+    "nvme_ssd_stack",
+    "bit_planes",
+    "checkpoint_delta",
+    "embedding_space",
+    "vector_index",
+    "bplus_tree",
+    "page_pool",
+    "chained_hash_buckets",
+)
 
 # Explicit alias for tooling expecting ICON_META
 ICON_META: Dict[str, Tuple[str, str, str]] = ICON_CATALOG
@@ -204,20 +273,139 @@ ICON_CATEGORIES: List[str] = [
     "Clients & Streams",
     "Operators & Control",
     "Verify & Metrics",
+    "Scientific & Stacked Composites",
 ]
 
 # Category display metadata: category -> (header_accent_family, representative_icon)
 ICON_CATEGORY_META: Dict[str, Tuple[str, str]] = {
-    "Multimodal Media":        ("coral",  "image_frame"),
-    "Cloud & Container Infra": ("cyan",   "container_cube"),
-    "Dataflow & Queues":       ("amber",  "slot_queue"),
-    "Hardware & Compute":      ("blue",   "gpu"),
-    "Storage & Indexes":       ("teal",   "database"),
-    "AI & LLM Runtime":        ("indigo", "transformer"),
-    "Clients & Streams":       ("slate",  "users_multi"),
-    "Operators & Control":     ("plum",   "switch"),
-    "Verify & Metrics":        ("sage",   "shield"),
+    "Multimodal Media":                ("coral",  "image_frame"),
+    "Cloud & Container Infra":         ("cyan",   "container_cube"),
+    "Dataflow & Queues":               ("amber",  "slot_queue"),
+    "Hardware & Compute":              ("blue",   "gpu"),
+    "Storage & Indexes":               ("teal",   "database"),
+    "AI & LLM Runtime":                ("indigo", "transformer"),
+    "Clients & Streams":               ("slate",  "users_multi"),
+    "Operators & Control":             ("plum",   "switch"),
+    "Verify & Metrics":                ("sage",   "shield"),
+    "Scientific & Stacked Composites": ("blue",   "tensor_stack"),
 }
+
+
+def make_stacked_layer_svg(
+    layers: int = 3,
+    *,
+    dx: float = 2.6,
+    dy: float = -2.4,
+    accent: str = "blue",
+    shape: str = "rect",
+    front_fill: str = "white",
+    header_bar: bool = False,
+    rx: float = 0.0,
+    inner_svg: str = "",
+    badge_svg: str = "",
+    stroke_width: float = 0.95,
+) -> str:
+    """
+    Generic pure-vector geometric stack synthesizer (32x32 viewBox, 0 rasters, 0 text).
+    Generates crisp 2-4 layer offset rectangular plates (`shape="rect"`) or isometric
+    thin wafers/slices (`shape="iso"`) in fine-line academic print schematic style
+    (0.85-1.05px dark charcoal ink lines, sharp corners by default, restrained flat fills).
+
+    Parameters
+    ----------
+    layers : int
+        Number of stacked slices (clamped to 2..4).
+    dx, dy : float
+        Per-layer horizontal/vertical offset from front-most slice toward back layers.
+    accent : str
+        Any of the 12 `palette_themes` color families (`blue`, `teal`, `coral`, etc.).
+    shape : str
+        `"rect"` for offset plates/pages/blocks or `"iso"` for isometric thin slices.
+    front_fill : str
+        `"white"`, `"lt"`, `"mid"`, `"ln"`, or `"bar"` for the front/top slice fill.
+    header_bar : bool
+        If True (with `shape="rect"`), adds a subtle thin top band on the front plate.
+    rx : float
+        Corner radius for `"rect"` plates (default 0.0 for crisp technical drafting).
+    inner_svg : str
+        Optional pure-vector SVG markup rendered on top of the front slice.
+    badge_svg : str
+        Optional pure-vector SVG schematic annotation rendered last.
+    stroke_width : float
+        Contour stroke width in px (0.85-1.05 recommended for authentic academic print).
+    """
+    n = max(2, min(4, int(layers)))
+    th = ACCENT_THEMES.get(accent, ACCENT_THEMES["blue"])
+    S = PALETTE["stroke"]
+    W = PALETTE["white"]
+    LT, MID, LN, BAR = th["lt"], th["mid"], th["ln"], th["bar"]
+    front_map = {"white": W, "lt": LT, "mid": MID, "ln": LN, "bar": BAR}
+    f_front = front_map.get(front_fill, W)
+
+    # Restrained back-to-front print shading (white -> ultra-light -> soft tint)
+    back_fills = [W, LT, MID, LN]
+    parts: List[str] = []
+
+    if shape == "iso":
+        # Vertical stack of thin isometric wafers centered around x=16
+        step_y = max(3.6, min(6.0, abs(dy) if dy != 0 else 4.8))
+        total_h = (n - 1) * step_y
+        base_cy = 16.0 + total_h * 0.5
+        rx_iso, ry_iso = 11.8, 4.6
+        for i in range(n - 1, -1, -1):
+            cy = base_cy - i * step_y
+            if i == 0:
+                fill_c = f_front
+                sw_i = stroke_width + 0.08
+            else:
+                fill_c = back_fills[max(0, min(len(back_fills) - 1, n - 1 - i))]
+                sw_i = max(0.80, stroke_width - 0.10)
+            pts = (
+                f"16.0,{cy - ry_iso:.2f} {16.0 + rx_iso:.2f},{cy:.2f} "
+                f"16.0,{cy + ry_iso:.2f} {16.0 - rx_iso:.2f},{cy:.2f}"
+            )
+            parts.append(f'<polygon points="{pts}" fill="{fill_c}" stroke="{S}" stroke-width="{sw_i:.2f}"/>')
+        if inner_svg:
+            parts.append(inner_svg)
+        if badge_svg:
+            parts.append(badge_svg)
+        return _wrap32_print("".join(parts))
+
+    # Default: offset rectangular technical plates/pages/matrices (back-to-front painter's order)
+    span_x = abs(dx) * (n - 1)
+    span_y = abs(dy) * (n - 1)
+    card_w = max(12.0, 26.4 - span_x)
+    card_h = max(12.0, 26.4 - span_y)
+    # Front card anchor keeps the whole stack optically centered inside [2.8 .. 29.2]
+    x0 = 2.8 + (span_x if dx < 0 else 0.0)
+    y0 = 2.8 + (span_y if dy < 0 else 0.0)
+    rx_attr = f' rx="{rx:.2f}"' if rx > 0 else ""
+
+    for i in range(n - 1, -1, -1):
+        cx = x0 + i * dx
+        cy = y0 + i * dy
+        if i == 0:
+            fill_c = f_front
+            sw_i = stroke_width + 0.08
+        else:
+            fill_c = back_fills[min(len(back_fills) - 1, n - 1 - i)]
+            sw_i = max(0.80, stroke_width - 0.10)
+        parts.append(
+            f'<rect x="{cx:.2f}" y="{cy:.2f}" width="{card_w:.2f}" height="{card_h:.2f}"'
+            f'{rx_attr} fill="{fill_c}" stroke="{S}" stroke-width="{sw_i:.2f}"/>'
+        )
+
+    if header_bar:
+        hb_h = min(4.2, card_h * 0.22)
+        parts.append(
+            f'<rect x="{x0:.2f}" y="{y0:.2f}" width="{card_w:.2f}" height="{hb_h:.2f}"'
+            f'{rx_attr} fill="{MID}" stroke="{S}" stroke-width="{stroke_width:.2f}"/>'
+        )
+    if inner_svg:
+        parts.append(inner_svg)
+    if badge_svg:
+        parts.append(badge_svg)
+    return _wrap32_print("".join(parts))
 
 
 def list_icons(category: Optional[str] = None) -> List[str]:
@@ -1463,9 +1651,430 @@ def render_icon(name: str, accent: Optional[str] = None) -> str:
             f'<path d="M22.8 19.8v3.0l2.2 1.4" stroke="{W}" stroke-width="1.55"/>'
         )
 
+    # ==========================================================================
+    # 10. SCIENTIFIC & STACKED COMPOSITES (20 NEW IN v14 — ACADEMIC PRINT STYLE)
+    #     Fine 0.80-1.05px dark-ink linework, sharp mitered geometry (rx=0),
+    #     predominantly white/ultra-light fills with restrained single-hue accents.
+    # ==========================================================================
+    if name == "neural_net":
+        # Fine-line graph-theory 3-layer MLP schematic: 3 input -> 4 hidden -> 2 output
+        in_ys = (7.5, 16.0, 24.5)
+        hid_ys = (5.0, 12.3, 19.7, 27.0)
+        out_ys = (11.2, 20.8)
+        edges = []
+        for y1 in in_ys:
+            for y2 in hid_ys:
+                edges.append(f'<line x1="6.0" y1="{y1}" x2="16.0" y2="{y2}" stroke="{SUB}" stroke-width="0.65"/>')
+        for y1 in hid_ys:
+            for y2 in out_ys:
+                edges.append(f'<line x1="16.0" y1="{y1}" x2="26.0" y2="{y2}" stroke="{SUB}" stroke-width="0.70"/>')
+        nodes = (
+            "".join(f'<circle cx="6.0" cy="{y}" r="2.2" fill="{W}" stroke="{S}" stroke-width="0.95"/>' for y in in_ys)
+            + "".join(f'<circle cx="16.0" cy="{y}" r="2.2" fill="{LT}" stroke="{S}" stroke-width="0.95"/>' for y in hid_ys)
+            + "".join(f'<circle cx="26.0" cy="{y}" r="2.3" fill="{MID}" stroke="{S}" stroke-width="1.05"/>' for y in out_ys)
+        )
+        return _wrap32_print("".join(edges) + nodes)
+
+    if name == "gnn_graph":
+        # Technical graph topology with highlighted 2-hop message-passing path
+        return _wrap32_print(
+            # Fine background graph edges
+            f'<line x1="6.0" y1="9.5" x2="17.2" y2="5.6" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<line x1="6.0" y1="9.5" x2="9.4" y2="24.2" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<line x1="17.2" y1="5.6" x2="26.0" y2="11.6" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<line x1="9.4" y1="24.2" x2="24.0" y2="25.8" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<line x1="15.8" y1="16.6" x2="24.0" y2="25.8" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<line x1="17.2" y1="5.6" x2="15.8" y2="16.6" stroke="{SUB}" stroke-width="0.65" stroke-dasharray="1.6 1.2"/>'
+            # Highlighted 2-hop message-passing trajectory
+            f'<polyline points="6.0,9.5 15.8,16.6 26.0,11.6" stroke="{DK}" stroke-width="1.35"/>'
+            # Unvisited nodes (clean white hollow circles)
+            f'<circle cx="17.2" cy="5.6" r="2.1" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            f'<circle cx="9.4" cy="24.2" r="2.1" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            f'<circle cx="24.0" cy="25.8" r="2.1" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            # Active path nodes (tonal progression)
+            f'<circle cx="6.0" cy="9.5" r="2.5" fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            f'<circle cx="15.8" cy="16.6" r="2.6" fill="{MID}" stroke="{S}" stroke-width="1.00"/>'
+            f'<circle cx="26.0" cy="11.6" r="2.7" fill="{BAR}" stroke="{S}" stroke-width="1.05"/>'
+        )
+
+    if name == "attention_matrix":
+        # Crisp 4x4 causal lower-triangular attention weight matrix (zero corner radius)
+        cells = []
+        x0, y0, cw = 4.0, 4.0, 6.0
+        fills = [
+            [MID, W,   W,   W],
+            [LT,  MID, W,   W],
+            [LT,  LT,  MID, W],
+            [W,   LT,  MID, BAR],
+        ]
+        for r in range(4):
+            for c in range(4):
+                fc = fills[r][c]
+                st = S if c <= r else LN
+                sw = "0.75" if c <= r else "0.55"
+                cells.append(
+                    f'<rect x="{x0 + c*cw:.2f}" y="{y0 + r*cw:.2f}" width="{cw:.2f}" height="{cw:.2f}" '
+                    f'fill="{fc}" stroke="{st}" stroke-width="{sw}"/>'
+                )
+        # Masked upper-right diagonal hatch ticks + crisp outer border + causal staircase
+        masks = "".join(
+            f'<line x1="{x0+c*cw+1.4:.1f}" y1="{y0+r*cw+cw-1.4:.1f}" '
+            f'x2="{x0+c*cw+cw-1.4:.1f}" y2="{y0+r*cw+1.4:.1f}" stroke="{LN}" stroke-width="0.55"/>'
+            for r in range(4) for c in range(r + 1, 4)
+        )
+        frame = (
+            f'<rect x="{x0:.2f}" y="{y0:.2f}" width="{4*cw:.2f}" height="{4*cw:.2f}" '
+            f'fill="none" stroke="{S}" stroke-width="1.05"/>'
+            f'<polyline points="{x0+cw:.2f},{y0:.2f} {x0+cw:.2f},{y0+cw:.2f} '
+            f'{x0+2*cw:.2f},{y0+cw:.2f} {x0+2*cw:.2f},{y0+2*cw:.2f} '
+            f'{x0+3*cw:.2f},{y0+2*cw:.2f} {x0+3*cw:.2f},{y0+3*cw:.2f} '
+            f'{x0+4*cw:.2f},{y0+3*cw:.2f}" stroke="{DK}" stroke-width="1.15"/>'
+        )
+        return _wrap32_print("".join(cells) + masks + frame)
+
+    if name == "transformer_stack":
+        # 3 sharp offset stacked Transformer layers with Attn/FFN sub-blocks & skip connection
+        inner = (
+            # Front card spans x=2.8..24.0, y=7.6..29.2
+            f'<rect x="6.4" y="11.2" width="14.4" height="4.4" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="6.4" y="18.2" width="14.4" height="4.4" fill="{LT}" stroke="{S}" stroke-width="0.85"/>'
+            # Vertical dataflow stem + residual bypass arrow on left
+            f'<line x1="13.6" y1="8.8" x2="13.6" y2="11.2" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="13.6" y1="15.6" x2="13.6" y2="18.2" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="13.6" y1="22.6" x2="13.6" y2="27.0" stroke="{S}" stroke-width="0.80"/>'
+            f'<polyline points="13.6,24.8 4.4,24.8 4.4,13.4 6.4,13.4" stroke="{DK}" stroke-width="0.95"/>'
+            f'<circle cx="13.6" cy="24.8" r="1.4" fill="{W}" stroke="{S}" stroke-width="0.85"/>'
+        )
+        return make_stacked_layer_svg(
+            layers=3, dx=2.6, dy=-2.4, accent=accent or default_acc,
+            shape="rect", front_fill="white", header_bar=False, rx=0.0,
+            inner_svg=inner, stroke_width=0.95,
+        )
+
+    if name == "moe_experts_stack":
+        # Crisp router gating diamond fanning out to 3 sharp offset stacked expert FFNs
+        return _wrap32_print(
+            # Router diamond at top
+            f'<polygon points="16.0,2.8 20.6,6.2 16.0,9.6 11.4,6.2" fill="{MID}" stroke="{S}" stroke-width="0.95"/>'
+            # Clean orthogonal/angled routing traces (center highlighted as active top-1 expert)
+            f'<polyline points="13.2,8.2 7.8,11.4 7.8,14.2" stroke="{SUB}" stroke-width="0.80"/>'
+            f'<polyline points="18.8,8.2 24.2,11.4 24.2,14.2" stroke="{SUB}" stroke-width="0.80"/>'
+            f'<line x1="16.0" y1="9.6" x2="16.0" y2="15.4" stroke="{DK}" stroke-width="1.20"/>'
+            # Inactive side experts (white/ultra-light, sharp corners)
+            f'<rect x="3.2" y="14.2" width="9.6" height="12.6" fill="{W}" stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="19.2" y="14.2" width="9.6" height="12.6" fill="{LT}" stroke="{S}" stroke-width="0.85"/>'
+            # Active center expert plate (front, crisp double-band FFN interior)
+            f'<rect x="10.2" y="15.4" width="11.6" height="13.8" fill="{W}" stroke="{S}" stroke-width="1.05"/>'
+            f'<rect x="12.2" y="17.8" width="7.6" height="3.2" fill="{BAR}" stroke="{S}" stroke-width="0.80"/>'
+            f'<rect x="12.2" y="23.0" width="7.6" height="3.6" fill="{MID}" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="16.0" y1="21.0" x2="16.0" y2="23.0" stroke="{S}" stroke-width="0.80"/>'
+        )
+
+    if name == "gpu_chip":
+        # Engineering silicon die schematic: sharp QFP package + fine pins + 4x4 SM grid
+        pins = []
+        for pos in (8.5, 12.2, 16.0, 19.8, 23.5):
+            pins.append(f'<line x1="{pos}" y1="2.4" x2="{pos}" y2="5.4" stroke="{S}" stroke-width="0.90"/>')
+            pins.append(f'<line x1="{pos}" y1="26.6" x2="{pos}" y2="29.6" stroke="{S}" stroke-width="0.90"/>')
+            pins.append(f'<line x1="2.4" y1="{pos}" x2="5.4" y2="{pos}" stroke="{S}" stroke-width="0.90"/>')
+            pins.append(f'<line x1="26.6" y1="{pos}" x2="29.6" y2="{pos}" stroke="{S}" stroke-width="0.90"/>')
+        grid = []
+        gx0, gy0, step, sz = 7.8, 7.8, 4.2, 3.6
+        for r in range(4):
+            for c in range(4):
+                is_core = (r in (1, 2) and c in (1, 2))
+                fc = MID if is_core else (LT if (r + c) % 2 == 0 else W)
+                grid.append(
+                    f'<rect x="{gx0 + c*step:.2f}" y="{gy0 + r*step:.2f}" width="{sz:.2f}" height="{sz:.2f}" '
+                    f'fill="{fc}" stroke="{S}" stroke-width="0.65"/>'
+                )
+        return _wrap32_print(
+            "".join(pins)
+            + f'<rect x="5.4" y="5.4" width="21.2" height="21.2" fill="{W}" stroke="{S}" stroke-width="1.05"/>'
+            + "".join(grid)
+            + f'<rect x="12.0" y="12.0" width="8.0" height="8.0" fill="none" stroke="{DK}" stroke-width="0.95"/>'
+        )
+
+    if name == "gpu_card_stack":
+        # 3 crisp offset PCIe GPU accelerator blades + top NVLink bridge + schematic turbine fans
+        return _wrap32_print(
+            # Top NVLink interconnect bridge
+            f'<rect x="13.4" y="3.0" width="9.2" height="2.4" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            # Back GPU card 2
+            f'<rect x="8.6" y="5.4" width="20.2" height="13.2" fill="{W}" stroke="{S}" stroke-width="0.85"/>'
+            # Mid GPU card 1
+            f'<rect x="5.8" y="8.8" width="20.2" height="13.2" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
+            # Front GPU card 0 (clean white PCB + shroud line + twin impeller rings)
+            f'<rect x="3.0" y="12.2" width="20.4" height="13.4" fill="{W}" stroke="{S}" stroke-width="1.05"/>'
+            f'<line x1="3.0" y1="14.6" x2="23.4" y2="14.6" stroke="{LN}" stroke-width="0.70"/>'
+            # Left fan schematic
+            f'<circle cx="8.8" cy="20.0" r="3.8" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
+            f'<path d="M8.8 16.2v7.6M5.0 20.0h7.6" stroke="{SUB}" stroke-width="0.60"/>'
+            f'<circle cx="8.8" cy="20.0" r="1.2" fill="{W}" stroke="{S}" stroke-width="0.80"/>'
+            # Right fan schematic
+            f'<circle cx="17.6" cy="20.0" r="3.8" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<path d="M17.6 16.2v7.6M13.8 20.0h7.6" stroke="{SUB}" stroke-width="0.60"/>'
+            f'<circle cx="17.6" cy="20.0" r="1.2" fill="{W}" stroke="{S}" stroke-width="0.80"/>'
+            # PCIe x16 edge connector strip with contact pin ticks
+            f'<rect x="6.4" y="25.6" width="11.6" height="2.8" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            f'<path d="M8.4 25.6v2.8M10.4 25.6v2.8M12.4 25.6v2.8M14.4 25.6v2.8M16.4 25.6v2.8" stroke="{S}" stroke-width="0.60"/>'
+        )
+
+    if name == "simd_register_stack":
+        # Stacked dual 512-bit SIMD register banks + sharp 4-lane parallel execution vectors
+        return _wrap32_print(
+            # Back register bank (ZMM1)
+            f'<rect x="6.0" y="3.8" width="23.0" height="6.8" fill="{LT}" stroke="{S}" stroke-width="0.85"/>'
+            f'<path d="M11.75 3.8v6.8M17.5 3.8v6.8M23.25 3.8v6.8" stroke="{S}" stroke-width="0.70"/>'
+            # Front register bank (ZMM0) with alternating lane tint
+            f'<rect x="3.0" y="11.6" width="23.0" height="7.4" fill="{W}" stroke="{S}" stroke-width="1.05"/>'
+            f'<rect x="3.0" y="11.6" width="5.75" height="7.4" fill="{MID}" stroke="none"/>'
+            f'<rect x="14.5" y="11.6" width="5.75" height="7.4" fill="{MID}" stroke="none"/>'
+            f'<path d="M8.75 11.6v7.4M14.5 11.6v7.4M20.25 11.6v7.4" stroke="{S}" stroke-width="0.80"/>'
+            f'<rect x="3.0" y="11.6" width="23.0" height="7.4" fill="none" stroke="{S}" stroke-width="1.05"/>'
+            # 4 crisp downward lane arrows (thin line + sharp triangular tips)
+            + "".join(
+                f'<line x1="{x:.2f}" y1="20.4" x2="{x:.2f}" y2="26.4" stroke="{S}" stroke-width="0.95"/>'
+                f'<polygon points="{x:.2f},28.2 {x-1.6:.2f},25.6 {x+1.6:.2f},25.6" fill="{S}"/>'
+                for x in (5.88, 11.63, 17.38, 23.13)
+            )
+        )
+
+    if name == "mma_tile_3d":
+        # Isometric 3D Tensor Core MMA (A x B -> C) wireframe/flat-shaded technical cube
+        return _wrap32_print(
+            # Top face (B operand — white)
+            f'<polygon points="16.0,3.4 27.6,9.6 16.0,15.8 4.4,9.6" fill="{W}" stroke="{S}" stroke-width="1.00"/>'
+            # Left face (A operand — ultra-light)
+            f'<polygon points="4.4,9.6 16.0,15.8 16.0,28.4 4.4,22.2" fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            # Right face (C accumulator — subtle tint)
+            f'<polygon points="16.0,15.8 27.6,9.6 27.6,22.2 16.0,28.4" fill="{MID}" stroke="{S}" stroke-width="1.00"/>'
+            # Fine 2x2 tile subdivisions across all 3 faces
+            f'<line x1="10.2" y1="6.5" x2="21.8" y2="12.7" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="21.8" y1="6.5" x2="10.2" y2="12.7" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="4.4" y1="15.9" x2="16.0" y2="22.1" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="10.2" y1="12.7" x2="10.2" y2="25.3" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="16.0" y1="22.1" x2="27.6" y2="15.9" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="21.8" y1="12.7" x2="21.8" y2="25.3" stroke="{S}" stroke-width="0.65"/>'
+        )
+
+    if name == "tensor_stack":
+        # 4 sharp isometric stacked 2D matrix slices with fine 2x2 grid on top face
+        top_grid = (
+            f'<line x1="10.1" y1="6.50" x2="21.9" y2="11.10" stroke="{S}" stroke-width="0.65"/>'
+            f'<line x1="21.9" y1="6.50" x2="10.1" y2="11.10" stroke="{S}" stroke-width="0.65"/>'
+        )
+        return make_stacked_layer_svg(
+            layers=4, dy=4.8, accent=accent or default_acc,
+            shape="iso", front_fill="mid", inner_svg=top_grid, stroke_width=0.95,
+        )
+
+    if name == "kv_cache_pages":
+        # 3 sharp offset-stacked Paged KV blocks with clean K|V split band and token slot rules
+        inner = (
+            # Front page spans x=2.8..24.0, y=7.6..29.2
+            f'<rect x="2.8" y="7.6" width="10.6" height="4.4" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="13.4" y="7.6" width="10.6" height="4.4" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
+            # Vertical K|V partition rule + horizontal token row gridlines
+            f'<line x1="13.4" y1="12.0" x2="13.4" y2="29.2" stroke="{LN}" stroke-width="0.75"/>'
+            f'<line x1="5.2" y1="16.2" x2="21.6" y2="16.2" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="5.2" y1="20.4" x2="21.6" y2="20.4" stroke="{SUB}" stroke-width="0.75"/>'
+            f'<line x1="5.2" y1="24.6" x2="17.8" y2="24.6" stroke="{SUB}" stroke-width="0.75"/>'
+        )
+        return make_stacked_layer_svg(
+            layers=3, dx=2.6, dy=-2.4, accent=accent or default_acc,
+            shape="rect", front_fill="white", header_bar=False, rx=0.0,
+            inner_svg=inner, stroke_width=0.95,
+        )
+
+    if name == "hbm_stack":
+        # Vertical 3D 4-die HBM DRAM tower + base interposer + clean vertical TSV vias
+        return _wrap32_print(
+            # Interposer / logic base die
+            f'<rect x="3.0" y="24.0" width="26.0" height="4.4" fill="{MID}" stroke="{S}" stroke-width="1.05"/>'
+            # 4 stacked DRAM dies (crisp white/ultra-light engineering bands)
+            f'<rect x="5.4" y="19.2" width="21.2" height="4.0" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="5.4" y="14.4" width="21.2" height="4.0" fill="{W}"  stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="5.4" y="9.6"  width="21.2" height="4.0" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="5.4" y="4.8"  width="21.2" height="4.0" fill="{W}"  stroke="{S}" stroke-width="0.95"/>'
+            # Vertical Through-Silicon Via (TSV) micro-bump columns
+            f'<line x1="10.4" y1="4.8" x2="10.4" y2="24.0" stroke="{DK}" stroke-width="0.90" stroke-dasharray="1.6 1.2"/>'
+            f'<line x1="16.0" y1="4.8" x2="16.0" y2="24.0" stroke="{DK}" stroke-width="0.90" stroke-dasharray="1.6 1.2"/>'
+            f'<line x1="21.6" y1="4.8" x2="21.6" y2="24.0" stroke="{DK}" stroke-width="0.90" stroke-dasharray="1.6 1.2"/>'
+            # Solder micro-bumps along bottom edge
+            + "".join(
+                f'<circle cx="{bx}" cy="29.4" r="0.85" fill="{S}"/>'
+                for bx in (7.0, 11.5, 16.0, 20.5, 25.0)
+            )
+        )
+
+    if name == "nvme_ssd_stack":
+        # 3 crisp stacked NVMe flash storage bay schematics (sharp rack chassis + NAND dies)
+        return _wrap32_print(
+            # Top/back bay 2
+            f'<rect x="6.4" y="3.8" width="22.4" height="7.2" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            f'<line x1="9.2" y1="7.4" x2="17.8" y2="7.4" stroke="{SUB}" stroke-width="0.70"/>'
+            f'<rect x="24.0" y="6.4" width="2.2" height="2.0" fill="{LT}" stroke="{S}" stroke-width="0.65"/>'
+            # Mid bay 1
+            f'<rect x="4.8" y="12.4" width="22.4" height="7.2" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="7.4" y="14.4" width="5.6" height="3.2" fill="{W}" stroke="{S}" stroke-width="0.70"/>'
+            f'<rect x="14.2" y="14.4" width="5.6" height="3.2" fill="{W}" stroke="{S}" stroke-width="0.70"/>'
+            f'<rect x="22.4" y="15.0" width="2.2" height="2.0" fill="{MID}" stroke="{S}" stroke-width="0.65"/>'
+            # Front bay 0 (active)
+            f'<rect x="3.2" y="21.0" width="22.4" height="7.4" fill="{MID}" stroke="{S}" stroke-width="1.05"/>'
+            f'<rect x="5.8" y="23.0" width="5.6" height="3.4" fill="{W}" stroke="{S}" stroke-width="0.75"/>'
+            f'<rect x="12.6" y="23.0" width="5.6" height="3.4" fill="{W}" stroke="{S}" stroke-width="0.75"/>'
+            f'<rect x="20.8" y="23.7" width="2.2" height="2.0" fill="{DK}" stroke="{S}" stroke-width="0.65"/>'
+        )
+
+    if name == "bit_planes":
+        # 4 parallel isometric bit-plane wafers bisected by a fine progressive truncation cut
+        return _wrap32_print(
+            # Cold skippable tail planes (M2, M3 — crisp dashed wireframe)
+            f'<polygon points="16.0,21.2 27.8,25.2 16.0,29.2 4.2,25.2" fill="{W}" stroke="{SUB}" stroke-width="0.80" stroke-dasharray="2.0 1.4"/>'
+            f'<polygon points="16.0,16.6 27.8,20.6 16.0,24.6 4.2,20.6" fill="{W}" stroke="{SUB}" stroke-width="0.80" stroke-dasharray="2.0 1.4"/>'
+            # Progressive cut threshold plane
+            f'<line x1="2.2" y1="17.8" x2="29.8" y2="17.8" stroke="{DK}" stroke-width="1.10" stroke-dasharray="3.0 1.8"/>'
+            # Hot resident planes (E, M0..1 — solid crisp print contours)
+            f'<polygon points="16.0,8.2 27.8,12.2 16.0,16.2 4.2,12.2" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<polygon points="16.0,3.2 27.8,7.2 16.0,11.2 4.2,7.2" fill="{MID}" stroke="{S}" stroke-width="1.05"/>'
+        )
+
+    if name == "checkpoint_delta":
+        # 3 sharp offset stacked checkpoint snapshots + technical XOR/Delta (⊕) schematic reticle
+        inner = (
+            f'<rect x="5.4" y="10.8" width="13.8" height="3.0" fill="{MID}" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="5.4" y1="17.0" x2="17.2" y2="17.0" stroke="{S}" stroke-width="0.80"/>'
+            f'<line x1="5.4" y1="20.6" x2="14.6" y2="20.6" stroke="{SUB}" stroke-width="0.80"/>'
+            f'<line x1="5.4" y1="24.2" x2="12.6" y2="24.2" stroke="{SUB}" stroke-width="0.80"/>'
+        )
+        # Clean engineering XOR (⊕) reticle — zero puffy app-badge halo!
+        badge = (
+            f'<circle cx="24.2" cy="24.2" r="4.8" fill="{W}" stroke="{S}" stroke-width="1.00"/>'
+            f'<line x1="24.2" y1="20.4" x2="24.2" y2="28.0" stroke="{DK}" stroke-width="0.95"/>'
+            f'<line x1="20.4" y1="24.2" x2="28.0" y2="24.2" stroke="{DK}" stroke-width="0.95"/>'
+        )
+        return make_stacked_layer_svg(
+            layers=3, dx=2.6, dy=-2.4, accent=accent or default_acc,
+            shape="rect", front_fill="white", header_bar=False, rx=0.0,
+            inner_svg=inner, badge_svg=badge, stroke_width=0.95,
+        )
+
+    if name == "embedding_space":
+        # 3D isometric orthogonal axes + dashed cluster contour + query vector arrow
+        return _wrap32_print(
+            # 3D coordinate axes with tiny sharp arrowheads
+            f'<path d="M11.6 19.8V3.8M11.6 19.8H28.4M11.6 19.8L3.8 27.6" stroke="{S}" stroke-width="0.95"/>'
+            f'<polygon points="11.6,2.8 10.3,5.2 12.9,5.2" fill="{S}"/>'
+            f'<polygon points="29.4,19.8 27.0,18.5 27.0,21.1" fill="{S}"/>'
+            # Dashed semantic neighborhood hull
+            f'<ellipse cx="22.4" cy="10.4" rx="5.4" ry="4.2" fill="{LT}" stroke="{SUB}" stroke-width="0.75" stroke-dasharray="2.0 1.4"/>'
+            # Query vector ray
+            f'<line x1="11.6" y1="19.8" x2="21.0" y2="11.0" stroke="{DK}" stroke-width="1.20"/>'
+            f'<polygon points="22.0,10.0 19.2,10.8 21.0,12.8" fill="{DK}"/>'
+            # Cluster points (crisp micro-dots)
+            f'<circle cx="20.4" cy="8.4"  r="1.45" fill="{BAR}" stroke="{S}" stroke-width="0.70"/>'
+            f'<circle cx="25.0" cy="10.0" r="1.45" fill="{BAR}" stroke="{S}" stroke-width="0.70"/>'
+            f'<circle cx="23.2" cy="13.0" r="1.45" fill="{MID}" stroke="{S}" stroke-width="0.70"/>'
+            # Far cluster points
+            f'<circle cx="21.6" cy="24.8" r="1.35" fill="{W}" stroke="{S}" stroke-width="0.75"/>'
+            f'<circle cx="25.8" cy="23.6" r="1.35" fill="{W}" stroke="{S}" stroke-width="0.75"/>'
+        )
+
+    if name == "vector_index":
+        # Clean metric-space k-NN range schematic: dashed query ball + cross-hair query + dot samples
+        return _wrap32_print(
+            # Dashed k-NN search radius ball
+            f'<circle cx="15.8" cy="15.8" r="9.4" fill="{LT}" stroke="{DK}" stroke-width="0.90" stroke-dasharray="2.2 1.6"/>'
+            # Outer pruned points (hollow circles)
+            f'<circle cx="4.8"  cy="6.6"  r="1.6" fill="{W}" stroke="{SUB}" stroke-width="0.85"/>'
+            f'<circle cx="27.2" cy="7.2"  r="1.6" fill="{W}" stroke="{SUB}" stroke-width="0.85"/>'
+            f'<circle cx="26.6" cy="26.0" r="1.6" fill="{W}" stroke="{SUB}" stroke-width="0.85"/>'
+            f'<circle cx="5.6"  cy="26.6" r="1.6" fill="{W}" stroke="{SUB}" stroke-width="0.85"/>'
+            # Nearest neighbors inside radius (filled ink/accent circles)
+            f'<circle cx="11.2" cy="11.0" r="1.8" fill="{BAR}" stroke="{S}" stroke-width="0.85"/>'
+            f'<circle cx="21.0" cy="12.2" r="1.8" fill="{BAR}" stroke="{S}" stroke-width="0.85"/>'
+            f'<circle cx="13.2" cy="21.2" r="1.8" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            # Precision query cross-hair + diamond center
+            f'<line x1="15.8" y1="11.6" x2="15.8" y2="20.0" stroke="{S}" stroke-width="0.85"/>'
+            f'<line x1="11.6" y1="15.8" x2="20.0" y2="15.8" stroke="{S}" stroke-width="0.85"/>'
+            f'<polygon points="15.8,13.6 18.0,15.8 15.8,18.0 13.6,15.8" fill="{DK}" stroke="{S}" stroke-width="0.80"/>'
+        )
+
+    if name == "bplus_tree":
+        # Textbook balanced B+-Tree: sharp segmented nodes + orthogonal connectors + leaf sibling arrows
+        return _wrap32_print(
+            # Tree edges
+            f'<path d="M13.6 8.4L9.4 13.8M18.4 8.4L22.6 13.8" stroke="{S}" stroke-width="0.85"/>'
+            f'<path d="M7.6 18.4L6.2 23.0M11.4 18.4L16.0 23.0M22.6 18.4L25.8 23.0" stroke="{S}" stroke-width="0.85"/>'
+            # Horizontal leaf sibling linked-list arrows
+            f'<line x1="9.8" y1="25.7" x2="12.4" y2="25.7" stroke="{DK}" stroke-width="0.95"/>'
+            f'<line x1="19.6" y1="25.7" x2="22.2" y2="25.7" stroke="{DK}" stroke-width="0.95"/>'
+            # Root node (3-key box)
+            f'<rect x="10.2" y="3.6" width="11.6" height="4.8" fill="{MID}" stroke="{S}" stroke-width="1.00"/>'
+            f'<line x1="14.1" y1="3.6" x2="14.1" y2="8.4" stroke="{S}" stroke-width="0.70"/>'
+            f'<line x1="17.9" y1="3.6" x2="17.9" y2="8.4" stroke="{S}" stroke-width="0.70"/>'
+            # 2 internal nodes
+            f'<rect x="4.4"  y="13.8" width="9.8" height="4.6" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<line x1="9.3" y1="13.8" x2="9.3" y2="18.4" stroke="{S}" stroke-width="0.65"/>'
+            f'<rect x="17.8" y="13.8" width="9.8" height="4.6" fill="{LT}" stroke="{S}" stroke-width="0.95"/>'
+            f'<line x1="22.7" y1="13.8" x2="22.7" y2="18.4" stroke="{S}" stroke-width="0.65"/>'
+            # 3 leaf nodes
+            f'<rect x="2.6"  y="23.0" width="7.2" height="5.4" fill="{W}" stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="12.4" y="23.0" width="7.2" height="5.4" fill="{W}" stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="22.2" y="23.0" width="7.2" height="5.4" fill="{W}" stroke="{S}" stroke-width="0.95"/>'
+        )
+
+    if name == "page_pool":
+        # Crisp framed 3x3 slotted buffer/page pool (pinned, dirty/active, and free white slots)
+        slots = []
+        sx0, sy0, stp, sz = 5.4, 5.4, 7.4, 6.2
+        state = [
+            [MID, MID, LT],
+            [LT,  BAR, W],
+            [W,   LT,  W],
+        ]
+        for r in range(3):
+            for c in range(3):
+                fc = state[r][c]
+                is_free = (fc == W)
+                dash = ' stroke-dasharray="1.8 1.2"' if is_free else ""
+                st = SUB if is_free else S
+                slots.append(
+                    f'<rect x="{sx0 + c*stp:.2f}" y="{sy0 + r*stp:.2f}" width="{sz:.2f}" height="{sz:.2f}" '
+                    f'fill="{fc}" stroke="{st}" stroke-width="0.80"{dash}/>'
+                )
+        return _wrap32_print(
+            f'<rect x="3.0" y="3.0" width="26.0" height="26.0" fill="{W}" stroke="{S}" stroke-width="1.05"/>'
+            + "".join(slots)
+        )
+
+    if name == "chained_hash_buckets":
+        # Textbook vertical 4-bucket directory array + sharp orthogonal pointer chains
+        return _wrap32_print(
+            # Left vertical 4-bucket directory spine
+            f'<rect x="3.0" y="4.0" width="6.8" height="24.0" fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            f'<path d="M3.0 10.0h6.8M3.0 16.0h6.8M3.0 22.0h6.8" stroke="{S}" stroke-width="0.80"/>'
+            # Bucket 0 -> 2-node chain
+            f'<line x1="9.8" y1="7.0" x2="13.8" y2="7.0" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="13.8" y="4.6" width="5.8" height="4.8" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<line x1="19.6" y1="7.0" x2="22.8" y2="7.0" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="22.8" y="4.6" width="5.8" height="4.8" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            # Bucket 1 -> 1-node chain
+            f'<line x1="9.8" y1="13.0" x2="13.8" y2="13.0" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="13.8" y="10.6" width="5.8" height="4.8" fill="{W}" stroke="{S}" stroke-width="0.90"/>'
+            # Bucket 2 -> null diagonal slash
+            f'<line x1="3.8" y1="21.2" x2="9.0" y2="16.8" stroke="{SUB}" stroke-width="0.75"/>'
+            # Bucket 3 -> 2-node chain
+            f'<line x1="9.8" y1="25.0" x2="13.8" y2="25.0" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="13.8" y="22.6" width="5.8" height="4.8" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<line x1="19.6" y1="25.0" x2="22.8" y2="25.0" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="22.8" y="22.6" width="5.8" height="4.8" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
+        )
+
     raise KeyError(f"Unimplemented icon '{name}'")
 
 
 def build_default_icons() -> Dict[str, str]:
-    """Build default SVG dict for all 111 icons using their canonical Morandi accents."""
+    """Build default SVG dict for all 131 icons using their canonical Morandi accents."""
     return {name: render_icon(name) for name in ICON_CATALOG}

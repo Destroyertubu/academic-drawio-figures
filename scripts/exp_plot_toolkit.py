@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """
-exp_plot_toolkit.py (v9) — Unified Top-Conference SIGMOD/VLDB Matplotlib Toolkit.
+exp_plot_toolkit.py (v13) — Unified Top-Conference SIGMOD/VLDB Matplotlib Toolkit
+with Anti-Whitespace Bloat & Information-Density Auditing.
 
 Draws ALL colors directly from `palette_themes.py` (Single Source of Truth shared with
-`drawio_toolkit.py` and `icon_library.py`) so architecture diagrams, 57 SVG icons, and
+`drawio_toolkit.py` and `icon_library.py`) so architecture diagrams, 111 SVG icons, and
 Matplotlib experimental plots share ONE continuous, harmonious tonal ramp with ZERO
 contrast shock across 6 switchable themes x 12 color families!
 
@@ -11,24 +12,29 @@ Usage:
   from exp_plot_toolkit import (
       EXP_PALETTE as P, EA_PALETTE, SERIES_CYCLE, set_paper_theme,
       get_series_cycle, configure_sigmod_rc, style_sigmod_axis,
-      clean_mask, add_better_arrow, save_and_audit_exp_pdf,
+      clean_mask, add_better_arrow, set_bottom_subcaption,
+      apply_tight_academic_layout, tighten_ylim,
+      save_and_audit_exp_pdf, audit_figure_density,
       audit_paper_color_harmony,
   )
-  set_paper_theme("morandi_sigmod")  # or nordic_slate, editorial_nature, botanical_earth, mineral_vermeer, okabe_calm
+  set_paper_theme("morandi_sigmod")
 """
 
 from __future__ import annotations
 
+import argparse
 import re
 import statistics
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import fitz
 import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
+import numpy as np
 from cycler import cycler
+from PIL import Image
 
 try:
     from palette_themes import (
@@ -152,15 +158,290 @@ def add_better_arrow(ax, direction: str = "up", corner: str = "top_right", fonts
     )
 
 
+def set_bottom_subcaption(
+    ax,
+    subcaption: str,
+    xlabel: Optional[str] = None,
+    fontsize: float = 6.7,
+    labelpad: float = 4.5,
+) -> None:
+    """Place a multi-panel subfigure title strictly BELOW the subplot (never via ax.set_title on top)."""
+    text = f"{xlabel}\n{subcaption}" if xlabel else subcaption
+    ax.set_title("")
+    ax.set_xlabel(text, fontsize=fontsize, fontweight="bold", color=EXP_PALETTE["ink"], labelpad=labelpad)
+
+
+def apply_tight_academic_layout(
+    fig: plt.Figure,
+    *,
+    wspace: float = 0.24,
+    hspace: float = 0.22,
+    top_legend_rows: int = 0,
+    left: float = 0.068,
+    right: float = 0.992,
+    bottom: float = 0.19,
+    top: Optional[float] = None,
+) -> Dict[str, float]:
+    """
+    Apply v13 Anti-Whitespace-Bloat spacing to compact 2-column academic figures (2.0-2.45 in tall).
+
+    Eliminates bloated outer white borders, oversized wspace gaps, and tall asymmetric top bands.
+    Pair with `save_and_audit_exp_pdf(..., tight=True, pad_inches=0.02)`.
+    """
+    if top is None:
+        if top_legend_rows <= 0:
+            top = 0.965
+        elif top_legend_rows == 1:
+            top = 0.875
+        else:
+            top = max(0.78, 0.875 - 0.065 * (top_legend_rows - 1))
+    params = dict(left=left, right=right, bottom=bottom, top=top, wspace=wspace, hspace=hspace)
+    fig.subplots_adjust(**params)
+    return params
+
+
+def tighten_ylim(
+    ax,
+    y_max: Optional[float] = None,
+    y_min: Optional[float] = None,
+    *,
+    headroom: float = 1.16,
+    include_zero: bool = True,
+) -> Tuple[float, float]:
+    """
+    Enforce v13 y-axis headroom discipline (1.12-1.20x data peak) to prevent >25% empty sky above bars/curves.
+    """
+    cur_lo, cur_hi = ax.get_ylim()
+    hi = float(y_max) * float(headroom) if y_max is not None else cur_hi
+    if y_min is not None:
+        lo = float(y_min)
+    elif include_zero:
+        lo = 0.0
+    else:
+        lo = cur_lo
+    ax.set_ylim(lo, hi)
+    return (lo, hi)
+
+
+def _largest_zero_rect_2d(grid: np.ndarray) -> Tuple[float, Tuple[int, int, int, int]]:
+    """Find largest contiguous False (empty) rectangle in a 2D boolean array (O(R*C))."""
+    H, W = grid.shape
+    if H == 0 or W == 0:
+        return 0.0, (0, 0, 0, 0)
+    heights = np.zeros(W, dtype=np.int32)
+    best_area = 0
+    best_box = (0, 0, 0, 0)
+    for r in range(H):
+        heights = np.where(grid[r], 0, heights + 1)
+        stack: List[Tuple[int, int]] = []
+        for c in range(W + 1):
+            cur_h = int(heights[c]) if c < W else 0
+            start = c
+            while stack and stack[-1][1] > cur_h:
+                sc, sh = stack.pop()
+                area = sh * (c - sc)
+                if area > best_area:
+                    best_area = area
+                    best_box = (r - sh + 1, sc, r + 1, c)
+                start = sc
+            stack.append((start, cur_h))
+    return best_area / float(H * W), best_box
+
+
+def audit_figure_density(
+    path: Union[str, Path],
+    *,
+    dpi: int = 150,
+    max_outer_margin_frac: float = 0.11,
+    max_top_asymmetry_frac: float = 0.075,
+    max_dead_rect_frac: float = 0.095,
+    max_empty_tile_frac: float = 0.25,
+    max_low_ink_tile_frac: float = 0.30,
+) -> Dict[str, Any]:
+    """
+    v13 Pixel-Accurate Anti-Whitespace-Bloat & Information-Density Auditor for PDF & PNG figures.
+
+    Measures four resolution-invariant density signals on rendered RGB pixels:
+      1. outer_margin_frac: blank outer border waste outside tight content bbox (export with pad_inches=0.02!).
+      2. top_asymmetry_frac: max vertical void gap across horizontal halves/thirds at the top edge
+         (catches asymmetric multi-row per-subplot legends leaving an empty void band over sibling panels!).
+      3. max_dead_rect_frac: largest contiguous ink-free rectangle inside tight content bbox on a
+         resolution-invariant coarse grid of true foreground ink (catches >25% empty sky / hollow boxes).
+      4. empty_tile_frac & low_ink_tile_frac: fraction of 6x12 interior macro-tiles with <1% / <2%
+         strong foreground pixel ink (line-plot safe while catching genuinely dead empty quadrants).
+
+    Returns a JSON-serializable dict with `status` ("PASS" | "WARN"), `whitespace_bloat_warning`,
+    `warnings`, and actionable `suggestions`.
+    """
+    p = Path(path)
+    width_in: Optional[float] = None
+    height_in: Optional[float] = None
+    if p.suffix.lower() == ".pdf":
+        doc = fitz.open(str(p))
+        try:
+            pg = doc[0]
+            width_in = round(float(pg.rect.width) / 72.0, 2)
+            height_in = round(float(pg.rect.height) / 72.0, 2)
+            pix = pg.get_pixmap(dpi=dpi, alpha=False)
+            arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, 3).astype(np.int16)
+        finally:
+            doc.close()
+    else:
+        im = Image.open(p).convert("RGB")
+        arr = np.asarray(im, dtype=np.int16)
+
+    H, W, _ = arr.shape
+    any_nw = np.any(arr < 250, axis=2)
+    rows = np.where(any_nw.any(axis=1))[0]
+    cols = np.where(any_nw.any(axis=0))[0]
+    if len(rows) == 0 or len(cols) == 0:
+        return {
+            "file": p.name,
+            "status": "WARN",
+            "whitespace_bloat_warning": True,
+            "warnings": ["blank_figure"],
+            "suggestions": ["Figure contains no visible ink."],
+            "width_in": width_in,
+            "height_in": height_in,
+            "outer_margin_frac": 1.0,
+            "top_asymmetry_frac": 1.0,
+            "coarse_fg_coverage": 0.0,
+            "max_dead_rect_frac": 1.0,
+            "empty_tile_frac": 1.0,
+            "low_ink_tile_frac": 1.0,
+            "raw_ink_ratio": 0.0,
+        }
+
+    r0, r1 = int(rows[0]), int(rows[-1])
+    c0, c1 = int(cols[0]), int(cols[-1])
+    top_m = float(r0) / float(H)
+    bot_m = float(H - 1 - r1) / float(H)
+    left_m = float(c0) / float(W)
+    right_m = float(W - 1 - c1) / float(W)
+    outer_margin_frac = 1.0 - float((r1 - r0 + 1) * (c1 - c0 + 1)) / float(H * W)
+
+    lum = 0.299 * arr[:, :, 0] + 0.587 * arr[:, :, 1] + 0.114 * arr[:, :, 2]
+    chroma = arr.max(axis=2) - arr.min(axis=2)
+    # Exclude pure white (#FFFFFF) and pale neutral container washes (#F7F7F5 / #F9F8F6)
+    fg_ink = (lum < 215) | (chroma >= 16)
+
+    tight_nw = any_nw[r0:r1 + 1, c0:c1 + 1]
+    tight_fg = fg_ink[r0:r1 + 1, c0:c1 + 1]
+    tH, tW = tight_nw.shape
+
+    def _band_top_asymmetry(mask: np.ndarray, n_bands: int) -> Tuple[float, List[float]]:
+        tops: List[float] = []
+        for i in range(n_bands):
+            x0 = int(tW * i / n_bands)
+            x1 = int(tW * (i + 1) / n_bands)
+            br = np.where(mask[:, x0:x1].any(axis=1))[0]
+            tops.append(round(float(br[0]) / float(tH), 3) if len(br) else 1.0)
+        return float(max(tops) - min(tops)), tops
+
+    ag2, bands2 = _band_top_asymmetry(tight_nw, 2)
+    ag3, bands3 = _band_top_asymmetry(tight_nw, 3)
+    top_asymmetry_frac = float(max(ag2, ag3))
+
+    # Resolution-invariant coarse occupancy grid (~36 cells along shorter dimension)
+    cell = max(3, int(round(min(tH, tW) / 36.0)))
+    gh, gw = max(1, tH // cell), max(1, tW // cell)
+    coarse_grid = tight_fg[:gh * cell, :gw * cell].reshape(gh, cell, gw, cell).any(axis=(1, 3))
+    coarse_fg_cov = float(coarse_grid.mean())
+    dead_rect_frac, (dr0, dc0, dr1, dc1) = _largest_zero_rect_2d(coarse_grid)
+    dead_norm_bbox = (
+        round(float(dc0) / float(gw), 3),
+        round(float(dr0) / float(gh), 3),
+        round(float(dc1) / float(gw), 3),
+        round(float(dr1) / float(gh), 3),
+    )
+
+    # 6x12 interior macro-tile pixel ink density (line-plot safe, catches truly empty quadrants)
+    mR, mC = 6, 12
+    tile_means: List[float] = []
+    for rr in range(mR):
+        yA, yB = int(tH * rr / mR), int(tH * (rr + 1) / mR)
+        for cc in range(mC):
+            xA, xB = int(tW * cc / mC), int(tW * (cc + 1) / mC)
+            blk = tight_fg[yA:yB, xA:xB]
+            tile_means.append(float(blk.mean()) if blk.size else 0.0)
+    empty_tile_frac = float(sum(1 for m in tile_means if m < 0.01)) / float(len(tile_means))
+    low_ink_tile_frac = float(sum(1 for m in tile_means if m < 0.02)) / float(len(tile_means))
+    raw_ink_ratio = float(tight_fg.mean())
+
+    warnings: List[str] = []
+    suggestions: List[str] = []
+    if outer_margin_frac > max_outer_margin_frac:
+        warnings.append(f"outer_margin_bloat({outer_margin_frac:.3f}>{max_outer_margin_frac:.2f})")
+        suggestions.append(
+            "Export with tight bounding box (`tight=True, pad_inches=0.02`) and call "
+            "`apply_tight_academic_layout(fig)` to strip excess outer borders."
+        )
+    if top_asymmetry_frac > max_top_asymmetry_frac:
+        warnings.append(f"asymmetric_top_band({top_asymmetry_frac:.3f}>{max_top_asymmetry_frac:.3f})")
+        suggestions.append(
+            f"Eliminate asymmetric top whitespace band (3-band tops={bands3}): replace multi-row "
+            "per-panel top legend with a single-row flush-top shared legend or embed inside an empty axis corner."
+        )
+    if dead_rect_frac > max_dead_rect_frac:
+        warnings.append(f"interior_dead_zone({dead_rect_frac:.3f}>{max_dead_rect_frac:.3f})")
+        suggestions.append(
+            f"Shrink contiguous empty dead zone at norm bbox {dead_norm_bbox}: tighten ylim headroom to "
+            "1.12-1.20x peak, remove tall vertical reference arrows, or compact panel height to 2.0-2.45 in."
+        )
+    if empty_tile_frac > max_empty_tile_frac or low_ink_tile_frac > max_low_ink_tile_frac:
+        warnings.append(
+            f"low_interior_density(empty={empty_tile_frac:.3f},low={low_ink_tile_frac:.3f})"
+        )
+        suggestions.append(
+            "Increase information density: reduce figure height (2.0-2.45 in), tighten wspace (0.18-0.28), "
+            "embed legends in natural empty quadrants, or add concise inline bar/curve value annotations."
+        )
+
+    return {
+        "file": p.name,
+        "status": "WARN" if warnings else "PASS",
+        "whitespace_bloat_warning": bool(warnings),
+        "warnings": warnings,
+        "suggestions": suggestions,
+        "width_in": width_in,
+        "height_in": height_in,
+        "outer_margin_frac": round(outer_margin_frac, 3),
+        "margins": {
+            "top": round(top_m, 3),
+            "bottom": round(bot_m, 3),
+            "left": round(left_m, 3),
+            "right": round(right_m, 3),
+        },
+        "top_asymmetry_frac": round(top_asymmetry_frac, 3),
+        "top_bands_2": bands2,
+        "top_bands_3": bands3,
+        "coarse_fg_coverage": round(coarse_fg_cov, 3),
+        "max_dead_rect_frac": round(float(dead_rect_frac), 3),
+        "dead_rect_norm_bbox": dead_norm_bbox,
+        "empty_tile_frac": round(empty_tile_frac, 3),
+        "low_ink_tile_frac": round(low_ink_tile_frac, 3),
+        "raw_ink_ratio": round(raw_ink_ratio, 3),
+    }
+
+
 def save_and_audit_exp_pdf(
     fig: plt.Figure,
     out_pdf: Path,
     preview_png: Optional[Path] = None,
     dpi: int = 240,
     tight: bool = False,
-    pad_inches: float = 0.04,
+    pad_inches: float = 0.02,
+    allow_top_panel_title: bool = False,
+    run_density_audit: bool = False,
 ) -> Dict[str, Any]:
-    """Save 1-page pure-vector PDF, assert 0 raster images, and audit printed font sizes via PyMuPDF."""
+    """Save 1-page pure-vector PDF, enforce bottom-only subcaptions, assert 0 raster images, and audit printed font sizes via PyMuPDF."""
+    if not allow_top_panel_title and len(fig.axes) >= 2:
+        top_titles = [ax.get_title().strip() for ax in fig.axes if ax.get_title().strip()]
+        assert not top_titles, (
+            f"{out_pdf.name}: top_subcaption_warning — multi-panel subfigure titles MUST sit BELOW each subplot "
+            f"via ax.set_xlabel(...) or set_bottom_subcaption(...), never via ax.set_title(...) on top! "
+            f"Offending top titles: {top_titles}"
+        )
     out_pdf.parent.mkdir(parents=True, exist_ok=True)
     save_kw = dict(format="pdf")
     if tight:
@@ -206,5 +487,26 @@ def save_and_audit_exp_pdf(
         }
     finally:
         doc.close()
+    if run_density_audit:
+        info["density_audit"] = audit_figure_density(out_pdf)
     print(f"[PASS] {info['file']:28s} | {info['theme']:14s} | {info['width_in']:.2f}x{info['height_in']:.2f}in | med={info['med_font_pt']:.2f}pt min={info['min_font_pt']:.2f}pt | img=0")
     return info
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser(description="exp_plot_toolkit v13 CLI — Figure Density & Whitespace Auditor")
+    ap.add_argument("--audit-density", nargs="+", type=Path, required=True, help="PDF or PNG figure paths to audit.")
+    args = ap.parse_args()
+    any_warn = False
+    for fp in args.audit_density:
+        res = audit_figure_density(fp)
+        tag = "PASS" if not res["whitespace_bloat_warning"] else "WARN"
+        if res["whitespace_bloat_warning"]:
+            any_warn = True
+        print(
+            f"[{tag}] {res['file']:36s} | outer={res['outer_margin_frac']:.3f} | "
+            f"asym_top={res['top_asymmetry_frac']:.3f} | max_dead={res['max_dead_rect_frac']:.3f} | "
+            f"empty={res['empty_tile_frac']:.3f} | low={res['low_ink_tile_frac']:.3f} | "
+            f"warnings={res['warnings']}"
+        )
+    raise SystemExit(1 if any_warn else 0)
