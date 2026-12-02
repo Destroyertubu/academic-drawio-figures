@@ -1,7 +1,7 @@
-# Top-Conference Visual Design Laws, Authentic Academic Print (Anti-Cartoon), Borderless Framing, Prose-to-Figure Primitives, Unified 6-Theme × 12-Family Palette, 3-Tier Iconography & 16-Gate Auditor (v14)
+# Top-Conference Visual Design Laws, Authentic Academic Print (Anti-Cartoon), Single-Story Cognitive Budget, Fine-Grained 4-Tier Typography, Borderless Framing & 18-Gate Auditor (v15)
 
 Empirically calibrated against four complementary published-paper datasets:
-1. **30 accepted OSDI '25/'26 + ICDE + 4 VLDB FastLanes vector figures (`anti-cartoon-corpus-30`)** measured via direct PyMuPDF stroke/chroma/radius/typography forensics vs. 5 internal Draw.io controls ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md), flagship showcase [../examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png)) — establishing **Law 13 (Borderless-by-Default)**, **Law 15 (Authentic Academic Print / Anti-Cartoon)**, **Gate 15 (`border_spam_warning`)**, and **Gate 16 (`cartoon_look_warning`)**.
+1. **30 accepted OSDI '25/'26 + ICDE + 4 VLDB FastLanes vector figures (`anti-cartoon-corpus-30` & `composition-typography-corpus-30`)** measured via direct PyMuPDF stroke/chroma/radius/typography/cognitive-load forensics vs. internal Draw.io controls ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md), [top-venue-composition-and-typography-study.md](./top-venue-composition-and-typography-study.md), flagship showcase [../examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png)) — establishing **Law 13 (Borderless-by-Default)**, **Law 15 (Anti-Cartoon Print)**, **Law 16 (Single-Story Scope & Anti-Information-Overload)**, **Law 17 (Per-Component Text Budget, Breathing Padding & 4-Tier Printed Typography)**, and **Gates 15–18**.
 2. **30 landmark 2020–2025 systems papers (`systems-corpus-30`)** across `10` top venues (`8` OSDI, `4` NSDI, `4` SIGMOD, `3` ASPLOS, `3` SOSP, `3` VLDB, `2` FAST, `1` ISCA, `1` NeurIPS, `1` SIGCOMM; **`419` total figures**, **`213` non-evaluation design figures**, **`202` matched to citing main-body prose**, **`118` explanatory figures visually audited across `30/30` papers**) for the **Prose-to-Figure Playbook (`U1–U10`) and mechanism primitives** ([../examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png), [../examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png)).
 3. **21 published 2023–2026 database & systems papers** (`FastLanes`, `RetroInfer`, `PDX`, `LeCo`, `Starling`, `RaBitQ`, `GaussDB-Vector`, `BtrBlocks`, `ALP`, `λ-Tune`, `GTS`, `Galois`, `GPUJoins`, `PQCache`, `DFLOP`, plus 6 SIGMOD E&A papers; **`n = 577` measured vector leaf containers**, `18` arch figures, `61` eval plots) via direct PyMuPDF bounding-box, text-span, and RGB/HSV sampling.
 4. **12 published systems/DB/AI-infra architecture diagrams + industrial-track blueprints** (`VLDB'21 Fangorn`, `VLDB'24 ByteDance Spark`, `SIGMOD'22 Photon`, `VLDB'25 Flink 2.0`, `ICDE'24 Xorbits`, `VLDB'25 Xoscar`, `arXiv'25 Ray Data`, `NeurIPS'25 Data-Juicer 2.0`, `OSDI'18 Ray`, `SOSP'23 vLLM`) for the **Anti-Box-itis visual grammar & `box_monotony_warning` gate**.
@@ -92,8 +92,8 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
 | **Inline Semantic Legend & Phase Footer (`U1–U10`)** | `add_legend(x, y, items, orientation="horizontal"\|"vertical", frame=False, ...)` + `add_phase_strip(x, y, w, phases, h=18.0, ...)` | `ClickHouse Fig. 6`, `TiDB Fig. 1`, `CacheLib Figs. 10–11`, [`ex4`](../examples/ex4_protocol_and_memory_map.png) |
 | **4-Direction Labeled Curly Brace (`U1/U4` — Upgraded)** | `add_curly_brace(x, y, w, h, direction="down"\|"up"\|"left"\|"right", label="", label_w=0.0, label_h=0.0, ...)` | `Mooncake Fig. 1`, `Sarathi-Serve Fig. 7`, `Splitwise Fig. 11`, [`ex5(a)`](../examples/ex5_timeline_and_code_dag.png) |
 
-#### Automated v14 **16-Gate** Academic Quality Auditor (`audit_academic_quality`)
-`audit_academic_quality()` enforces all **16 warning gates** (`== False` required on every new v14 figure):
+#### Automated v15 **18-Gate** Academic Quality Auditor (`audit_academic_quality`)
+`audit_academic_quality()` enforces all **18 warning gates** (`== False` required on every new v15 figure):
 1. `vivid_color_warning` (fills `HSV sat > 0.35`, strokes `> 0.72`)
 2. **`hue_clutter_warning` (v12)**: flags any Draw.io diagram using **`>= 3` distinct perceptual hue sectors** (`red_coral`, `amber_gold`, `green_teal`, `blue_cyan`, `indigo_violet`, `plum_magenta`) across vertices, edges, inline text, data miniatures, and dominant icon hues — structurally banning red+yellow+blue+green rainbows!
 3. `subcaption_position_warning` (`(a)/(b)/(c)` placed above instead of below)
@@ -107,18 +107,19 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
 11. `text_overload_warning` (`> 175` total words/figure)
 12. `box_monotony_warning` (`actor_count >= 6` AND `box_like_ratio > 0.72`, OR `>= 5` icon cards with `icon_card_ratio > 0.50`, OR `actor_count >= 8` with `distinct_visual_kinds <= 2`)
 13. `code_snippet_overload_warning` (`> 10` lines in `add_code_snippet`)
-14. **`whitespace_bloat_warning` (v13)**: computes geometric foreground occupancy (`4 px` grid, trimming borderless text wrappers to true text bounds) across canvas & every major container (`area >= 5,500 px²`) and flags excess outer margin (`outer_margin_waste > 0.18`), sparse canvas (`canvas_fg_coverage < 0.38`), or any container with `fg_fill < 0.50` OR largest contiguous dead-zone rectangle `> 22%` (`max_dead_rect > 0.22`).
-15. **`border_spam_warning` (NEW in v14 — Law 13 Anti-Box-in-Box Gate)**: builds the strict geometric containment DAG across visible-bordered containers (excluding graph/FSM vertices) and flags:
-    - **`max_border_nesting_depth >= 3`** (strictly bans 3-layer box-in-box-in-box framing; target `0–1`, max `2`), OR
-    - **`bordered_zone_count >= 8` AND `bordered_zone_ratio >= 0.99`** (wall-to-wall framed zone spam with zero borderless regions), OR
-    - **`bordered_box_density > 0.90` AND `bordered_box_count >= 14` AND `bordered_zone_ratio >= 0.99` AND `max_border_nesting_depth >= 2`**.
-16. **`cartoon_look_warning` (NEW in v14 — Law 15 Anti-Cartoon Gate)**: deterministically scores **6 empirical OSDI/VLDB print indicators** directly from `.drawio` XML ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md)), triggering when **`cartoon_score >= 2`**:
-    - `C1_saas_header_bar` *(+2 pts, auto-triggers)*: colored/tinted top header strip (`w >= 110, 14 <= h <= 34, w/h >= 4.0`) sitting flush atop a container (`0` in `29/30` accepted OSDI/ICDE papers).
-    - `C2_bubble_corners` *(+2 pts, auto-triggers)*: any structural box with `rounded=1;arcSize >= 10`, OR `rounded=1` share `> 55%` with median `arcSize >= 6`.
-    - `C3_chromatic_border_spam` *(+1 pt if `> 40%`, +2 pts if `> 60%`)*: excess chromatic borders (`C > 0.14`) replacing `#1F2937`/`#111827` print ink.
-    - `C4_chromatic_body_text` *(+1 pt if `> 18%`, +2 pts if `> 30%`)*: colored body text matching container hue instead of `#111111` ink.
-    - `C5_heavy_stroke_or_overbold` *(+1 pt)*: median structural `strokeWidth > 1.15 px` or P90 `>= 1.6 px`, OR bold text-cell ratio `> 45%` (`>= 8` cells).
-    - `C6_cute_unicode_or_fat_arrow` *(+1 pt each)*: decorative Unicode badges (`★☆✓✔✗✘⚡🔥🎯📌💡`) in any text cell, OR median edge `endSize >= 6.5`.
+14. **`whitespace_bloat_warning` (v13/v15 Goldilocks)**: computes geometric foreground occupancy (`4 px` grid) across canvas & major containers (`area >= 5,500 px²`) and flags excess outer margin (`> 18%`), sparse canvas (`< 38%`), or hollow containers (`fg_fill < 50%` or `max_dead_rect > 22%`), while reporting `fg_goldilocks_status` (`goldilocks` band **`0.42–0.76`**; warns authors visually when approaching `suffocating > 0.86`).
+15. **`border_spam_warning` (v14 — Law 13 Anti-Box-in-Box Gate)**: builds the strict geometric containment DAG across visible-bordered containers and flags `max_border_nesting_depth >= 3`, all-bordered zone spam (`>= 8` zones & `ratio >= 0.99`), or `bordered_box_density > 0.90` (`>= 14` boxes, `depth >= 2`).
+16. **`cartoon_look_warning` (v14 — Law 15 Anti-Cartoon Gate)**: deterministically scores **6 empirical OSDI/VLDB print indicators** directly from `.drawio` XML ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md)), triggering when **`cartoon_score >= 2`**: `C1_saas_header_bar` (+2), `C2_bubble_corners` (+2), `C3_chromatic_border_spam` (+1/+2), `C4_chromatic_body_text` (+1/+2), `C5_heavy_stroke_or_overbold` (+1), `C6_cute_unicode_or_fat_arrow` (+1 each).
+17. **`text_crowding_warning` (NEW in v15 — Law 17 Anti-Border-Scraping & Typography Gate)**: uses proportional Helvetica `estimate_text_box_fit()` (validated `0.00–0.03` abs error vs. Chromium PDF, incl. bold widening, `1.08·fs_0 + Σ 1.32·fs_i` ink height, `whiteSpace=wrap` overflow, and embedded icon deduction) across **ALL bordered/filled leaf boxes (including `role="decor"`)**:
+    - **Warn Cell**: `h_fill > 0.85` OR `v_fill_wrap > 0.82` OR `v_pad < 2.0 px` OR (`plain_len >= 3` and `h_pad < 4.0 px`).
+    - **Severe Cell**: `h_fill > 0.92` OR `v_fill_wrap > 0.88` OR `v_pad < 1.2 px` OR (`plain_len >= 3` and `h_pad < 2.0 px`).
+    - Triggers when **`severe_crowded_count >= 1`** OR **`warn / leaf_box_count > 15%`** OR **`distinct_font_tiers > 5`**, returning exact `rec_w × rec_h` fixes from `recommended_box_size()`.
+18. **`information_overload_warning` (NEW in v15 — Law 16 Single-Story Cognitive Load & Eval-Separation Gate)**: auto-detects **Bit-Grid / Memory-Table** (`n_leaf >= 35`, `>= 65%` `<= 2`-word cells, `0%` 3-line) vs. **Architecture / Pipeline**, counts ALL visible non-subcaption words (incl. `role="decor"` + edges), and triggers if ANY of 5 empirical caps fail:
+    - `word_budget`: `> 180` (2-col arch) / `> 95` (1-col arch) / `> 360` (bit-grid),
+    - `word_density`: `> 10.5 w/in²` (arch) / `> 15.0 w/in²` (bit-grid),
+    - `primary_box_overload`: `> 16` primary modules (`>= 70×26 px`, 2-col arch) / `> 8` (1-col arch),
+    - `multiline_card_bloat`: `> 12.0%` leaf boxes with `>= 3` lines (when `n_leaf >= 10`),
+    - `eval_metric_contamination`: `>= 2` strict §6 evaluation hits (`GB/s`, `TB/s`, `QPS`, `NIAH`, `PPL`, `cuBLAS`, `× speedup`, `% recall/drop`, etc.).
 
 #### Concrete Data-Structure / Mechanism Traceability Law & Anti-Whitespace Bloat (FastLanes Standard — Law 11)
 When drawing storage formats, wire headers, memory/page layouts, SIMD/Warp hardware mappings, or register-fused operator pipelines (`U3`/`U6`/`U10`), **NEVER draw hollow dashed boxes with tiny floating clipart icons**. Enforce the **4 FastLanes-Grade Concrete Anchors**:
@@ -128,8 +129,8 @@ When drawing storage formats, wire headers, memory/page layouts, SIMD/Warp hardw
 4. **Explicit Offset-Pointer Arrows**: Connect header offset fields directly to their target byte streams via crisp dashed pointer arrows (`e_top → E3`, `esc_off → Esc`); never emit ambiguous trapezoid zoom rays from one header subfield across unrelated sibling streams.
 
 - **Verified Showcase Benchmarks (`0` rasters)**:
-  - **`v14_borderless_showcase` (v14 Flagship)**: **`16/16` PASS (`0/16` warnings)**, `cartoon_score=0`, `max_border_nesting_depth=0`, `fg=0.61`, `hues=2`, `audit_figure_density=PASS` (`coarse_fg=0.471`, `dead_rect=0.036`), `100%` theme match!
-  - `ex1`–`ex5` *(v11/v12 legacy controls)*: `15/15` PASS on Gates 1–15 (`whitespace_bloat_warning=False`, `border_spam_warning=False`), while legacy cartoon controls `ex1–ex3` are intentionally detected by Gate 16 (`cartoon_score = 5–8`), confirming zero false negatives on legacy SaaS defaults.
+  - **`v14_borderless_showcase` (Flagship)**: **`18/18` PASS (`0/18` warnings)**, `cartoon_score=0`, `max_border_nesting_depth=0`, `fg=0.625 (goldilocks)`, `crowded=0/10`, `103` words (`5.78 w/in²`, `0` eval hits), `4` font tiers (`1.9 pt` spread), `audit_figure_density=PASS`, `100%` theme match!
+  - **`ex1, ex3, ex4, ex5`**: PASS Gates 14, 15, 17, 18 cleanly (`fg=0.46–0.76 goldilocks`); `ex2` is accurately caught by Gate 18 (`eval=2`: `'0% Drop'`, `'3.8× BW'`), and legacy cartoon controls `ex1–ex3` are caught by Gate 16 (`score=5–8`).
 
 ---
 
@@ -181,11 +182,16 @@ Direct PyMuPDF vector forensics across **`N = 30` accepted OSDI '25/'26 + ICDE +
 - **Sharp Geometry & Compact Arrows**: `9.9%` med rounded boxes (`50%` pure `rounded=0`), `0.68 pt` med rendered stroke width, `0 / 30` cute Unicode badges (`★✓✗⚡`) → default `rounded=0` (`arcSize <= 4` max), `end_size=4.5`, zero decorative Unicode (**Gate 16 `cartoon_look_warning`**).
 
 ### Lesson 9 — Honest Multi-Engine Routing (When to Switch Out of Draw.io)
-Use **Draw.io v14** whenever co-authors/advisors require GUI drag-editing alongside 100% pure-vector PDFs; route to **D2 `--layout=tala`** (MPL-2.0) for dense `12–30+` node graphs, **HTML/CSS Grid + SVG → PDF** for code-maintained dense grids/tables, **Typst + CeTZ/Fletcher** (or TikZ) for math/formal trees, and **`exp_plot_toolkit.py`** for all quantitative charts ([icon-sources-and-tool-comparison.md](./icon-sources-and-tool-comparison.md)).
+Use **Draw.io v15** whenever co-authors/advisors require GUI drag-editing alongside 100% pure-vector PDFs; route to **D2 `--layout=tala`** (MPL-2.0) for dense `12–30+` node graphs, **HTML/CSS Grid + SVG → PDF** for code-maintained dense grids/tables, **Typst + CeTZ/Fletcher** (or TikZ) for math/formal trees, and **`exp_plot_toolkit.py`** for all quantitative charts ([icon-sources-and-tool-comparison.md](./icon-sources-and-tool-comparison.md)).
+
+### Lesson 10 — Single-Story Cognitive Budget, 4-Tier Printed Typography & Text-Driven Box Sizing (Laws 16–17, v15)
+Direct PyMuPDF composition forensics across **`N = 30` accepted OSDI '25/'26 + ICDE figures** ([top-venue-composition-and-typography-study.md](./top-venue-composition-and-typography-study.md)) resolves information overload and text-border scraping simultaneously:
+- **Single-Story Scope & Zero §6 Eval Contamination (Law 16)**: Accepted figures carry **`54` words med** (`65` in 2-col arch, `5.9 w/in²`), **`2–5` primary boxes**, **`0%` `>= 3`-line cards**, and **`0` eval hits (`29/30 = 96.7%` have `< 2` eval hits)**. Keep §3–§5 design figures strictly focused on *HOW* (structural invariants only; move `GB/s`, `QPS`, `NIAH`, `ΔPPL`, `vs cuBLAS` to §6 plots/tables), and keep overall foreground in the **Goldilocks breathing band `0.42–0.76`** (open `18–28 px` inter-zone corridors!).
+- **Fine-Grained Per-Component Text Budget & Text-Driven Sizing (Law 17)**: Always size boxes bottom-up via **`recommended_box_size(...)`** & **`estimate_text_box_fit(...)`** — primary cards (`1–2` lines, `2–5` words, `<= 22` chars/line) target **`h_fill <= 0.72, v_fill <= 0.70, h_pad >= 10 px, v_pad >= 7 px`** (`>= 38–42 px` tall for 2-line cards at `12/11 px`); micro-slots (`1` line, `1–2` words) target **`h_fill <= 0.78, v_fill <= 0.75, h_pad >= 6 px, v_pad >= 4 px`**.
 
 ---
 
-## 2. Empirical Container-to-Text Proportions & Printed-Scale Typography Laws
+## 2. Empirical Container-to-Text Proportions & v15 4-Tier Printed-Scale Typography Laws
 
 Direct PyMuPDF measurement of **`n = 577` leaf text containers** across **21 published SIGMOD & VLDB PDFs** reveals the exact proportional laws that separate crisp, effortless published diagrams (`FastLanes`, `RetroInfer`, `BtrBlocks`, `PQCache`, `Starling`, `GTS`, `GPUJoins`) from amateur "big empty box + tiny unreadable text" drafts:
 
@@ -202,20 +208,20 @@ Direct PyMuPDF measurement of **`n = 577` leaf text containers** across **21 pub
 When a Draw.io canvas of width $W_{\mathrm{px}}$ is tightly cropped and scaled by LaTeX to a printed slot width $W_{\mathrm{slot}}$ (in `pt`):
 $$\text{font}_{\text{printed}}\;(\text{pt}) \;=\; \text{font}_{\text{drawio}}\;(\text{px}) \;\times\; \frac{W_{\text{slot}}\;(\text{pt})}{W_{\text{px}}\;(\text{px})}$$
 - **Common Failure Mode**: Designing a `940–960 px` spanning canvas with `8.0–8.6 px` fonts prints at only **`3.8–4.3 pt`** (`42–48%` of 9pt `sigconf` body) and leaves `55–75%` of every leaf box as empty whitespace!
-- **Calibration Rule** (use `recommend_typography(canvas_w, slot)` & `fit_box_height(...)` in `drawio_toolkit.py`):
+- **v15 4-Tier Printed Typography Table** (use upgraded `recommend_typography(canvas_w, slot)` + `recommended_box_size(...)` in `drawio_toolkit.py`; keeps spread **`T1 − T4 = 2.0 pt`** [`>= 1.2 pt`], `<= 4` discrete tiers, and **`>= 5.5 pt`** legibility floor):
 
-| Target LaTeX Slot (`W_slot`) | Recommended Canvas (`px`) | Scale Factor | Header Band (`px` / `h`) | Card Title (`px`) | Body / Cell (`px`) | Micro Floor (`px`) | Bottom Subcaption (`px`) | Printed Result (`pt`) |
+| Target LaTeX Slot (`W_slot`) | Recommended Canvas (`px`) | Scale Factor | Tier 1 Header (`7.8 pt`) | Tier 2 Module (`7.0 pt`) | Tier 3 Sub/Cell (`6.3 pt`) | Tier 4 Edge/Ruler (`5.8 pt`) | Bottom Subcaption (`6.8 pt`) | Printed Range (`pt`) |
 | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **2-Col Spanning (`sigconf`/`vldb`, `485 pt`) — Compact** | **`820–860 × 270–340`** | `0.56–0.59×` | `11.4–12.0` (`h=24–25`) | `10.8–11.5` | `9.6–10.4` | `>= 9.0` | `11.0–11.4` | **`5.6–7.0 pt`** (`63–78%` body) |
-| **2-Col Spanning (`sigconf`/`vldb`, `485 pt`) — Wide** | **`900–940 × 290–365`** | `0.52–0.54×` | `12.6–13.4` (`h=25–26`) | `11.8–12.6` | `10.6–11.4` | `>= 9.8` | `11.8–12.4` | **`5.6–7.0 pt`** (`63–78%` body) |
-| **1-Col Focused (`sigconf`/`vldb`, `236 pt`)** | **`390–430 × 190–290`** | `0.55–0.60×` | `11.5–12.2` (`h=24`) | `10.8–11.5` | `9.8–10.5` | `>= 9.0` | `10.8–11.2` | **`5.6–6.9 pt`** (`63–77%` body) |
-| **Single-Column `acmsmall` (`376 pt`)** | **`640–700 × 240–320`** | `0.54–0.59×` | `11.6–12.4` (`h=24–25`) | `11.0–11.6` | `9.8–10.6` | `>= 9.2` | `11.0–11.6` | **`5.7–7.0 pt`** (`57–70%` of 10pt) |
+| **2-Col Spanning (`7.0 in = 504 pt`)** | **`880 × 280–360`** | `0.573×` | **`13.5 px`** | **`12.0 px`** | **`11.0 px`** | **`10.0 px`** | **`12.0 px`** | **`5.8–7.8 pt`** |
+| **2-Col Spanning (`sigconf`/`vldb`, `485 pt`)** | **`880 × 280–360`** | `0.551×` | **`14.0 px`** | **`12.5 px`** | **`11.5 px`** | **`10.5 px`** | **`12.5 px`** | **`5.8–7.8 pt`** |
+| **2-Col Wide (`7.0 in = 504 pt`)** | **`960 × 300–380`** | `0.525×` | **`15.0 px`** | **`13.5 px`** | **`12.0 px`** | **`11.0 px`** | **`13.0 px`** | **`5.8–7.8 pt`** |
+| **1-Col Focused (`3.33 in = 240 pt`)** | **`440 × 190–290`** | `0.545×` | **`14.5 px`** | **`13.0 px`** | **`11.5 px`** | **`10.5 px`** | **`12.5 px`** | **`5.8–7.8 pt`** |
 
-### Four Snug Container-to-Text Laws (Enforced by `audit_academic_quality`!)
-1. **Snug Vertical Hugging (`text_h / box_h = 58–86%`)**: Never put 2–3 lines of text inside an overly tall box (`< 44%` vertical fill triggers `bloated_container_warning`; `> 96%` triggers `cramped_container_warning`). Target `pad_y = 0.25–0.55 em` (`box_h ≈ sum(line_heights) + 0.72 * med_font_px` via `fit_box_height()`). Pictorial and mechanism primitives (`add_icon_tile`, `add_block_arrow`, `add_slot_queue`, `add_timeline_lanes`, `add_sequence_diagram`, `add_slot_rail`, `add_code_snippet`, `add_tree_dag`, `add_state_machine`) are handled semantically without false bloat alarms.
-2. **Snug Horizontal Hugging (`text_w / box_w = 65–88%`)**: Leaf text regions should leave `~0.5–0.9 em` horizontal margin on each side — not `3–6 em` of empty air!
-3. **Proportional Header Bands & Icons**: Size `titled_group` headers at `header_h ≈ 1.9–2.1 × title_px` with `icon_size ≈ 1.3 × title_px`; size `icon_card` icons at `~1.8–2.0 × title_px`; size borderless `icon_tile` / `actor_node` icons at `~2.8–3.8 × label_px` (`28–44 px`).
-4. **Hard Printed Legibility Gate (`tiny_font_warning`)**: `audit_academic_quality()` automatically computes `est_printed_font_pt = font_px * (slot_pt / canvas_W)` and flags any diagram whose median printed leaf font `< 5.3 pt` or minimum leaf font `< 4.5 pt`.
+### Four Breathing-Margin & Typography Laws (Enforced by Gate 17 `text_crowding_warning`!)
+1. **Text-Driven Breathing Cushion (`h_fill <= 0.72`, `v_fill <= 0.70`)**: Never shrink a 2-line primary card to `27 px` or cram labels into a pre-fixed grid! Size every leaf box via `recommended_box_size()` (`>= 38–42 px` tall for 2-line cards at `12/11 px`; `h_pad >= 10 px`, `v_pad >= 7 px`; compact 1-line micro-slots `h_pad >= 6 px`, `v_pad >= 4 px`). Gate 17 flags severe scraping (`h_fill > 0.92`, `v_fill_wrap > 0.88`, `v_pad < 1.2 px`, `h_pad < 2.0 px`) or `> 15%` warned leaf cells.
+2. **Clear 4-Tier Hierarchy (`T1 − T4 >= 1.2 pt`, `<= 4` Tiers)**: Differentiate Zone Header (`7.8 pt`) → Primary Module (`7.0 pt`) → Subtitle/Cell (`6.3 pt`) → Edge/Ruler (`5.8 pt`); never flatten all text into a `0.4 pt` band or proliferate `> 5` arbitrary font sizes.
+3. **Proportional Icons & Borders**: Deduct embedded side-by-side icon width before computing `h_fill` (`estimate_text_box_fit(..., icon_w=...)`); size stacked/card icons at `20–26 px` and borderless `icon_tile` glyphs at `26–38 px`.
+4. **Hard Printed Legibility Floor (`>= 5.5 pt`)**: Keep all body/edge text `>= 5.8 pt` printed (so HTML `<sub>`/`<sup>` stay cleanly `>= 5.0 pt`).
 
 - Font stack: `'Helvetica Neue', Helvetica, Arial, sans-serif` (and `'Menlo', 'Consolas', 'Courier New', monospace` for `add_code_snippet`).
 - Avoid giant blank margins (`>= 75%` bounding-box fill).

@@ -1,15 +1,15 @@
-# `academic-drawio-figures` (v14)
+# `academic-drawio-figures` (v15)
 
 > **Publication-Grade Pure-Vector Draw.io Diagrams & Zero-Contrast-Shock Matplotlib Plots for Top-Tier CS/AI/Systems Conferences**  
 > *(SIGMOD · VLDB · ICDE · OSDI · SOSP · NSDI · FAST · ASPLOS · ISCA · EuroSys · SIGCOMM · NeurIPS · MLSys)*
 
-An executable **Agent Skill** + pure-Python toolkit for generating **authentic academic-print, borderless-by-default editable `.drawio` XML** architecture & mechanism figures and **harmonized high-density Matplotlib experimental plots** exported as **100% pure-vector LaTeX PDFs (`0` raster `/Image` XObjects)**.
+An executable **Agent Skill** + pure-Python toolkit for generating **authentic academic-print, borderless-by-default, uncluttered single-story editable `.drawio` XML** architecture & mechanism figures (with empirically calibrated **4-tier printed typography**, proportional Helvetica anti-crowding sizing, and an **`18`-Gate automated auditor**) and **harmonized high-density Matplotlib experimental plots** exported as **100% pure-vector LaTeX PDFs (`0` raster `/Image` XObjects)**.
 
 ---
 
 ## Visual Showcases (All Rendered Directly by This Toolkit — `0` Rasters)
 
-### 1. NEW (v14): Borderless Authentic Academic Print Architecture (`16/16` Gates PASS, `cartoon_score = 0`, `0` Nested Borders)
+### 1. Borderless Authentic Academic Print Architecture (`18/18` Gates PASS, `cartoon_score = 0`, `0` Crowded Cells, `fg = 0.625` Goldilocks, `1.9 pt` 4-Tier Spread)
 Calibrated via PyMuPDF vector forensics on `N = 30` accepted OSDI '25/'26 + ICDE + VLDB FastLanes figures (`get_academic_print_style("steel_coral")`, `add_borderless_zone`, `add_clean_section_header`, `add_divider_line`, `add_stacked_module`, `add_memory_strip`, `11` fine-line v14 icons):
 ![v14 Borderless Academic Print Showcase](examples/v14_borderless_showcase.png)
 
@@ -37,17 +37,18 @@ Part of the expanded **`131`-icon** pure-vector library (`0.80–1.05 px` dark c
 
 ---
 
-## Core Capabilities (v14)
+## Core Capabilities (v15)
 
 | Pillar | What It Provides |
 | :--- | :--- |
+| **NEW (v15): Single-Story Cognitive Budget & Fine-Grained 4-Tier Typography** | Calibrated on `N = 30` accepted OSDI '25/'26 + ICDE + VLDB figures ([references/top-venue-composition-and-typography-study.md](references/top-venue-composition-and-typography-study.md)). Enforces strict per-component text/line budgets (`<= 2` lines, `0` §6 eval-metric cards in design figures), 4-tier printed typography (`7.8 / 7.0 / 6.3 / 5.8 pt` via `recommend_typography()`), proportional Helvetica sizing helpers (`estimate_text_box_fit()`, `recommended_box_size()`), **Gate 17 (`text_crowding_warning`)**, and **Gate 18 (`information_overload_warning`)**. |
 | **Authentic Academic Print & Anti-Cartoon Calibration (v14)** | Empirically calibrated on `N = 30` accepted OSDI '25/'26 + ICDE + VLDB FastLanes papers ([references/anti-cartoon-aesthetic-calibration.md](references/anti-cartoon-aesthetic-calibration.md)). Replaces SaaS colored header bars, bubble corners, thick candy outlines, colored body text, and cute Unicode badges with `get_academic_print_style()` (`#111111` Regular ink, `0.85 px` `#1F2937` strokes, `rounded=0` / `arcSize <= 4`, `end_size=4.5`, `add_clean_section_header`). |
 | **Borderless-by-Default & Selective Framing (v14)** | Eliminates "框来框去" box-in-box-in-box clutter using `add_borderless_zone`, `add_zone(borderless=True)`, `add_divider_line`, `add_clean_section_header`, and `add_stacked_module` — reserving visible borders strictly for physical/isolation boundaries (`max_border_nesting_depth <= 2`). |
-| **3-Tier Pure-Vector Icon Ecosystem (`131` Local + `590K+` Iconify + Stacked Synthesis — v14)** | **Tier 1**: `131` zero-dependency SVGs across `10` categories (incl. `20` v14 fine-line scientific & stacked composites in [scripts/icon_library.py](scripts/icon_library.py)). **Tier 2**: stdlib CLI [scripts/fetch_iconify_svg.py](scripts/fetch_iconify_svg.py) fetching/sanitizing/recoloring `carbon` / `ph:*-thin` / thinned `lucide` & `tabler` SVGs. **Tier 3**: parametric `make_stacked_layer_svg()` & `add_stacked_module()` ([references/icon-sources-and-tool-comparison.md](references/icon-sources-and-tool-comparison.md)). |
-| **`62` Native Editable Draw.io Primitives** | v14 print/borderless/stacked primitives + RPC sequence lifelines (`add_sequence_diagram`), Baseline-vs-Ours contrasts (`add_contrast_pair`), Gantt/swimlane timelines (`add_timeline_lanes` + `add_span_bracket` + `add_dimension_bar`), addressable slot rails & links (`add_slot_rail` + `add_mapping_links`), zoom lenses (`add_zoom_callout`), annotated SQL/DSL snippets (`add_code_snippet`), split-color trees/DAGs (`add_tree_dag`), lifecycle FSMs (`add_state_machine`), ring buffers (`add_ring_buffer`), and Anti-Box-itis idioms. |
+| **3-Tier Pure-Vector Icon Ecosystem (`131` Local + `590K+` Iconify + Stacked Synthesis)** | **Tier 1**: `131` zero-dependency SVGs across `10` categories (incl. `20` fine-line scientific & stacked composites in [scripts/icon_library.py](scripts/icon_library.py)). **Tier 2**: stdlib CLI [scripts/fetch_iconify_svg.py](scripts/fetch_iconify_svg.py) fetching/sanitizing/recoloring `carbon` / `ph:*-thin` / thinned `lucide` & `tabler` SVGs. **Tier 3**: parametric `make_stacked_layer_svg()` & `add_stacked_module()` ([references/icon-sources-and-tool-comparison.md](references/icon-sources-and-tool-comparison.md)). |
+| **`62` Native Editable Draw.io Primitives** | Borderless/stacked/print primitives + RPC sequence lifelines (`add_sequence_diagram`), Baseline-vs-Ours contrasts (`add_contrast_pair`), Gantt/swimlane timelines (`add_timeline_lanes` + `add_span_bracket` + `add_dimension_bar`), addressable slot rails & links (`add_slot_rail` + `add_mapping_links`), zoom lenses (`add_zoom_callout`), annotated SQL/DSL snippets (`add_code_snippet`), split-color trees/DAGs (`add_tree_dag`), lifecycle FSMs (`add_state_machine`), ring buffers (`add_ring_buffer`), and Anti-Box-itis idioms. |
 | **Strict `<= 2`-Hue Discipline + FastLanes Concrete Traceability** | `get_figure_palette("steel_coral" \| "teal_amber" \| "blue_amber" \| "blue_teal" \| "indigo_amber" \| "mono_blue" \| "mono_teal")` keeps `~80–90%` neutral ground + at most 2 hue sectors; Law 11 enforces exact bit/byte rulers, concrete lane/index grids, single-element highlight traces, and explicit offset-pointer arrows. |
-| **`16`-Gate Automated Draw.io Auditor + Pixel-Density Auditor** | Enforces all **16 Draw.io gates** — including **Gate 14 `whitespace_bloat_warning`**, **Gate 15 `border_spam_warning`**, **Gate 16 `cartoon_look_warning`**, `hue_clutter_warning`, `box_monotony_warning`, `subcaption_position_warning`, `tiny_font_warning`, `code_snippet_overload_warning`, `0` geometry overlaps/crossings, **`0` `/Image` XObjects** — plus pixel-level `exp_plot_toolkit.py --audit-density`. |
-| **30-Paper Prose-to-Figure Playbook + 7-Toolchain Comparison** | `U1–U10` archetype decision matrix & 5 Bidirectional Sync Laws ([references/prose-to-figure-playbook.md](references/prose-to-figure-playbook.md)) + honest 8-dimension comparison of Draw.io v14 vs. **D2+TALA**, **Typst-CeTZ/Fletcher**, **HTML/CSS Grid→PDF**, **TikZ**, **Figma/Penpot**, and **Mermaid/PaperBanana/AutoFigure**. |
+| **`18`-Gate Automated Draw.io Auditor + Pixel-Density Auditor** | Enforces all **18 Draw.io gates** — including Goldilocks **Gate 14 `whitespace_bloat_warning`** (`0.42–0.76` ideal fg), **Gate 15 `border_spam_warning`**, **Gate 16 `cartoon_look_warning`**, **Gate 17 `text_crowding_warning`**, **Gate 18 `information_overload_warning`**, `hue_clutter_warning`, `box_monotony_warning`, `subcaption_position_warning`, `0` geometry overlaps/crossings, **`0` `/Image` XObjects** — plus pixel-level `exp_plot_toolkit.py --audit-density`. |
+| **30-Paper Prose-to-Figure Playbook + 7-Toolchain Comparison** | `U1–U10` archetype decision matrix & 5 Bidirectional Sync Laws ([references/prose-to-figure-playbook.md](references/prose-to-figure-playbook.md)) + honest 8-dimension comparison of Draw.io v15 vs. **D2+TALA**, **Typst-CeTZ/Fletcher**, **HTML/CSS Grid→PDF**, **TikZ**, **Figma/Penpot**, and **Mermaid/PaperBanana/AutoFigure**. |
 | **Zero-Contrast-Shock High-Density Matplotlib Toolkit** | [scripts/exp_plot_toolkit.py](scripts/exp_plot_toolkit.py) (`EXP_PALETTE`, `get_series_cycle(n)`, `apply_tight_academic_layout`, `tighten_ylim`, `audit_figure_density`, `audit_paper_color_harmony`) unifies Draw.io figures and Matplotlib evaluation plots on one theme with zero whitespace bloat. |
 
 ---
@@ -85,7 +86,7 @@ git clone https://github.com/Destroyertubu/academic-drawio-figures.git \
 
 ### CLI Commands
 ```bash
-# 1. Run built-in v14 academic-print self-test (validates all 16 gates + 0 raster PDF export)
+# 1. Run built-in v15 academic-print self-test (validates all 18 gates + 0 raster PDF export)
 python3 scripts/drawio_toolkit.py --self-test --png /tmp/selftest.png --pdf /tmp/selftest.pdf
 
 # 2. List the 6 whole-paper themes, 7 strict <= 2-Hue presets, and 131 pure-vector icons
@@ -152,6 +153,7 @@ res = export_drawio(Path("my_arch.drawio"), png_path=Path("preview_my_arch.png")
 aq = res["academic_quality"]
 assert not aq["cartoon_look_warning"] and not aq["border_spam_warning"]
 assert not aq["whitespace_bloat_warning"] and not aq["hue_clutter_warning"]
+assert not aq["text_crowding_warning"] and not aq["information_overload_warning"]
 assert res["pdf_images"] == 0
 ```
 
@@ -161,30 +163,31 @@ assert res["pdf_images"] == 0
 
 ```text
 academic-drawio-figures/
-├── SKILL.md                                         # Main Agent Skill instructions (v14, 15 Laws, 16 Gates)
+├── SKILL.md                                         # Main Agent Skill instructions (v15, 17 Laws, 18 Gates)
 ├── README.md
 ├── LICENSE                                          # MIT
 ├── scripts/
-│   ├── drawio_toolkit.py                            # 62 native Draw.io primitives + 16-gate auditor + 0-raster exporter
+│   ├── drawio_toolkit.py                            # 62 native primitives + fit/sizing helpers + 18-gate auditor
 │   ├── palette_themes.py                            # 6 whole-paper themes + 7 strict 1–2 Hue presets + harmony auditor
 │   ├── icon_library.py                              # 131 pure-vector SVG icons (10 categories) + make_stacked_layer_svg
-│   ├── fetch_iconify_svg.py                         # Zero-dep Iconify search/fetch/sanitize/recolor CLI (v14)
+│   ├── fetch_iconify_svg.py                         # Zero-dep Iconify search/fetch/sanitize/recolor CLI
 │   ├── exp_plot_toolkit.py                          # Harmonized Matplotlib plot toolkit + pixel-density auditor
 │   ├── build_examples.py                            # Generates ex1–ex5 & legacy 111-icon gallery
 │   ├── build_theme_gallery.py                       # Generates theme_gallery.{png,pdf}
 │   └── fetch_ref_papers.py                          # Optional benchmark paper PDF downloader
 ├── references/
-│   ├── anti-cartoon-aesthetic-calibration.md        # N=30 OSDI/ICDE/VLDB vector forensics + Gate 16 spec (v14)
-│   ├── icon-sources-and-tool-comparison.md          # 3-Tier icon sourcing + 7-toolchain 8-dim comparison (v14)
-│   ├── prose-to-figure-playbook.md                  # 30-paper U1–U10 Matrix + 5 Sync Laws + v14 routing
+│   ├── top-venue-composition-and-typography-study.md # N=30 OSDI/ICDE/VLDB cognitive budget, 4-tier scale & Gates 17–18 (v15)
+│   ├── anti-cartoon-aesthetic-calibration.md        # N=30 OSDI/ICDE/VLDB vector forensics + Gate 16 spec
+│   ├── icon-sources-and-tool-comparison.md          # 3-Tier icon sourcing + 7-toolchain 8-dim comparison
+│   ├── prose-to-figure-playbook.md                  # 30-paper U1–U10 Matrix + 5 Sync Laws + v15 routing
 │   ├── color-themes.md                              # Exact 6-stop hex tables + 7 strict 2-Hue diagram presets
-│   ├── design-laws-and-palette.md                   # Laws 1–15, proportion laws (n=577) & 16-gate auditor specs
+│   ├── design-laws-and-palette.md                   # Laws 1–17, proportion/typography laws & 18-gate auditor specs
 │   ├── icon-catalog.md                              # Full 131-icon directory across 10 categories + Iconify API
 │   ├── exp-plot-standards.md                        # 4-channel experimental plot emphasis & tight-layout guide
-│   └── prompt-templates.md                          # Bilingual (EN/ZH) v14 copy-paste prompts & /swarm rubric
+│   └── prompt-templates.md                          # Bilingual (EN/ZH) v15 copy-paste prompts & /swarm 18-gate rubric
 └── examples/
     ├── build_v14_examples.py                        # Generates v14_borderless_showcase & v14_icon_gallery
-    ├── v14_borderless_showcase.{drawio,png,pdf}     # Flagship v14 academic-print showcase (16/16 PASS, score=0)
+    ├── v14_borderless_showcase.{drawio,png,pdf}     # Flagship academic-print showcase (18/18 PASS, score=0)
     ├── v14_icon_gallery.{drawio,png,pdf}            # 20 fine-line v14 icons + make_stacked_layer_svg demos
     ├── theme_gallery.{png,pdf}
     ├── icon_gallery.{drawio,png,pdf}

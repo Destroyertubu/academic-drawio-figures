@@ -60,7 +60,7 @@ def _add_print_card(
     t_html = f"<b>{title}</b>" if bold_title else title
     lbl = (
         f"{t_html}<br/>"
-        f"<span style='font-weight:400;font-size:9.3px;color:#374151;'>{subtitle}</span>"
+        f"<span style='font-weight:400;font-size:9.8px;color:#374151;'>{subtitle}</span>"
     )
     lpad = icon_size + 11.0
     st = [
@@ -71,7 +71,7 @@ def _add_print_card(
         f"strokeWidth={stroke_width:g}",
         "shadow=0",
         f"textLeftPad={lpad:.1f}",
-        *b._text_style_tokens("#111827", 10.0, False, "left", "middle", 3),
+        *b._text_style_tokens("#111827", 11.0, False, "left", "middle", 3),
     ]
     b._emit_vertex(cid, lbl, st, x, y, w, h, "1")
     b.add_icon(
@@ -269,26 +269,26 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # ==========================================================================
     b.add_clean_section_header(
         10, 6, 182, "1. Query &amp; Routing",
-        h=20.0, rule="bottom", rule_color=S, rule_width=0.85,
-        title_color=INK, title_size=10.2, cid="hdr_s1",
+        h=22.0, rule="bottom", rule_color=S, rule_width=0.85,
+        title_color=INK, title_size=12.8, cid="hdr_s1",
     )
     b.add_borderless_zone(
-        10, 30, 182, 266, title="", fill="#F5F6F8",
+        10, 32, 182, 264, title="", fill="#F5F6F8",
         accent_bar="none", arc_size=0, cid="zone_s1",
     )
 
     # Center x = 97.0 -> [22 .. 172] (w=150)
     act_q = b.add_icon_tile(
-        22, 36, 150, 60,
-        "Prompt &amp; Vector Query<br/><span style='font-size:9.3px;color:#374151;'>Hybrid Prefill + k-NN</span>",
+        22, 36, 150, 62,
+        "Prompt &amp; Vector Query<br/><span style='font-size:9.8px;color:#374151;'>Hybrid Prefill + k-NN</span>",
         icon="neural_net", icon_accent="blue", icon_size=28.0,
-        font_size=9.8, font_color=INK, bold=False, cid="act_query",
+        font_size=11.0, font_color=INK, bold=False, cid="act_query",
     )
 
     # Front card x=19, w=156 -> center = 97.0, y=120..162 (h=42 -> snug ~58% fill!)
     op_router = _add_print_card(
         b, 19, 120, 156, 42,
-        "Prefix &amp; Metric Router", "Cost-Aware Plane Gate",
+        "Prefix Router", "Cost-Aware Gate",
         icon="vector_index", icon_accent="blue", icon_size=21.0,
         fill="#FFFFFF", stroke=S, stroke_width=SW, cid="op_router",
     )
@@ -298,17 +298,17 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # y=194, h=50 -> front y=200..244 (fh=44)
     stk_dir = b.add_stacked_module(
         19, 194, 164, 50,
-        "KV Page Directory<br/><span style='font-size:9.3px;color:#374151;'>Sharded B+-Tree Map</span>",
+        "KV Page Directory<br/><span style='font-size:9.8px;color:#374151;'>Sharded B+-Tree Map</span>",
         layers=3, dx=4.0, dy=-3.0,
         fill="#FFFFFF", stroke=S, back_fills=["#F5F6F8", "#E7ECF2"],
         stroke_width=SW, arc_size=0, icon="bplus_tree", icon_accent="blue",
-        icon_size=21.0, font_color=INK, font_size=9.8, bold=False, cid="stk_kv_dir",
+        icon_size=21.0, font_color=INK, font_size=11.0, bold=False, cid="stk_kv_dir",
     )
 
     b.add_text(
         16, 260, 170, 24,
         "Zero-copy virtual-to-physical ID",
-        font_color=SUB, font_size=9.3, bold=False, align="center", valign="middle",
+        font_color=SUB, font_size=9.5, bold=False, align="center", valign="middle",
         cid="note_s1", role="decor",
     )
 
@@ -322,11 +322,11 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     b.add_clean_section_header(
         212, 6, 396, "2. GPU Compute &amp; Resident KV Plane",
         subtitle="On-Chip Progressive Decode",
-        h=20.0, rule="bottom", rule_color=ST["pri_dk"], rule_width=0.90,
-        title_color=INK, title_size=10.2, subtitle_size=9.3, cid="hdr_s2",
+        h=22.0, rule="bottom", rule_color=ST["pri_dk"], rule_width=0.90,
+        title_color=INK, title_size=12.8, subtitle_size=9.8, cid="hdr_s2",
     )
     b.add_borderless_zone(
-        212, 30, 396, 266, title="", fill="#F4F7FA",
+        212, 32, 396, 264, title="", fill="#F4F7FA",
         accent_bar="none", arc_size=0, cid="zone_s2",
     )
 
@@ -334,11 +334,11 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # y=42, h=50 -> front card y=48..92 (center y=70.0), front x=220..332
     stk_tf = b.add_stacked_module(
         220, 42, 119, 50,
-        "Transformer<br/><span style='font-size:9.3px;color:#374151;'>L0..L31 Stack</span>",
+        "Transformer<br/><span style='font-size:9.8px;color:#374151;'>L0..L31 Stack</span>",
         layers=3, dx=3.5, dy=-3.0,
         fill="#FFFFFF", stroke=S, back_fills=["#F5F6F8", "#E6EDF4"],
         stroke_width=SW, arc_size=0, icon="transformer_stack", icon_accent="blue",
-        icon_size=20.0, font_color=INK, font_size=9.8, bold=False, cid="stk_tf",
+        icon_size=20.0, font_color=INK, font_size=11.0, bold=False, cid="stk_tf",
     )
 
     # op_attn: y=48..92 (h=44 -> EXACTLY aligned with stk_tf & stk_moe front cards! center y=70.0)
@@ -353,11 +353,11 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # stk_moe: y=42, h=50 -> front card y=48..92 (center y=70.0), front x=492..594
     stk_moe = b.add_stacked_module(
         492, 42, 109, 50,
-        "MoE FFNs<br/><span style='font-size:9.3px;color:#374151;'>Top-k Experts</span>",
+        "MoE FFNs<br/><span style='font-size:9.8px;color:#374151;'>Top-k Pool</span>",
         layers=3, dx=3.5, dy=-3.0,
         fill="#FFFFFF", stroke=S, back_fills=["#F5F6F8", "#E6EDF4"],
         stroke_width=SW, arc_size=0, icon="moe_experts_stack", icon_accent="blue",
-        icon_size=20.0, font_color=INK, font_size=9.8, bold=False, cid="stk_moe",
+        icon_size=20.0, font_color=INK, font_size=11.0, bold=False, cid="stk_moe",
     )
 
     # Internal horizontal hairline bus divider (clean dashed wire + right-aligned tag so vertical arrow at x=402 has zero overlap!)
@@ -367,7 +367,7 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     b.add_text(
         466, 105, 134, 20,
         "Warp / HBM Bus",
-        font_color=SUB, font_size=9.2, bold=False, align="center", valign="middle",
+        font_color=SUB, font_size=9.5, bold=False, align="center", valign="middle",
         fill="#F4F7FA", cid="lbl_bus_tag", role="decor",
     )
 
@@ -377,27 +377,27 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # y=138, h=52 -> front y=144..190 (center y=167.0)
     stk_kv = b.add_stacked_module(
         220, 138, 206, 52,
-        "Resident KV Pages<br/><span style='font-size:9.3px;color:#374151;'>HBM3e Bit-Plane Slabs</span>",
+        "Resident KV Pages<br/><span style='font-size:9.8px;color:#374151;'>HBM3e Bit-Plane Slabs</span>",
         layers=3, dx=4.0, dy=-3.0,
         fill="#FFFFFF", stroke=S, back_fills=["#FBF2EE", "#F3E1DA"],
         stroke_width=SW, arc_size=0, icon="kv_cache_pages", icon_accent="coral",
-        icon_size=21.0, font_color=INK, font_size=9.8, bold=False, cid="stk_kv_hbm",
+        icon_size=21.0, font_color=INK, font_size=11.0, bold=False, cid="stk_kv_hbm",
     )
 
     # ico_bp: y=135..199 (h=64 -> center y=167.0, exact dead-horizontal alignment with stk_kv!)
     ico_bp = b.add_icon_tile(
         476, 135, 124, 64,
-        "Bit-Plane Cut<br/><span style='font-size:9.3px;color:#374151;'>Hot vs. Cold Tail</span>",
+        "Bit-Plane Cut<br/><span style='font-size:9.8px;color:#374151;'>Hot vs. Cold Tail</span>",
         icon="bit_planes", icon_accent="coral", icon_size=28.0,
-        font_size=9.6, font_color=INK, bold=False, cid="ico_bitplanes",
+        font_size=11.0, font_color=INK, bold=False, cid="ico_bitplanes",
     )
 
     # Bottom row of Stage 2: Twin Silicon Tile (SM + Tensor MMA) + Concrete Bit-Plane Tape
     b.add_icon_tile(
         220, 210, 102, 74,
-        "SM + Tensor MMA<br/><span style='font-size:9.2px;color:#374151;'>Warp 16x16 Tile</span>",
+        "SM + Tensor MMA<br/><span style='font-size:9.5px;color:#374151;'>Warp 16x16 Tile</span>",
         icons=[("gpu_chip", "blue"), ("mma_tile_3d", "blue")], icon_size=26.0, icon_gap=8.0,
-        font_size=9.4, font_color=INK, bold=False, cid="ico_hw_pair",
+        font_size=10.5, font_color=INK, bold=False, cid="ico_hw_pair",
     )
 
     # Concrete FastLanes/Zeno-style Bit-Plane Memory Strip (byte-addressable 128B slab)
@@ -410,12 +410,12 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
             ("Outlier", 0.75, "#F5F6F8"),
         ],
         ticks=[(0.0, "0B"), (0.22, "32B"), (0.50, "64B"), (0.81, "112B"), (1.0, "128B")],
-        stroke=S, font_size=9.3, cid="strip_bitplanes",
+        stroke=S, font_size=10.0, cid="strip_bitplanes",
     )
     b.add_text(
         332, 264, 268, 22,
         "Hot Read: S+Exp+M0..1 (64B)  |  Tail: M2..3",
-        font_color=SUB, font_size=9.3, bold=False, align="center", valign="middle",
+        font_color=SUB, font_size=9.5, bold=False, align="center", valign="middle",
         cid="note_strip", role="decor",
     )
 
@@ -428,11 +428,11 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # ==========================================================================
     b.add_clean_section_header(
         628, 6, 202, "3. Tiered Cold Storage",
-        h=20.0, rule="bottom", rule_color=ST["acc_dk"], rule_width=0.90,
-        title_color=INK, title_size=10.2, cid="hdr_s3",
+        h=22.0, rule="bottom", rule_color=ST["acc_dk"], rule_width=0.90,
+        title_color=INK, title_size=12.8, cid="hdr_s3",
     )
     b.add_borderless_zone(
-        628, 30, 202, 266, title="", fill="#F8F6F4",
+        628, 32, 202, 264, title="", fill="#F8F6F4",
         accent_bar="none", arc_size=0, cid="zone_s3",
     )
 
@@ -449,11 +449,11 @@ def build_v14_borderless_showcase() -> DrawioBuilder:
     # y=132, h=52 -> front y=138..184 (rear top y=132 -> generous 44px clear vertical gap from op_dram!)
     stk_nvme = b.add_stacked_module(
         638, 132, 182, 52,
-        "NVMe SSD Array<br/><span style='font-size:9.3px;color:#374151;'>PCIe Gen5 Cold Slabs</span>",
+        "NVMe SSD Array<br/><span style='font-size:9.8px;color:#374151;'>PCIe Gen5 Cold Slabs</span>",
         layers=3, dx=4.0, dy=-3.0,
         fill="#FFFFFF", stroke=S, back_fills=["#F5F6F8", "#E9ECEF"],
         stroke_width=SW, arc_size=0, icon="nvme_ssd_stack", icon_accent="coral",
-        icon_size=21.0, font_color=INK, font_size=9.8, bold=False, cid="stk_nvme",
+        icon_size=21.0, font_color=INK, font_size=11.0, bold=False, cid="stk_nvme",
     )
 
     # op_ckpt: x=638..812 (w=174, center = 725.0), y=228..270 (h=42 -> generous 44px gap below stk_nvme!)
@@ -582,12 +582,23 @@ def main() -> int:
             f"| score={aq.get('cartoon_score')} | triggers={aq.get('cartoon_triggers', [])}"
         )
         print(
+            f"Gate 17 Crowd : text_crowding={aq.get('text_crowding_warning')} "
+            f"| crowded={aq.get('crowded_cell_count')} severe={aq.get('severe_crowded_count')} "
+            f"| spread={aq.get('font_hierarchy_spread_pt')}pt tiers={aq.get('distinct_font_tiers')}"
+        )
+        print(
+            f"Gate 18 Load  : info_overload={aq.get('information_overload_warning')} "
+            f"| words={aq.get('all_visible_words')} ({aq.get('words_per_sqin')} w/in2) "
+            f"| eval_hits={aq.get('eval_metric_hits', [])} | fg_status={aq.get('fg_goldilocks_status')}"
+        )
+        print(
             f"Pixel Density : status={dens['status']} | coarse_fg={dens['coarse_fg_coverage']:.3f} "
             f"| dead_rect={dens['max_dead_rect_frac']:.3f} | warnings={dens.get('warnings', [])}"
         )
 
-        warn_flags = {k: v for k, v in aq.items() if k.endswith("_warning") and v}
-        print(f"Active Warns  : {warn_flags if warn_flags else 'NONE (0/16 warnings!)'}")
+        all_warn_keys = [k for k in aq if k.endswith("_warning")]
+        warn_flags = {k: aq[k] for k in all_warn_keys if aq[k]}
+        print(f"Active Warns  : {warn_flags if warn_flags else f'NONE (0/{len(all_warn_keys)} warnings!)'}")
         assert res["pdf_images"] == 0, f"{stem}: raster /Image XObject detected!"
 
         if strict_arch:

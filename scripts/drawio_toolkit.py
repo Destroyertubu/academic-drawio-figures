@@ -164,13 +164,21 @@ def font_px_for_printed_pt(target_pt: float, canvas_w: float, slot_pt: float = 4
 
 
 def recommend_typography(canvas_w: float, slot: str = "sigconf_2col") -> Dict[str, float]:
-    """Return empirically calibrated v7 Draw.io font sizes & container ratios for `canvas_w`."""
+    """
+    Return empirically calibrated v15 4-Tier printed Draw.io font sizes & container ratios.
+    Calibrated on N=30 accepted OSDI '25/'26 + ICDE figures (top-venue-composition-and-typography-study.md):
+      Tier 1 (Zone/Panel Header):      7.8 pt
+      Tier 2 (Primary Module Title):   7.0 pt
+      Tier 3 (Subtitle / Micro Cell):  6.3 pt
+      Tier 4 (Edge Label / Bit Ruler): 5.8 pt (>= 5.5 pt legibility floor)
+      Subcaption ((a) ... (b) ...):    6.8 pt
+    """
     slot_pt = LATEX_SLOTS_PT.get(slot, 485.0 if canvas_w >= 600 else 236.0)
-    hdr = font_px_for_printed_pt(7.0, canvas_w, slot_pt)
-    title = font_px_for_printed_pt(6.6, canvas_w, slot_pt)
-    body = font_px_for_printed_pt(5.9, canvas_w, slot_pt)
-    micro = font_px_for_printed_pt(5.4, canvas_w, slot_pt)
-    subcap = font_px_for_printed_pt(6.5, canvas_w, slot_pt)
+    hdr = font_px_for_printed_pt(7.8, canvas_w, slot_pt)
+    title = font_px_for_printed_pt(7.0, canvas_w, slot_pt)
+    body = font_px_for_printed_pt(6.3, canvas_w, slot_pt)
+    micro = font_px_for_printed_pt(5.8, canvas_w, slot_pt)
+    subcap = font_px_for_printed_pt(6.8, canvas_w, slot_pt)
     return {
         "slot_pt": slot_pt,
         "scale": round(slot_pt / max(1.0, float(canvas_w)), 3),
@@ -180,10 +188,181 @@ def recommend_typography(canvas_w: float, slot: str = "sigconf_2col") -> Dict[st
         "body_px": body,
         "micro_floor_px": micro,
         "subcaption_px": subcap,
+        "tier1_px": hdr,
+        "tier2_px": title,
+        "tier3_px": body,
+        "tier4_px": micro,
         "card_icon_px": round(title * 1.9, 1),
         "header_icon_px": round(hdr * 1.25, 1),
         "actor_icon_px": round(title * 2.5, 1),
     }
+
+
+def _decode_html_entities(s: str) -> str:
+    return (
+        s.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
+         .replace("&nbsp;", " ").replace("&times;", "×").replace("&rarr;", "→")
+         .replace("&larr;", "←").replace("&harr;", "↔").replace("&ndash;", "–")
+         .replace("&mdash;", "—").replace("&middot;", "·").replace("&le;", "≤")
+         .replace("&ge;", "≥").replace("&minus;", "−").replace("&isin;", "∈")
+         .replace("&notin;", "∉").replace("&Delta;", "Δ").replace("&tau;", "τ")
+         .replace("&delta;", "δ").replace("&oplus;", "⊕").replace("&otimes;", "⊗")
+    )
+
+
+def _helvetica_char_width_em(ch: str) -> float:
+    """Proportional Helvetica Neue / Arial glyph advance width in em (validated 0.00-0.03 vs Chromium PDF)."""
+    if ch in "ilI|!.,;:'`·":
+        return 0.28
+    if ch in "fjrt()[]{}/\\-– ":
+        return 0.34
+    if ch in "mwMW@%&ΔΩ⊕⊗→←↔—":
+        return 0.80
+    if ch in "ABCDEFGHIJKLMNOPQRSTUVWXYZ":
+        return 0.66
+    if ch in "0123456789+−=×≤≥<>~±∈∉":
+        return 0.55
+    if ord(ch) > 0x2E80:  # CJK full-width
+        return 1.00
+    return 0.52
+
+
+def estimate_text_box_fit(
+    text: str,
+    w: float,
+    h: float,
+    font_size: float = 10.0,
+    bold: bool = False,
+    icon_w: float = 0.0,
+    wrap: bool = True,
+    spacing_x: float = 0.0,
+    font_px: Optional[float] = None,
+) -> Dict[str, object]:
+    """
+    v15 Calibrated Deterministic Text-to-Box Fit Estimator (validated 0.00-0.03 abs error vs PyMuPDF GT).
+    Computes proportional Helvetica line width, exact ink height (1.08*fs_0 + sum_{i>=1}(1.32*fs_i)),
+    silent `whiteSpace=wrap` line expansion, embedded-icon deduction, and breathing padding (px).
+    """
+    base_fs = float(font_px if font_px is not None else font_size)
+    if not text:
+        return {
+            "est_w": 0.0, "est_h": 0.0, "est_h_wrap": 0.0,
+            "n_lines": 0, "n_lines_wrap": 0, "words": 0, "plain_len": 0,
+            "h_fill": 0.0, "v_fill": 0.0, "v_fill_wrap": 0.0,
+            "h_pad": round(float(w) / 2.0, 2), "v_pad": round(float(h) / 2.0, 2),
+            "fits": True, "med_font_px": base_fs, "min_font_px": base_fs,
+            "plain_text": "",
+        }
+    raw_lines = re.split(r"<br\s*/?>|\n", text, flags=re.IGNORECASE)
+    line_widths: List[float] = []
+    line_fonts: List[float] = []
+    line_sub_sup: List[bool] = []
+    plain_lines: List[str] = []
+    cur_fs = base_fs
+    for ln in raw_lines:
+        m_fs = re.findall(r"font-size\s*:\s*([0-9]+(?:\.[0-9]+)?)px", ln, flags=re.IGNORECASE)
+        if m_fs:
+            cur_fs = float(m_fs[-1])
+        eff_fs = float(m_fs[0]) if m_fs else (base_fs if not line_fonts else cur_fs)
+        has_sub = bool(re.search(r"<(sub|sup)\b", ln, flags=re.IGNORECASE))
+        plain = _decode_html_entities(re.sub(r"<[^>]+>", "", ln)).strip()
+        if not plain:
+            continue
+        is_b = bool(bold) or ("<b>" in ln or "<b " in ln or "font-weight:700" in ln or "font-weight:bold" in ln)
+        lw = sum(_helvetica_char_width_em(ch) for ch in plain) * eff_fs * (1.06 if is_b else 1.0)
+        if has_sub:
+            lw *= 0.96
+        line_widths.append(lw)
+        line_fonts.append(eff_fs)
+        line_sub_sup.append(has_sub)
+        plain_lines.append(plain)
+
+    if not line_widths:
+        return {
+            "est_w": 0.0, "est_h": 0.0, "est_h_wrap": 0.0,
+            "n_lines": 0, "n_lines_wrap": 0, "words": 0, "plain_len": 0,
+            "h_fill": 0.0, "v_fill": 0.0, "v_fill_wrap": 0.0,
+            "h_pad": round(float(w) / 2.0, 2), "v_pad": round(float(h) / 2.0, 2),
+            "fits": True, "med_font_px": base_fs, "min_font_px": base_fs,
+            "plain_text": "",
+        }
+
+    est_w = max(line_widths)
+    est_h = 1.08 * line_fonts[0] + sum(1.32 * fs_i for fs_i in line_fonts[1:])
+    if any(line_sub_sup):
+        est_h += 0.08 * line_fonts[-1]
+
+    avail_w = max(4.0, float(w) - float(icon_w))
+    wrap_avail_w = max(4.0, float(w) - float(icon_w) - max(4.0, float(spacing_x)))
+    est_h_wrap = est_h
+    n_lines_wrap = len(line_widths)
+    if wrap:
+        extra_h = 0.0
+        for lw, eff_fs in zip(line_widths, line_fonts):
+            if lw > wrap_avail_w * 1.01:
+                wraps = max(1, int(math.ceil(lw / wrap_avail_w)))
+                if wraps > 1:
+                    extra_h += (wraps - 1) * 1.32 * eff_fs
+                    n_lines_wrap += (wraps - 1)
+        est_h_wrap = est_h + extra_h
+
+    h_fill = est_w / avail_w
+    v_fill = est_h / max(4.0, float(h))
+    v_fill_wrap = est_h_wrap / max(4.0, float(h))
+    h_pad = (avail_w - est_w) / 2.0
+    v_pad = (float(h) - est_h_wrap) / 2.0
+    plain_joined = " ".join(plain_lines)
+    words = len(plain_joined.split())
+    plain_len = len(plain_joined)
+    sorted_fs = sorted(line_fonts)
+    fits = (
+        h_fill <= 0.85
+        and v_fill_wrap <= 0.82
+        and v_pad >= 2.0
+        and (plain_len < 3 or h_pad >= 4.0)
+    )
+    return {
+        "est_w": round(est_w, 1),
+        "est_h": round(est_h, 1),
+        "est_h_wrap": round(est_h_wrap, 1),
+        "n_lines": len(line_widths),
+        "n_lines_wrap": n_lines_wrap,
+        "words": words,
+        "plain_len": plain_len,
+        "h_fill": round(h_fill, 3),
+        "v_fill": round(v_fill, 3),
+        "v_fill_wrap": round(v_fill_wrap, 3),
+        "h_pad": round(h_pad, 2),
+        "v_pad": round(v_pad, 2),
+        "fits": fits,
+        "med_font_px": sorted_fs[len(sorted_fs) // 2],
+        "min_font_px": min(line_fonts),
+        "plain_text": plain_joined,
+    }
+
+
+def recommended_box_size(
+    text: str,
+    font_size: float = 12.0,
+    bold: bool = False,
+    icon_w: float = 0.0,
+    compact: bool = False,
+    font_px: Optional[float] = None,
+) -> Tuple[int, int]:
+    """
+    v15 Text-Driven Box Sizing Helper (Law 17 — eliminates border scraping before drawing).
+    Primary card targets: h_fill <= 0.72, v_fill <= 0.70, h_pad >= 10px, v_pad >= 7px.
+    Compact micro-slot targets: h_fill <= 0.78, v_fill <= 0.75, h_pad >= 6px, v_pad >= 4px.
+    """
+    eff_fs = float(font_px if font_px is not None else font_size)
+    fit = estimate_text_box_fit(text, w=2000.0, h=2000.0, font_size=eff_fs, bold=bold, icon_w=icon_w, wrap=False)
+    h_pad_min = 6.0 if compact else 10.0
+    v_pad_min = 4.0 if compact else 7.0
+    max_hf = 0.78 if compact else 0.72
+    max_vf = 0.75 if compact else 0.70
+    rec_w = max(float(fit["est_w"]) / max_hf, float(fit["est_w"]) + 2.0 * h_pad_min) + float(icon_w)
+    rec_h = max(float(fit["est_h"]) / max_vf, float(fit["est_h"]) + 2.0 * v_pad_min)
+    return int(math.ceil(rec_w / 2.0) * 2), int(math.ceil(rec_h / 2.0) * 2)
 
 
 def estimate_html_text_metrics(
@@ -4678,37 +4857,31 @@ def _largest_empty_rect_grid(grid: List[List[bool]]) -> Tuple[float, Tuple[int, 
 
 def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[str, object]:
     """
-    v14 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
-    Anti-Box-itis, Mechanism-Archetype, Anti-Whitespace-Bloat, Anti-Border-Spam &
-    Anti-Cartoon Print Auditor (16 Gates — 100% backward compatible):
-      - vivid_color_warning: flags saturated fills (HSV sat > 0.35) or vivid/neon strokes (HSV sat > 0.72)
-      - hue_clutter_warning (v12): flags diagrams mixing >= 3 distinct perceptual hue sectors
-        (e.g., red + yellow + blue + green simultaneously! Enforces Strict <= 2-Hue discipline!)
-      - subcaption_position_warning: flags `(a)/(b)/(c)` captions placed at the top instead of below
-      - polygon_overuse_warning: flags > 3 decorative polygons (`hexagon`/`diamond`/`parallelogram`/`trapezoid`)
-      - complexity_warning: flags overcrowded figures (> 18 primary actors -> suggest splitting!)
-      - tiny_font_warning (v7): flags median rendered font < 5.3 pt or min leaf font < 4.5 pt at target LaTeX slot
-      - bloated_container_warning (v7): flags leaf containers whose vertical text fill < 44% (>56% empty vertical air!)
-      - cramped_container_warning (v7): flags leaf containers whose vertical text fill > 96% (clipping risk!)
-      - verbose_box_warning (v8): flags leaf boxes with > 12 words or >= 4 lines (SIGMOD/VLDB median = 3 words, 1-2 lines!)
-      - bullet_list_warning (v8): flags bullet lists (`•`) stuffed inside architecture boxes (published rate = 1.6%!)
-      - text_overload_warning (v8): flags overloaded diagrams with > 175 total words (published median = 71 words!)
-      - box_monotony_warning (v10): flags uniform box/icon-card monotony (box_like_ratio > 0.72, or
-        >= 5 icon_cards with icon_card_ratio > 0.50, or >= 8 actors with <= 2 distinct visual kinds)
-      - code_snippet_overload_warning (v11): flags bloated code snippets (> 10 lines inside a figure!)
-      - whitespace_bloat_warning (v13): flags excessive outer blank margins (> 18%), sparse overall
-        foreground coverage (< 38%), or major containers with > 50% empty interior (fg_fill < 0.50)
-        or a large contiguous empty dead-zone rectangle (> 22% of interior area) — banning hollow
-        dashed boxes with tiny floating clipart icons!
-      - border_spam_warning (v14): enforces Law 13 (Borderless-by-Default & Selective Framing) by
-        flagging >= 3-level visible-bordered container nesting ("box-in-box-in-box",
-        `max_border_nesting_depth >= 3`) or excessive redundant framed grouping zones (`>= 8` large
-        zones with 100% visible borders and 0 borderless zones), recommending `add_borderless_zone()`
-        or `add_divider_line()`.
-      - cartoon_look_warning (v14): enforces Law 15 (Authentic Academic Print Aesthetic, calibrated
-        on N=30 accepted OSDI '25/'26 + ICDE vector figures) via 6 indicators (C1 SaaS colored
-        header bars, C2 bubble rounded corners, C3 chromatic border spam, C4 chromatic body text,
-        C5 heavy strokes / over-bolding, C6 cute Unicode badges / fat arrowheads; warns when score >= 2).
+    v15 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
+    Anti-Box-itis, Mechanism-Archetype, Anti-Whitespace-Bloat, Anti-Border-Spam,
+    Anti-Cartoon Print, Anti-Text-Crowding & Anti-Information-Overload Auditor
+    (18 Gates — 100% backward compatible):
+      - Gates 1-13: vivid_color, hue_clutter (<=2 hue sectors), subcaption_position,
+        polygon_overuse, complexity, tiny_font, bloated_container, cramped_container,
+        verbose_box, bullet_list, text_overload, box_monotony, code_snippet_overload.
+      - Gate 14 (whitespace_bloat_warning, v13/v15 Goldilocks): flags hollow margins (>18%),
+        sparse canvas (<38%), or empty containers (fg<50% / dead>22%), while reporting
+        `fg_goldilocks_status` (ideal 0.42-0.76) to avoid claustrophobic fg>0.88 walls.
+      - Gate 15 (border_spam_warning, v14 Law 13): flags >=3-level visible-bordered
+        container nesting (`max_border_nesting_depth >= 3`) or wall-to-wall framed zones.
+      - Gate 16 (cartoon_look_warning, v14 Law 15): 6 OSDI/ICDE/VLDB print indicators
+        (C1 SaaS header bars, C2 bubble corners, C3 chromatic border spam, C4 chromatic
+        body text, C5 heavy strokes/over-bolding, C6 cute Unicode/fat arrows; score >= 2).
+      - Gate 17 (text_crowding_warning, v15 Law 17): proportional Helvetica fit check
+        (`estimate_text_box_fit`) across ALL bordered/filled leaf boxes (incl. role=decor),
+        catching border-scraping cells (`h_fill > 0.85`, `v_fill_wrap > 0.82`, `v_pad < 2px`,
+        `h_pad < 4px`), severe scraping (`>= 1` cell), or font-tier anarchy (`> 5` tiers),
+        reporting exact `rec_w x rec_h` fixes.
+      - Gate 18 (information_overload_warning, v15 Law 16): multi-axis cognitive load &
+        design-vs-eval separation audit (auto-detects Bit-Grid vs Arch/Pipeline): flags
+        excess total words (`>180` 2-col / `>95` 1-col / `>360` bit-grid), word density
+        (`>10.5` / `>15.0` w/in^2), primary module overload (`>16` / `>8`), 3+-line card
+        bloat (`>12%`), or §6 eval-metric contamination (`>=2` strict hits).
     """
     pw, ph, cells, by_id = parse_drawio(path)
     eff_slot_pt = float(slot_pt) if slot_pt is not None else (485.0 if pw >= 600 else 236.0)
@@ -5484,6 +5657,252 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         )
     cartoon_look_warn = cartoon_score >= 2
 
+    # --- Gate 14 Goldilocks breathing diagnostic (v15) ---
+    if canvas_fg_coverage < 0.38:
+        fg_goldilocks_status = "too_empty"
+    elif canvas_fg_coverage <= 0.78:
+        fg_goldilocks_status = "goldilocks"
+    elif canvas_fg_coverage <= 0.86:
+        fg_goldilocks_status = "dense"
+    else:
+        fg_goldilocks_status = "suffocating"
+
+    # --- Gate 17 (v15): Fine-Grained Text Crowding & Typography Hierarchy Auditor (Law 17) ---
+    # Scans ALL bordered/filled leaf boxes (INCLUDING role="decor" so dense grids/cards cannot hide!)
+    _v15_vis_verts = [
+        c for c in cells
+        if c.is_vertex and c.w > 0.0 and c.h > 0.0 and c.style.get("stackBg") != "1"
+    ]
+    _v15_img_verts = [c for c in _v15_vis_verts if c.style.get("shape") == "image"]
+    _v15_text_verts = [
+        c for c in _v15_vis_verts
+        if c.value and _decode_html_entities(re.sub(r"<[^>]+>", "", c.value)).strip()
+    ]
+
+    def _encloses_text_child(parent: ParsedCell) -> bool:
+        px0, py0, px1, py1 = parent.abs_x, parent.abs_y, parent.abs_x + parent.w, parent.abs_y + parent.h
+        pa = parent.w * parent.h
+        for ch in _v15_text_verts:
+            if ch.cid == parent.cid or (ch.w * ch.h) >= pa * 0.92:
+                continue
+            if (
+                ch.abs_x >= px0 - 1.5
+                and ch.abs_y >= py0 - 1.5
+                and (ch.abs_x + ch.w) <= px1 + 1.5
+                and (ch.abs_y + ch.h) <= py1 + 1.5
+            ):
+                return True
+        return False
+
+    _v15_leaf_records: List[Dict[str, object]] = []
+    _v15_warn_cells: List[Dict[str, object]] = []
+    _v15_severe_cells: List[Dict[str, object]] = []
+    _v15_printed_bins: set = set()
+    _v15_printed_pts_all: List[float] = []
+    _v15_all_visible_words = 0
+    _v15_all_visible_texts: List[str] = []
+
+    for c in _v15_text_verts:
+        role_c = c.style.get("role", "")
+        if role_c == "subcaption":
+            continue
+        base_fs_c = float(c.style.get("fontSize", "10.0"))
+        bold_c = (int(c.style.get("fontStyle", "0")) & 1) == 1
+        fit_raw = estimate_text_box_fit(c.value, c.w, c.h, font_size=base_fs_c, bold=bold_c, wrap=False)
+        _v15_all_visible_words += int(fit_raw["words"])
+        if fit_raw["plain_text"]:
+            _v15_all_visible_texts.append(str(fit_raw["plain_text"]))
+        # Record typography tier (0.5 pt printed bins, excluding <sub>/<sup>)
+        if role_c not in ("badge", "divider") and fit_raw["words"] >= 1:
+            pt_val = round(base_fs_c * scale, 2)
+            _v15_printed_pts_all.append(pt_val)
+            _v15_printed_bins.add(round(pt_val * 2.0) / 2.0)
+
+        # Determine if `c` is a bordered/filled leaf box subject to Gate 17 crowding check
+        sh_c = c.style.get("shape", "")
+        sem_c = c.style.get("semanticKind", "")
+        fc_c = c.style.get("fillColor", "none")
+        sc_c = c.style.get("strokeColor", "none")
+        if fc_c in ("none", "") and sc_c in ("none", ""):
+            continue
+        if role_c in ("zone", "subcaption", "badge", "divider"):
+            continue
+        if sh_c in ("borderlessZone", "titledGroup", "splitStage", "codeSnippet", "image", "curlyBracket"):
+            continue
+        if sem_c in (
+            "status_badge", "block_arrow", "dimension_bar", "phase_strip",
+            "code_snippet", "sequence_diagram", "timeline_lanes", "zoom_callout", "operator_node",
+        ):
+            continue
+        if c.style.get("verticalAlign") == "top" and c.w >= 140.0 and c.h >= 90.0:
+            continue
+        if "ellipse" in c.style and c.w <= 24.0 and c.h <= 24.0 and int(fit_raw["plain_len"]) <= 2:
+            continue
+        if c.w < 14.0 or c.h < 12.0:
+            continue
+        if _encloses_text_child(c):
+            continue
+
+        # Deduct embedded icon space cleanly: side-by-side left icons reduce width;
+        # top-stacked portrait icons (icon_tile / verticalAlign=bottom) reduce available height.
+        icon_w_c = 0.0
+        icon_top_h = 0.0
+        valign_c = c.style.get("verticalAlign", "middle")
+        for ic in _v15_img_verts:
+            if (
+                ic.abs_x >= c.abs_x - 2.0
+                and ic.abs_y >= c.abs_y - 2.0
+                and (ic.abs_x + ic.w) <= (c.abs_x + c.w + 2.0)
+                and (ic.abs_y + ic.h) <= (c.abs_y + c.h + 2.0)
+            ):
+                ic_cx = ic.abs_x + ic.w * 0.5
+                is_portrait_top = (
+                    sem_c == "icon_tile"
+                    or valign_c == "bottom"
+                    or abs(ic_cx - (c.abs_x + c.w * 0.5)) < c.w * 0.18
+                )
+                if is_portrait_top and (ic.abs_y + ic.h) < (c.abs_y + c.h * 0.78):
+                    icon_top_h = max(icon_top_h, (ic.abs_y - c.abs_y) + ic.h + 2.0)
+                elif ic.h >= c.h * 0.35 and ic_cx < (c.abs_x + c.w * 0.42):
+                    icon_w_c = max(icon_w_c, (ic.abs_x - c.abs_x) + ic.w + 4.0)
+        sp_l = float(c.style.get("spacingLeft", c.style.get("spacing", "2")))
+        sp_r = float(c.style.get("spacingRight", c.style.get("spacing", "2")))
+        eff_icon_w = max(icon_w_c, sp_l if sp_l >= 16.0 else 0.0)
+        eff_spacing_x = sp_r if eff_icon_w > 0.0 else (sp_l + sp_r)
+        eff_box_h = max(12.0, c.h - icon_top_h) if icon_top_h > 0.0 else c.h
+        is_wrap = c.style.get("whiteSpace", "wrap") == "wrap"
+
+        fit = estimate_text_box_fit(
+            c.value, c.w, eff_box_h, font_size=base_fs_c, bold=bold_c,
+            icon_w=eff_icon_w, wrap=is_wrap, spacing_x=eff_spacing_x,
+        )
+        hf = float(fit["h_fill"])
+        vfw = float(fit["v_fill_wrap"])
+        hpad = float(fit["h_pad"])
+        vpad = float(fit["v_pad"])
+        plen = int(fit["plain_len"])
+        n_ln = int(fit["n_lines"])
+        w_cnt = int(fit["words"])
+
+        rec_w, rec_h = recommended_box_size(
+            c.value, font_size=base_fs_c, bold=bold_c, icon_w=eff_icon_w,
+            compact=(c.h <= 24.0 and n_ln <= 1),
+        )
+        is_sev = (hf > 0.92) or (vfw > 0.88) or (vpad < 1.2) or (plen >= 3 and hpad < 2.0)
+        is_warn = is_sev or (hf > 0.85) or (vfw > 0.82) or (vpad < 2.0) or (plen >= 3 and hpad < 4.0)
+
+        rec_entry = {
+            "cid": c.cid,
+            "text": str(fit["plain_text"])[:50],
+            "w": round(c.w, 1),
+            "h": round(c.h, 1),
+            "n_lines": n_ln,
+            "words": w_cnt,
+            "h_fill": hf,
+            "v_fill_wrap": vfw,
+            "h_pad": hpad,
+            "v_pad": vpad,
+            "rec_w": rec_w,
+            "rec_h": rec_h,
+            "severity": "severe" if is_sev else ("warn" if is_warn else "ok"),
+        }
+        _v15_leaf_records.append(rec_entry)
+        if is_warn:
+            _v15_warn_cells.append(rec_entry)
+        if is_sev:
+            _v15_severe_cells.append(rec_entry)
+
+    # Also include edge label words in Gate 18 visible word count
+    for c in cells:
+        if c.is_edge and c.value:
+            ep = _decode_html_entities(re.sub(r"<[^>]+>", " ", c.value)).strip()
+            if ep:
+                _v15_all_visible_words += len(ep.split())
+                _v15_all_visible_texts.append(ep)
+
+    _v15_warn_cells.sort(key=lambda r: max(float(r["h_fill"]), float(r["v_fill_wrap"])), reverse=True)
+    n_v15_leaf = len(_v15_leaf_records)
+    distinct_font_tiers = len(_v15_printed_bins)
+    font_hierarchy_spread_pt = (
+        round(max(_v15_printed_pts_all) - min(_v15_printed_pts_all), 2)
+        if len(_v15_printed_pts_all) >= 2 else 0.0
+    )
+    text_crowding_warn = (
+        len(_v15_severe_cells) >= 1
+        or (n_v15_leaf > 0 and (len(_v15_warn_cells) / float(n_v15_leaf)) > 0.15)
+        or (distinct_font_tiers > 5)
+    )
+
+    # --- Gate 18 (v15): Whole-Figure Cognitive Load & Eval Contamination Auditor (Law 16) ---
+    # Auto-detect Bit-Grid / Memory-Table archetype (e.g. FastLanes / fig2) vs Architecture/Pipeline
+    n_short_grid = sum(1 for r in _v15_leaf_records if int(r["words"]) <= 2 and int(r["n_lines"]) <= 2)
+    n_3plus_line = sum(1 for r in _v15_leaf_records if int(r["n_lines"]) >= 3)
+    pct_3plus_line = round(100.0 * n_3plus_line / float(n_v15_leaf), 1) if n_v15_leaf > 0 else 0.0
+    is_bit_grid_figure = (
+        n_v15_leaf >= 35
+        and (n_short_grid / float(max(1, n_v15_leaf))) >= 0.65
+        and n_3plus_line == 0
+    )
+    primary_box_count = sum(
+        1 for r in _v15_leaf_records
+        if float(r["w"]) >= 70.0 and float(r["h"]) >= 26.0
+    )
+    is_1col_fig = eff_slot_pt < 320.0
+    # Printed area in sq inches from tight content bbox scaled to target slot width
+    _cx_xs = [c.abs_x for c in _v15_vis_verts] + [c.abs_x + c.w for c in _v15_vis_verts]
+    _cx_ys = [c.abs_y for c in _v15_vis_verts] + [c.abs_y + c.h for c in _v15_vis_verts]
+    _content_w = max(1.0, (max(_cx_xs) - min(_cx_xs)) if _cx_xs else float(pw))
+    _content_h = max(1.0, (max(_cx_ys) - min(_cx_ys)) if _cx_ys else float(ph))
+    _printed_w_in = eff_slot_pt / 72.0
+    _printed_h_in = _printed_w_in * (_content_h / _content_w)
+    _printed_area_sqin = max(0.5, _printed_w_in * _printed_h_in)
+    words_per_sqin = round(_v15_all_visible_words / _printed_area_sqin, 2)
+    words_per_10k_px2 = round(_v15_all_visible_words / max(0.1, (_content_w * _content_h) / 10000.0), 2)
+
+    _eval_strict_pat = re.compile(
+        r"(\b\d+(?:\.\d+)?\s*(?:GB/s|TB/s|MB/s|QPS|GFLOP/s|TFLOP/s|ms|µs|us|ns)\b"
+        r"|\b(?:NIAH|PPL|R@10|R@1|cuBLAS|FlashAttn|FlashAttention|vLLM|SGLang)\b"
+        r"|\b\d+(?:\.\d+)?\s*[×x]\s*(?:speedup|faster|smaller|reduction|compress|saving|L2|HBM|bw|throughput)\b"
+        r"|\b\d+(?:\.\d+)?\s*%\s*(?:acc|recall|drop|loss|gain|faster|smaller|saving|reduction)\b)",
+        re.IGNORECASE,
+    )
+    eval_metric_hits: List[str] = []
+    for txt_item in _v15_all_visible_texts:
+        for m_ev in _eval_strict_pat.finditer(txt_item):
+            eval_metric_hits.append(m_ev.group(0).strip())
+
+    overload_reasons: List[str] = []
+    overload_suggestions: List[str] = []
+    word_cap = 360 if is_bit_grid_figure else (95 if is_1col_fig else 180)
+    density_cap = 15.0 if is_bit_grid_figure else 10.5
+    prim_cap = 8 if is_1col_fig else 16
+    if _v15_all_visible_words > word_cap:
+        overload_reasons.append(f"word_budget({_v15_all_visible_words} > {word_cap})")
+        overload_suggestions.append(
+            f"Trim figure copy from {_v15_all_visible_words} words to <= {word_cap} (Law 16: one thesis per figure, or split into 2 focused figures)."
+        )
+    if words_per_sqin > density_cap:
+        overload_reasons.append(f"word_density({words_per_sqin} > {density_cap} w/in^2)")
+        overload_suggestions.append(
+            f"Reduce word density ({words_per_sqin} w/in^2 -> target 4.0-7.5 w/in^2) by replacing prose descriptions with crisp visual flow."
+        )
+    if (not is_bit_grid_figure) and primary_box_count > prim_cap:
+        overload_reasons.append(f"primary_box_overload({primary_box_count} > {prim_cap})")
+        overload_suggestions.append(
+            f"Too many primary boxes ({primary_box_count} > {prim_cap}); merge secondary sub-blocks or split into separate mechanism figures."
+        )
+    if n_v15_leaf >= 10 and pct_3plus_line > 12.0:
+        overload_reasons.append(f"multiline_card_bloat({pct_3plus_line}% > 12.0%, {n_3plus_line} cards)")
+        overload_suggestions.append(
+            f"Enforce strict <= 2 lines per primary box (currently {n_3plus_line} boxes have >= 3 lines; Law 17 'Noun + Tag' micro-copy)."
+        )
+    if len(eval_metric_hits) >= 2:
+        overload_reasons.append(f"eval_metric_contamination({len(eval_metric_hits)} hits: {eval_metric_hits[:6]})")
+        overload_suggestions.append(
+            "Remove §6 benchmark/speedup numbers from design figures (keep structural invariants only; move eval metrics to §6 plots/tables)."
+        )
+    information_overload_warn = len(overload_reasons) > 0
+
     return {
         "actor_count": total,
         "nested_groups": nested_groups,
@@ -5532,6 +5951,7 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         "hue_sector_details": {k: sorted(list(v))[:4] for k, v in sorted(hue_sector_map.items())},
         "outer_margin_waste": round(outer_margin_waste, 3),
         "canvas_fg_coverage": round(canvas_fg_coverage, 3),
+        "fg_goldilocks_status": fg_goldilocks_status,
         "worst_container_fg_fill": round(worst_c_fill, 3),
         "worst_container_dead_rect": round(worst_c_dead, 3),
         "whitespace_bloat_containers": ws_bloat_containers,
@@ -5558,6 +5978,22 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
             "cute_symbol_count": c6_cute_symbols,
             "end_size_med": end_size_med,
         },
+        # v15 Gate 17 & Gate 18 metrics
+        "leaf_box_count": n_v15_leaf,
+        "crowded_cell_count": len(_v15_warn_cells),
+        "severe_crowded_count": len(_v15_severe_cells),
+        "crowded_cells": _v15_warn_cells[:15],
+        "distinct_font_tiers": distinct_font_tiers,
+        "font_hierarchy_spread_pt": font_hierarchy_spread_pt,
+        "all_visible_words": _v15_all_visible_words,
+        "words_per_sqin": words_per_sqin,
+        "words_per_10k_px2": words_per_10k_px2,
+        "is_bit_grid_figure": is_bit_grid_figure,
+        "primary_box_count": primary_box_count,
+        "pct_3plus_line_boxes": pct_3plus_line,
+        "eval_metric_hits": eval_metric_hits,
+        "overload_reasons": overload_reasons,
+        "overload_suggestions": overload_suggestions,
         "vivid_color_warning": (len(vivid_fills) > 0 or len(vivid_strokes) > 0),
         "hue_clutter_warning": len(hue_sector_map) > 2,
         "subcaption_position_warning": len(top_subcaps) > 0,
@@ -5574,6 +6010,8 @@ def audit_academic_quality(path: Path, slot_pt: Optional[float] = None) -> Dict[
         "whitespace_bloat_warning": whitespace_bloat_warn,
         "border_spam_warning": border_spam_warn,
         "cartoon_look_warning": cartoon_look_warn,
+        "text_crowding_warning": text_crowding_warn,
+        "information_overload_warning": information_overload_warn,
     }
 
 
@@ -6892,12 +7330,18 @@ def _run_self_test(out_png: Optional[Path] = None, out_pdf: Optional[Path] = Non
         assert not q["cartoon_look_warning"], (
             f"Self-test cartoon look (score={q['cartoon_score']}): {q['cartoon_triggers']} | {q['cartoon_metrics']}"
         )
+        assert not q["text_crowding_warning"], (
+            f"Self-test text crowding (sev={q['severe_crowded_count']}, warn={q['crowded_cell_count']}/{q['leaf_box_count']}, tiers={q['distinct_font_tiers']}): {q['crowded_cells'][:5]}"
+        )
+        assert not q["information_overload_warning"], (
+            f"Self-test info overload: {q['overload_reasons']} | {q['overload_suggestions']}"
+        )
         assert res["pdf_images"] == 0, "Self-test raster image detected!"
-        print("[PASS] drawio_toolkit v14 (16-gate) self-test:", res)
+        print("[PASS] drawio_toolkit v15 (18-gate) self-test:", res)
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate & export authentic academic-print Draw.io diagrams (v14, 16-Gate).")
+    ap = argparse.ArgumentParser(description="Validate & export authentic academic-print Draw.io diagrams (v15, 18-Gate).")
     ap.add_argument("--validate-and-export", type=Path, help="Path to uncompressed .drawio XML file.")
     ap.add_argument("--png", type=Path, default=None, help="Output path for 2x Retina PNG preview.")
     ap.add_argument("--pdf", type=Path, default=None, help="Output path for 1-page pure-vector PDF.")
@@ -6905,7 +7349,7 @@ def main() -> int:
     ap.add_argument("--theme", type=str, default=None, help=f"Select whole-paper color theme ({', '.join(THEME_NAMES)}).")
     ap.add_argument("--list-themes", action="store_true", help="Print all 6 curated whole-paper color themes & 12 color families.")
     ap.add_argument("--list-presets", action="store_true", help="Print all 7 strict 1-2 Hue single-diagram palette presets.")
-    ap.add_argument("--self-test", action="store_true", help="Run built-in v14 academic-print 16-Gate pure-vector self-test.")
+    ap.add_argument("--self-test", action="store_true", help="Run built-in v15 academic-print 18-Gate pure-vector self-test.")
     ap.add_argument("--list-icons", action="store_true", help=f"Print all {len(ICON_CATALOG)} Morandi duotone icons by category.")
     ap.add_argument("--icon-gallery", type=Path, default=None, help=f"Generate visual {len(ICON_CATALOG)}-icon gallery .drawio (+ --png/--pdf).")
     args = ap.parse_args()
