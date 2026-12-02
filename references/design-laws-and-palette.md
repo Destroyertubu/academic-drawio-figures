@@ -1,13 +1,14 @@
-# Top-Conference Visual Design Laws, Prose-to-Figure Mechanism Primitives, Anti-Box-itis Grammar, Unified 6-Theme × 12-Family Palette, Dual-Scale Iconography, Container-to-Text Proportions & Text Budgets (v11)
+# Top-Conference Visual Design Laws, Authentic Academic Print (Anti-Cartoon), Borderless Framing, Prose-to-Figure Primitives, Unified 6-Theme × 12-Family Palette, 3-Tier Iconography & 16-Gate Auditor (v14)
 
-Empirically calibrated against three complementary published-paper datasets:
-1. **30 landmark 2020–2025 systems papers (`systems-corpus-30`)** across `10` top venues (`8` OSDI, `4` NSDI, `4` SIGMOD, `3` ASPLOS, `3` SOSP, `3` VLDB, `2` FAST, `1` ISCA, `1` NeurIPS, `1` SIGCOMM; **`419` total figures**, **`213` non-evaluation design figures**, **`202` matched to citing main-body prose**, **`118` explanatory figures visually audited across `30/30` papers** — `DistServe`, `Sarathi-Serve`, `AlpaServe`, `SGLang`, `Mooncake`, `Splitwise`, `ServerlessLLM`, `MegaScale`, `LoongServe`, `CacheGen`, `Alpa`, `SkyPilot`, `Orca`, `SpotServe`, `vAttention`, `ClickHouse`, `FastLanes`, `LeCo`, `TiDB`, `PolarDB-IMCI`, `CacheLib`, `Kangaroo`, `Tectonic`, `Pond`, `Midas`, `Caladan`, `Demikernel`, `Firecracker`, `PDX`, `Starling`) for the **v11 Prose-to-Figure Playbook (`U1–U10`) and `15` new + `2` upgraded mechanism primitives** (modeled in [../examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png) and [../examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png)).
-2. **21 published 2023–2026 database & systems papers** (`FastLanes`, `RetroInfer`, `PDX`, `LeCo`, `Starling`, `RaBitQ`, `GaussDB-Vector`, `BtrBlocks`, `ALP`, `λ-Tune`, `GTS`, `Galois`, `GPUJoins`, `PQCache`, `DFLOP`, plus 6 SIGMOD E&A papers; **`n = 577` measured vector leaf containers**, `18` arch figures, `61` eval plots) via direct PyMuPDF bounding-box, text-span, and RGB/HSV sampling.
-3. **12 published systems/DB/AI-infra architecture diagrams + industrial-track blueprints** (`VLDB'21 Fangorn`, `VLDB'24 ByteDance Spark`, `SIGMOD'22 Photon`, `VLDB'25 Flink 2.0`, `ICDE'24 Xorbits`, `VLDB'25 Xoscar`, `arXiv'25 Ray Data`, `NeurIPS'25 Data-Juicer 2.0`, `OSDI'18 Ray`, `SOSP'23 vLLM`, modeled in [../examples/ex3_multimodal_platform_arch.png](../examples/ex3_multimodal_platform_arch.png)) for the **Anti-Box-itis visual grammar & `box_monotony_warning` gate**.
+Empirically calibrated against four complementary published-paper datasets:
+1. **30 accepted OSDI '25/'26 + ICDE + 4 VLDB FastLanes vector figures (`anti-cartoon-corpus-30`)** measured via direct PyMuPDF stroke/chroma/radius/typography forensics vs. 5 internal Draw.io controls ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md), flagship showcase [../examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png)) — establishing **Law 13 (Borderless-by-Default)**, **Law 15 (Authentic Academic Print / Anti-Cartoon)**, **Gate 15 (`border_spam_warning`)**, and **Gate 16 (`cartoon_look_warning`)**.
+2. **30 landmark 2020–2025 systems papers (`systems-corpus-30`)** across `10` top venues (`8` OSDI, `4` NSDI, `4` SIGMOD, `3` ASPLOS, `3` SOSP, `3` VLDB, `2` FAST, `1` ISCA, `1` NeurIPS, `1` SIGCOMM; **`419` total figures**, **`213` non-evaluation design figures**, **`202` matched to citing main-body prose**, **`118` explanatory figures visually audited across `30/30` papers**) for the **Prose-to-Figure Playbook (`U1–U10`) and mechanism primitives** ([../examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png), [../examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png)).
+3. **21 published 2023–2026 database & systems papers** (`FastLanes`, `RetroInfer`, `PDX`, `LeCo`, `Starling`, `RaBitQ`, `GaussDB-Vector`, `BtrBlocks`, `ALP`, `λ-Tune`, `GTS`, `Galois`, `GPUJoins`, `PQCache`, `DFLOP`, plus 6 SIGMOD E&A papers; **`n = 577` measured vector leaf containers**, `18` arch figures, `61` eval plots) via direct PyMuPDF bounding-box, text-span, and RGB/HSV sampling.
+4. **12 published systems/DB/AI-infra architecture diagrams + industrial-track blueprints** (`VLDB'21 Fangorn`, `VLDB'24 ByteDance Spark`, `SIGMOD'22 Photon`, `VLDB'25 Flink 2.0`, `ICDE'24 Xorbits`, `VLDB'25 Xoscar`, `arXiv'25 Ray Data`, `NeurIPS'25 Data-Juicer 2.0`, `OSDI'18 Ray`, `SOSP'23 vLLM`) for the **Anti-Box-itis visual grammar & `box_monotony_warning` gate**.
 
 ---
 
-## 1. Seven Core Lessons From Real Top-Conference Figures (v11)
+## 1. Ten Core Lessons From Real Top-Conference Figures (v14)
 
 ### Lesson 0 — Match the Visual Archetype to the Citing Prose FIRST (v11!)
 Across `30` landmark systems papers, **over 60% of the highest-impact design figures are NOT generic box-and-arrow overviews** — they are **Mechanism Figures** (`U2` contrasts, `U3` byte/page pointer maps, `U4` Gantt/state timelines, `U7` trees/DAGs/FSMs, `U8` RPC sequence protocols, `U9` code-to-plan panels, `U10` zoom lenses). Always start from [prose-to-figure-playbook.md](./prose-to-figure-playbook.md) to pick one of `U1–U10` directly from the paragraph's explanatory verb and apply the **5 Text–Figure Bidirectional Synchronization Laws** (`❶–❺` step anchoring & `(§N)` tags, concrete running examples, control-vs-data legends, dual-mode / 3-part captions, and neutral-baseline vs. focal-novelty tinting).
@@ -48,17 +49,29 @@ bar_colors = get_series_cycle(8, kind="bar")
 
 ---
 
-### Lesson 4 — Breaking "Box-itis": Pictorial Overviews + v11 Native Mechanism Primitives (`58` `add_*` Methods)
+### Lesson 4 — Breaking "Box-itis": Borderless Print Primitives + Native Mechanism Primitives (`62` `add_*` Methods)
 
-#### Part A: Eliminating the 6 "Box-itis" Anti-Patterns in Architecture Overviews (modeled in [ex3](../examples/ex3_multimodal_platform_arch.png))
-1. **Uniform `add_icon_card` Grid Monotony ("Excel-of-Cards")**: Replace uniform card grids with **borderless pictorial tiles** (`add_icon_tile`) inside open split stages (`add_split_stage`). Cap `add_icon_card <= 50%` of actors (compute/optimizer engines only).
-2. **Spidery `18–20 px` Wireframe Icons & Wrong Metaphors**: Use the **`111` dual-scale `1.6–1.9 px` contour icons** (`scripts/icon_library.py`) at **`28–44 px` unboxed** with exact domain pictograms.
-3. **Flat Thin-Line Edges Everywhere**: Enforce a **3-tier connector hierarchy**: macro stage hops → bold `add_block_arrow(...)`; primary dataflow → solid `add_edge(...)`; metadata/stats/feedback/backpressure arcs → smooth Bezier `add_edge(..., curved=True, dashed=True, edge_label="...")`.
-4. **Plain Rectangles for Queues, Replicated Workers & Mediators**: Replicated workers (`×N`) → `add_stacked_container(...)` + `add_ellipsis(...)`; bounded queues → `add_slot_queue(...)` + `add_callout_label(...)`; cross-tier mediators → `add_bridge_banner(...)`.
-5. **Heavy `add_titled_group` Header-Banner Fatigue**: Default architecture stages to open headerless `add_split_stage(...)` / `add_stacked_container(...)`; reserve `add_titled_group(...)` for explicit swimlanes or paired `(a)/(b)` contrasts.
+#### Part A: Eliminating the 6 "Box-itis" Anti-Patterns in Architecture Overviews
+1. **Uniform `add_icon_card` Grid Monotony ("Excel-of-Cards")**: Replace uniform card grids with **borderless pictorial tiles** (`add_icon_tile`) inside open borderless zones (`add_borderless_zone`) or split stages (`add_split_stage`). Cap `add_icon_card <= 50%` of actors (compute/optimizer engines only).
+2. **Spidery `18–20 px` Wireframe Icons & Multi-Color Cartoon Clipart**: Use the **`131` pure-vector icons** (`scripts/icon_library.py` — prioritizing the `20` fine-line v14 Category 10 scientific/stacked icons at `0.80–1.05 px` charcoal ink), live Iconify (`scripts/fetch_iconify_svg.py`), or parametric `make_stacked_layer_svg()`.
+3. **Flat Heavy Lines Everywhere**: Enforce crisp hairline print strokes (`0.85 px` `#1F2937` boxes, `0.95 px` orthogonal edges with compact `end_size=4.5`), using dashed lines for async/control flows and bold `add_block_arrow(...)` strictly for major macro stage hops.
+4. **Plain Rectangles for Queues, Replicated Layers & Mediators**: Replicated layers/shards/arrays (`×N`) → crisp sharp `add_stacked_module(layers=3, ...)` or `add_stacked_container(...)` + `add_ellipsis(...)`; bounded queues → `add_slot_queue(...)` + `add_callout_label(...)`; cross-tier mediators → `add_bridge_banner(...)`.
+5. **SaaS Colored `add_titled_group` Header-Banner Fatigue**: Retire colored rounded header bars completely on new diagrams! Default architecture stages to **`add_borderless_zone(...)` + `add_clean_section_header(rule="bottom")` + `add_divider_line(...)`** ([v14_borderless_showcase.png](../examples/v14_borderless_showcase.png)).
 6. **Missing Native Cloud, Multi-Doc & Chevron Idioms**: Use native `add_cloud(...)`, `add_multi_doc(...)`, `add_chevron_flow(...)`, `add_cylinder(...)` (storage ONLY), and `add_cube(...)` (3D tensors ONLY).
 
-#### Part B: v11 Explanatory Mechanism Primitives (`15` New + `2` Upgraded in `scripts/drawio_toolkit.py`)
+#### Part B: v14 Academic-Print & Borderless Primitives (`4` New + `3` Upgraded in `scripts/drawio_toolkit.py`)
+Demonstrated end-to-end in [../examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png) (`16/16` gates PASS, `cartoon_score = 0`, `max_border_nesting_depth = 0`):
+
+| Semantic Need (v14) | Exact v14 Primitive / Helper & Key Defaults | Empirical Benchmark Precedent |
+| :--- | :--- | :--- |
+| **Calibrated Academic Print Style Preset** | `get_academic_print_style(preset="steel_coral")` → returns `ink="#111111"`, `stroke="#1F2937"`, `stroke_width=0.85`, `edge_width=0.95`, `arrow_size=4.5`, `arc_size=0`, `soft_arc=3`, `bg="#FFFFFF"`, `wash_neutral="#F5F6F8"` + strict `<= 2`-hue semantic washes | `N=30` OSDI '25/'26 + ICDE + VLDB forensics ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md)) |
+| **Borderless Stage / Logical Region** | `add_borderless_zone(x, y, w, h, title="", fill=..., accent_bar="top"\|"left"\|"none", arc_size=2, ...)` & `add_zone(..., borderless=True)` *(native `shape=borderlessZone`, `strokeColor=none`)* | `04_KimFS`, `07_Song`, `10_KVMesh`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **Pure Typographic Section Heading (0 SaaS Bars)** | `add_clean_section_header(x, y, w, title, subtitle="", h=20.0, rule="bottom"\|"left"\|"none", rule_color="#1F2937", rule_width=0.85, ...)` | `02_ZENO`, `10_KVMesh`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **Minimalist Plane / Tier Divider** | `add_divider_line(x1, y1, x2, y2, dashed=False, color=..., stroke_width=1.0, label="", label_bg="none", ...)` | `04_KimFS` (`User / Kernel / Device`), [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **Sharp Stacked Hardware / Layer Composite** | `add_stacked_module(x, y, w, h, label="", layers=3, dx=5.0, dy=-4.0, fill="#FFFFFF", stroke="#1F2937", stroke_width=0.85, arc_size=0, icon=None, ...)` | `02_ZENO` (`Mapping Store`), `06_DPAStore`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **Compact Print Arrowhead Control** | `add_edge(..., stroke_width=0.95, end_size=4.5)` *(honored directly in SVG `<marker>` defs)* | `02_ZENO`, `05_DeepEP`, `07_Song`, `FastLanes` |
+
+#### Part C: v11 Explanatory Mechanism Primitives (`15` Mechanism Helpers in `scripts/drawio_toolkit.py`)
 Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end in [../examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png) and [../examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png):
 
 | Archetype / Semantic Need | Exact v11 Primitive & Key Parameters | Corpus Precedent & Showcase |
@@ -79,10 +92,10 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
 | **Inline Semantic Legend & Phase Footer (`U1–U10`)** | `add_legend(x, y, items, orientation="horizontal"\|"vertical", frame=False, ...)` + `add_phase_strip(x, y, w, phases, h=18.0, ...)` | `ClickHouse Fig. 6`, `TiDB Fig. 1`, `CacheLib Figs. 10–11`, [`ex4`](../examples/ex4_protocol_and_memory_map.png) |
 | **4-Direction Labeled Curly Brace (`U1/U4` — Upgraded)** | `add_curly_brace(x, y, w, h, direction="down"\|"up"\|"left"\|"right", label="", label_w=0.0, label_h=0.0, ...)` | `Mooncake Fig. 1`, `Sarathi-Serve Fig. 7`, `Splitwise Fig. 11`, [`ex5(a)`](../examples/ex5_timeline_and_code_dag.png) |
 
-#### Automated v12 **13-Gate** Academic Quality Auditor (`audit_academic_quality`)
-`audit_academic_quality()` enforces all **13 warning gates** (`== False` required on every figure):
+#### Automated v14 **16-Gate** Academic Quality Auditor (`audit_academic_quality`)
+`audit_academic_quality()` enforces all **16 warning gates** (`== False` required on every new v14 figure):
 1. `vivid_color_warning` (fills `HSV sat > 0.35`, strokes `> 0.72`)
-2. **`hue_clutter_warning` (NEW in v12)**: flags any Draw.io diagram using **`>= 3` distinct perceptual hue sectors** (`red_coral`, `amber_gold`, `green_teal`, `blue_cyan`, `indigo_violet`, `plum_magenta`) across vertices, edges, inline text, data miniatures, and dominant icon hues — structurally banning red+yellow+blue+green rainbows!
+2. **`hue_clutter_warning` (v12)**: flags any Draw.io diagram using **`>= 3` distinct perceptual hue sectors** (`red_coral`, `amber_gold`, `green_teal`, `blue_cyan`, `indigo_violet`, `plum_magenta`) across vertices, edges, inline text, data miniatures, and dominant icon hues — structurally banning red+yellow+blue+green rainbows!
 3. `subcaption_position_warning` (`(a)/(b)/(c)` placed above instead of below)
 4. `polygon_overuse_warning` (`> 3` decorative polygons)
 5. `complexity_warning` (overcrowded actor counts)
@@ -94,55 +107,81 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
 11. `text_overload_warning` (`> 175` total words/figure)
 12. `box_monotony_warning` (`actor_count >= 6` AND `box_like_ratio > 0.72`, OR `>= 5` icon cards with `icon_card_ratio > 0.50`, OR `actor_count >= 8` with `distinct_visual_kinds <= 2`)
 13. `code_snippet_overload_warning` (`> 10` lines in `add_code_snippet`)
+14. **`whitespace_bloat_warning` (v13)**: computes geometric foreground occupancy (`4 px` grid, trimming borderless text wrappers to true text bounds) across canvas & every major container (`area >= 5,500 px²`) and flags excess outer margin (`outer_margin_waste > 0.18`), sparse canvas (`canvas_fg_coverage < 0.38`), or any container with `fg_fill < 0.50` OR largest contiguous dead-zone rectangle `> 22%` (`max_dead_rect > 0.22`).
+15. **`border_spam_warning` (NEW in v14 — Law 13 Anti-Box-in-Box Gate)**: builds the strict geometric containment DAG across visible-bordered containers (excluding graph/FSM vertices) and flags:
+    - **`max_border_nesting_depth >= 3`** (strictly bans 3-layer box-in-box-in-box framing; target `0–1`, max `2`), OR
+    - **`bordered_zone_count >= 8` AND `bordered_zone_ratio >= 0.99`** (wall-to-wall framed zone spam with zero borderless regions), OR
+    - **`bordered_box_density > 0.90` AND `bordered_box_count >= 14` AND `bordered_zone_ratio >= 0.99` AND `max_border_nesting_depth >= 2`**.
+16. **`cartoon_look_warning` (NEW in v14 — Law 15 Anti-Cartoon Gate)**: deterministically scores **6 empirical OSDI/VLDB print indicators** directly from `.drawio` XML ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md)), triggering when **`cartoon_score >= 2`**:
+    - `C1_saas_header_bar` *(+2 pts, auto-triggers)*: colored/tinted top header strip (`w >= 110, 14 <= h <= 34, w/h >= 4.0`) sitting flush atop a container (`0` in `29/30` accepted OSDI/ICDE papers).
+    - `C2_bubble_corners` *(+2 pts, auto-triggers)*: any structural box with `rounded=1;arcSize >= 10`, OR `rounded=1` share `> 55%` with median `arcSize >= 6`.
+    - `C3_chromatic_border_spam` *(+1 pt if `> 40%`, +2 pts if `> 60%`)*: excess chromatic borders (`C > 0.14`) replacing `#1F2937`/`#111827` print ink.
+    - `C4_chromatic_body_text` *(+1 pt if `> 18%`, +2 pts if `> 30%`)*: colored body text matching container hue instead of `#111111` ink.
+    - `C5_heavy_stroke_or_overbold` *(+1 pt)*: median structural `strokeWidth > 1.15 px` or P90 `>= 1.6 px`, OR bold text-cell ratio `> 45%` (`>= 8` cells).
+    - `C6_cute_unicode_or_fat_arrow` *(+1 pt each)*: decorative Unicode badges (`★☆✓✔✗✘⚡🔥🎯📌💡`) in any text cell, OR median edge `endSize >= 6.5`.
 
-- **Verified Showcase Benchmarks (`12/12` gates PASS, `0` rasters)**:
-  - `ex1_llm_serving_arch`: `box_like=43%`, `rich=8`, `6` kinds, `89` words → PASS
-  - `ex2_query_format_pipeline`: `box_like=40%`, `rich=8`, `5` kinds, `99` words → PASS
-  - `ex3_multimodal_platform_arch`: `box_like=47%`, `rich=17`, `8` kinds, `50` words → PASS
-  - **`ex4_protocol_and_memory_map`**: `box_like=0%`, `rich=10`, `5` kinds, `36` words, `v11_mech=4` → PASS
-  - **`ex5_timeline_and_code_dag`**: `box_like=0%`, `rich=13`, `7` kinds, `75` words, `v11_mech=6` → PASS
+#### Concrete Data-Structure / Mechanism Traceability Law & Anti-Whitespace Bloat (FastLanes Standard — Law 11)
+When drawing storage formats, wire headers, memory/page layouts, SIMD/Warp hardware mappings, or register-fused operator pipelines (`U3`/`U6`/`U10`), **NEVER draw hollow dashed boxes with tiny floating clipart icons**. Enforce the **4 FastLanes-Grade Concrete Anchors**:
+1. **Exact Bit/Byte Ruler (`100%` Struct Parity)**: Match exact C/C++ header field order, bit ranges (`[31] | [30:23] | ...`), and byte offsets (`0B | 32B | 64B | 112B | 128B`) verbatim against the wire specification.
+2. **Concrete Element / Lane / Slot Index Grid**: Show real element/lane indices (`x[0]..x[1023]`, `L0..L31`, `v0..v31`, `Sec 0..3`, `ZMM0/ZMM1`) rather than abstract summary labels.
+3. **Single Highlighted Running Element End-to-End Trace**: Tint one concrete element/outlier (`x[64]` at `(G0, L0, v2)`) in the single accent hue (using accent cell fill + crisp tag `[outlier]`, NEVER cute `★` Unicode!) and trace it continuously across all panels.
+4. **Explicit Offset-Pointer Arrows**: Connect header offset fields directly to their target byte streams via crisp dashed pointer arrows (`e_top → E3`, `esc_off → Esc`); never emit ambiguous trapezoid zoom rays from one header subfield across unrelated sibling streams.
+
+- **Verified Showcase Benchmarks (`0` rasters)**:
+  - **`v14_borderless_showcase` (v14 Flagship)**: **`16/16` PASS (`0/16` warnings)**, `cartoon_score=0`, `max_border_nesting_depth=0`, `fg=0.61`, `hues=2`, `audit_figure_density=PASS` (`coarse_fg=0.471`, `dead_rect=0.036`), `100%` theme match!
+  - `ex1`–`ex5` *(v11/v12 legacy controls)*: `15/15` PASS on Gates 1–15 (`whitespace_bloat_warning=False`, `border_spam_warning=False`), while legacy cartoon controls `ex1–ex3` are intentionally detected by Gate 16 (`cartoon_score = 5–8`), confirming zero false negatives on legacy SaaS defaults.
 
 ---
 
 ### Lesson 5 — Authentic Enclosing Structures, Domain Data Visuals & Controlled Nesting (No Forced Polygon Circus!)
-**Do NOT replace plain modules with arbitrary hexagons, diamonds, slanted parallelograms, or tilted trapezoids!** Combine the v10/v11 stage, pictorial, and mechanism primitives above with authentic enclosing structures and **real domain data visuals**:
+**Do NOT replace plain modules with arbitrary hexagons, diamonds, slanted parallelograms, or tilted trapezoids!** Combine the v14 borderless/print primitives and v11 mechanism primitives with authentic enclosing structures and **real domain data visuals**:
 
 | Structural Need | Authentic Top-Conference Form | `drawio_toolkit.py` Primitive | Real-Paper Precedent |
 | :--- | :--- | :--- | :--- |
-| **Open Stage / Replicated Worker Container** | Open rounded envelope with dashed split (`add_split_stage`) or 3-layer offset worker frame (`add_stacked_container`) | `add_split_stage(...)`, `add_stacked_container(...)` | `Photon Fig. 1`, `Fangorn Fig. 3`, `DistServe Fig. 6`, `ex3` |
-| **Explicit Swimlane / Paired `(a)/(b)` Subsystem (`depth = 1–2`)** | Clean white or soft-stone container with a **muted header bar** (reserve for explicit swimlanes or contrasts to avoid banner fatigue!) | `add_titled_group(...)`, `add_contrast_pair(...)` | `HiState Fig 4`, `SplitZip Fig 1`, `ex4`, `ex5` |
-| **VM / Node / Hardware / Phase Perimeter** | **Thin dashed rounded perimeter** (`1.0 px`, `#9AA3AE`, `stroke-dasharray`) grouping co-located hardware or pipeline stages | `add_dashed_group(...)` | `PolarKV Fig 4`, `Firecracker Fig. 1`, `ex5(b)` |
-| **Soft Background Region** | **Borderless ultra-light tint wash** (`#EEF3F8`, `#EFF5F0`, `#F7F7F5`) without heavy frames | `add_zone(...)` | `PolarKV Fig 4`, `DeepSeek-V3 Fig 1` |
+| **Borderless Stage / Logical Region (Default in v14!)** | **Borderless soft neutral wash (`strokeColor=none`)** + pure typographic heading (`rule="bottom"`) + single hairline divider | `add_borderless_zone(...)`, `add_clean_section_header(...)`, `add_divider_line(...)`, `add_zone(..., borderless=True)` | `KimFS Fig. 1`, `Song LLC Fig. 2`, `KV-Mesh Fig. 5`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **Stacked Hardware / Replicated Layer Composite** | **Sharp 2–4 offset stacked cards (`rounded=0`, `0.85 px` charcoal ink)** with auto rear tonal fade | `add_stacked_module(...)`, `add_stacked_container(...)` | `Zeno Fig. 3`, `DPA-Store Fig. 3`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
+| **VM / Node / Hardware / Phase Perimeter** | **Thin dashed perimeter** (`0.85–1.0 px`, `#9AA3AE`, `stroke-dasharray`) strictly at true physical/isolation boundaries | `add_dashed_group(...)` | `PolarKV Fig 4`, `Firecracker Fig. 1`, `ex5(b)` |
 | **Hardware Tier Label (`GPU`, `CPU`, `SSD`)** | **Borderless Left Rail** (icon + bold label + subtle vertical accent rule) | `add_hardware_rail(...)` | `HiState Fig 4`, `RetroInfer Fig 5` |
 | **Span / Field / Objective Grouping (4 Directions)** | **Curly Brace** (`up`/`down`/`left`/`right` + optional `label`) spanning contiguous segments, lanes, or optimization goals | `add_curly_brace(...)` | `FastLanes Fig 7`, `Mooncake Fig. 1`, `Sarathi-Serve Fig. 7`, `ex5(a)` |
 | **Descriptors / Metadata / Escape / Index Tables** | **Actual Multi-Row Struct / Key-Value Table** (header row + clean hairline rows!) | `add_struct_table(...)` | `RetroInfer Fig 9`, `Starling Fig 2`, `SplitZip Fig 1` |
-| **Byte Formats / Bitfields / Buffer Tapes** | **Flush Contiguous Cell Strip** (touching segments + optional `pointers`, `top_pins`, `tag_colors`, `wavy_end`) | `add_memory_strip(...)` | `FastLanes Figs. 6–7`, `Midas Fig. 5`, `PolarDB-IMCI Fig. 7`, `ex4(b)` |
+| **Byte Formats / Bitfields / Buffer Tapes** | **Flush Contiguous Cell Strip** (touching segments + optional `pointers`, `top_pins`, `tag_colors`, `wavy_end`) | `add_memory_strip(...)` | `FastLanes Figs. 6–7`, `Midas Fig. 5`, `PolarDB-IMCI Fig. 7`, [`v14_borderless_showcase`](../examples/v14_borderless_showcase.png) |
 | **Warp Lanes / Quantization / Sparsity / Masks** | **2D Shaded Matrix / Tile Grid** (clean rows × cols showing exact access/pruning pattern) | `add_matrix_grid(...)` | `PDX Figs 3–4`, `IBP Fig 1`, `RaBitQ Fig 2` |
 | **Trees / Graphs / Clusters / Operator DAGs / FSMs** | **Native Editable Tree/DAG/FSM** (`add_tree_dag`, `add_state_machine`) or compact thumbnail (`add_graph_mini`) | `add_tree_dag`, `add_state_machine`, `add_graph_mini` | `SGLang Figs 3–4`, `ClickHouse Fig 8`, `Firecracker Fig 4`, `ex5(b)` |
 | **Physical Storage Disk / NVMe / 3D Tensor / Funnel** | `add_cylinder` (persistent storage ONLY), `add_cube` (3D tensors ONLY), `add_trapezoid` (volume shrinking/expanding ONLY) | `add_cylinder`, `add_cube`, `add_trapezoid` | `PolarKV Fig 4`, `SplitZip Fig 1`, `DeepSeek-V3 Fig 1` |
-| **Lightweight Tags / States / Inline Math** | **Subtle Pill (`add_pill`)**, **Operator Circle (`add_operator_node`: `⊕`/`⊗`/`∩`)**, **Left-Accent Callout (`add_accent_callout`)**, **Verdict Badge (`add_status_badge`)** | `add_pill`, `add_operator_node`, `add_accent_callout`, `add_status_badge` | `RetroInfer`, `SplitZip`, `Starling`, `ex4`, `ex5` |
+| **Lightweight Tags / States / Inline Math** | **Subtle Pill (`add_pill`, `arcSize<=4`)**, **Operator Circle (`add_operator_node`: `⊕`/`⊗`/`∩`)**, **Left-Accent Callout (`add_accent_callout`)** | `add_pill`, `add_operator_node`, `add_accent_callout`, `add_status_badge` | `RetroInfer`, `SplitZip`, `Starling`, `ex4`, `ex5` |
 
-#### Nesting Guidelines (When Nesting Helps vs. Hurts)
-- **Good Nesting (`depth = 1–2`)**: An `add_split_stage`, `add_stacked_container`, `add_contrast_pair`, or `add_titled_group`/`add_dashed_group` cleanly enclosing **borderless pictorial tiles or concrete inner mechanism visuals** (a timeline lane, slot rail, sequence diagram, code snippet, memory strip, or struct table with `6–10 px` inner margins).
-- **Bad Nesting (`depth >= 3` SaaS card-soup)**: Wrapping every single inner module in a drop-shadowed padded white card with 30 px empty air and decorative rounded metric pills inside it.
+#### Nesting Guidelines (When Nesting Helps vs. Hurts — Gate 15 `border_spam_warning`)
+- **Gold Standard (`depth = 0–1`)**: Borderless `add_borderless_zone` + `add_clean_section_header` + `add_divider_line` enclosing sharp atomic modules, stacked hardware layers, and concrete memory strips (`v14_borderless_showcase.png`).
+- **Acceptable Maximum (`depth = 2`)**: One thin dashed physical/isolation boundary enclosing concrete leaf modules or data visuals.
+- **Strictly Banned (`depth >= 3` Box-in-Box-in-Box / SaaS Card-Soup)**: Automatically rejected by **Gate 15 (`border_spam_warning`)**.
 
 ---
 
-### Lesson 6 — Dual-Scale Morandi Duotone Iconography (`111` Icons Across `9` Categories — v11)
-Plain text-only rectangles slow down architectural scanning, while tiny `18 px` grey-well icons everywhere create monotonous "Excel-of-Cards" grids. Follow the **v11 Dual-Scale Duotone Iconography System** (`scripts/icon_library.py`, full `111`-icon directory across `9` categories in [icon-catalog.md](./icon-catalog.md) and visual gallery in [../examples/icon_gallery.png](../examples/icon_gallery.png)):
+### Lesson 6 — Purposeful 3-Tier Pure-Vector Iconography (`131` Local Icons + `590K+` Iconify + Stacked Synthesis — Law 14)
+Plain text-only rectangles slow down architectural scanning, while multi-color thick consumer clipart makes a paper look like a children's app slide. Follow the **v14 3-Tier Icon Workflow** ([icon-catalog.md](./icon-catalog.md), [icon-sources-and-tool-comparison.md](./icon-sources-and-tool-comparison.md), [../examples/v14_icon_gallery.png](../examples/v14_icon_gallery.png)):
+- **Tier 1 (Default · Offline)**: `131` pure-vector 32×32 SVGs in `scripts/icon_library.py` across **`10` categories** — prioritizing the **`20` new v14 Category 10 Scientific & Stacked Composites** (`neural_net`, `gnn_graph`, `attention_matrix`, `transformer_stack`, `moe_experts_stack`, `gpu_chip`, `gpu_card_stack`, `simd_register_stack`, `mma_tile_3d`, `tensor_stack`, `kv_cache_pages`, `hbm_stack`, `nvme_ssd_stack`, `bit_planes`, `checkpoint_delta`, `embedding_space`, `vector_index`, `bplus_tree`, `page_pool`, `chained_hash_buckets`) drawn in fine `0.80–1.05 px` dark charcoal ink with sharp `rx=0` geometry (`9,444` SVGs stress-tested, `0` errors).
+- **Tier 2 (Online · `590,000+` Open SVGs)**: `scripts/fetch_iconify_svg.py` (stdlib only) searches/fetches `carbon` → `ph:*-thin/-light` → thinned `lucide`/`tabler` (`--stroke-width 1.15 --role ink`), strips unsafe `<script>`/`<image>`/`<filter>`, and outputs Draw.io `shape=image;image=data:image/svg+xml,...`.
+- **Tier 3 (Stacked Geometric Synthesis & Native Stencils)**: Synthesize custom multi-layer/replicated modules cleanly with **`add_stacked_module(layers=3, ...)`** or **`make_stacked_layer_svg(layers=2..4, shape="rect"|"iso", ...)`**, or use monochrome Draw.io `mxgraph.aws4.<bare>` stencils offline.
 
 | Icon Role | Primitive | Recommended Size | Visual Rule |
-| :--- | :--- | :--- | :--- |
-| **Borderless Pictorial Tile (Default for Data/Storage/Catalog)** | `add_icon_tile(..., icon="cloud_upload", fill="none", stroke="none")` | **`28–44 px`** | Zero box chrome; stands cleanly inside an open `add_split_stage` with crisp 1–2 line label above or below. |
-| **Multi-Icon Modality Strip** | `add_icon_tile(..., icons=[("audio_note","blue"), ("image_frame","amber"), ("video_cam","coral")])` | **`24–28 px`** | Groups heterogeneous multimodal icons in one clean strip with zero per-icon sub-boxes. |
-| **Tinted Portrait Container Slot** | `add_icon_tile(..., icon="container_cube", fill=P["teal_lt"], stroke=P["teal_dk"])` | **`30–36 px`** | Soft vertical tint for CPU/GPU container pods or MicroVMs inside `add_stacked_container`; **NO inner grey icon-well**. |
-| **Borderless External Actor / Sink** | `add_actor_node(..., icon="query_sql", icon_accent="blue")` | **`26–30 px`** | No box border around external queries, users, CDC streams, or cloud buckets (`PolarKV`/`Narwhal` style). |
-| **Hardware Tier Left Rail** | `add_hardware_rail(..., icon="gpu_cluster")` | **`24–28 px`** | Anchors GPU / Host DRAM / NVMe horizontal swimlanes with a thin vertical accent bar. |
-| **Compact Module / Sequence Actor / Callout** | `add_icon_card`, `add_accent_callout`, `add_sequence_diagram(actors=...)` | **`16–22 px`** | Crisp inline duotone icons inside compute cards (**cap `add_icon_card <= 50%` of actors**), certified callouts, and RPC lifelines (`ex4(a)`). |
-| **Subsystem Header Badge** | `add_titled_group(..., title_align="left", icon="page_table")` | **`14–16 px`** | Sits cleanly inside the muted header band on the left of the title; zero extra box height. |
+| :--- | :--- | :---: | :--- |
+| **Borderless Pictorial Tile** | `add_icon_tile(..., icon="bit_planes", fill="none", stroke="none")` | **`26–38 px`** | Zero box chrome; stands cleanly inside an `add_borderless_zone` with crisp Regular/Bold 1–2 line black label. |
+| **Stacked Hardware / Layer Block** | `add_stacked_module(..., icon="transformer_stack", icon_accent="blue")` | **`22–26 px`** | Fine-line glyph paired inside a sharp `rounded=0` `0.85 px` stacked block (`v14_borderless_showcase.png`). |
+| **Hardware Tier Left Rail** | `add_hardware_rail(..., icon="gpu_chip")` | **`22–26 px`** | Anchors GPU / Host DRAM / NVMe horizontal swimlanes with a thin vertical rule. |
+| **Compact Module / Sequence Actor / Callout** | `add_icon_card`, `add_accent_callout`, `add_sequence_diagram(actors=...)` | **`16–22 px`** | Crisp inline icons inside compute cards (**cap `add_icon_card <= 50%`**) and RPC lifelines (`ex4(a)`). |
 
-- **Dual-Scale Duotone Cohesion (v11)**: All **`111` icons** (`89` v10 + `22` corpus-mined systems/DB/OS/AI icons) use a 32×32 pixel-aligned viewBox, bold `1.6–1.9 px` charcoal outlines (`#2D3139`), and structured Morandi `MID`/`LN`/`BAR` duotone fills (`0` `<image>`, `0` `<pattern>`, `0` `<filter>`, `0` `<text>`) themeable across **all 12 color families** and synced atomically with `set_paper_theme(...)` across all **6 whole-paper themes** (`7,992` pure-vector SVGs verified).
-- **Anti-Clutter & Metaphor Discipline**: Never stack detached micro-icons *above* boxes, and never substitute wrong metaphors (`lsm_tree` vs `btree_index`, `radix_tree`, `bloom_filter`, `page_table`, `simd_lanes`, `cxl_switch`, `nvlink_fabric`, `microvm_sandbox`, `os_kernel`, `evict_trash`, `live_migrate`, `fsm_automaton`, `token_seq`).
+### Lesson 7 — Borderless-by-Default & Selective Framing (Law 13 — Eliminate "框来框去")
+- **Default to NO borders for logical groups, stages, and columns**: Use consistent alignment, `add_borderless_zone(fill=AP["wash_neutral"])`, `add_clean_section_header(rule="bottom")`, and `add_divider_line(dashed=True)` (`04_KimFS`, `07_Song`, `10_KVMesh`, [`v14_borderless_showcase.png`](../examples/v14_borderless_showcase.png)).
+- **Frame ONLY true boundaries**: Visible `0.85 px #1F2937` borders belong on real physical/isolation boundaries (GPU vs. Host DRAM, Kernel vs. User space) and concrete atomic leaf modules / memory strips / stacked modules (`max_border_nesting_depth <= 2`, enforced by **Gate 15 `border_spam_warning`**).
+
+### Lesson 8 — Authentic Academic Print Aesthetic vs. Cartoon / SaaS PPT Look (Law 15)
+Direct PyMuPDF vector forensics across **`N = 30` accepted OSDI '25/'26 + ICDE + VLDB FastLanes figures** ([anti-cartoon-aesthetic-calibration.md](./anti-cartoon-aesthetic-calibration.md)) proves the "cartoon look" is caused by concrete vector defaults, NOT artistic taste:
+- **Zero SaaS Header Bars**: `29/30 (96.7%)` accepted papers have `0` colored header strips → use `add_clean_section_header()`.
+- **Achromatic Ink Majority**: `75.9%` med (`100%` P90) strokes are pure black/charcoal and **`100.0%`** med body text is pure black (`0.0%` chromatic text) → use `get_academic_print_style()` (`#111111` Regular ink, `#1F2937` `0.85 px` strokes, `<= 35%` Bold headings).
+- **Sharp Geometry & Compact Arrows**: `9.9%` med rounded boxes (`50%` pure `rounded=0`), `0.68 pt` med rendered stroke width, `0 / 30` cute Unicode badges (`★✓✗⚡`) → default `rounded=0` (`arcSize <= 4` max), `end_size=4.5`, zero decorative Unicode (**Gate 16 `cartoon_look_warning`**).
+
+### Lesson 9 — Honest Multi-Engine Routing (When to Switch Out of Draw.io)
+Use **Draw.io v14** whenever co-authors/advisors require GUI drag-editing alongside 100% pure-vector PDFs; route to **D2 `--layout=tala`** (MPL-2.0) for dense `12–30+` node graphs, **HTML/CSS Grid + SVG → PDF** for code-maintained dense grids/tables, **Typst + CeTZ/Fletcher** (or TikZ) for math/formal trees, and **`exp_plot_toolkit.py`** for all quantitative charts ([icon-sources-and-tool-comparison.md](./icon-sources-and-tool-comparison.md)).
 
 ---
 
@@ -208,8 +247,8 @@ Direct PyMuPDF measurement across **18 published SIGMOD & VLDB architecture/expl
 | **Repeated theorem sub-clause labels (`Thm. 1(1)`, `Thm. 1(2–3)`)** | **NO!** | Put once in bottom subcaption `(a) ... (Thm. 1)` |
 
 ### Visual Focal Hierarchy ("Neutral Background + 1–2 Highlighted Contributions")
-- **Do NOT rainbow-tint all 8 boxes equally!** Keep standard/inherited infrastructure (Host DRAM, Legacy Row Store, Cold Parquet, Baseline Panel) in **calm white (`#FFFFFF`) or soft stone (`#F7F7F5`)** with `#4B5563` charcoal strokes.
-- Reserve **richer Morandi tints (`blue_mid`, `amber_mid`, `teal_mid`, `coral_mid`) + `1.4–1.6 px` darker strokes + verdict badges (`✓/✗`)** exclusively for your **1–2 novel contributions** (`PolarDB-IMCI Fig. 2`, `ex5(a)`). Readers immediately spot what is *new* in `< 1 second`!
+- **Do NOT rainbow-tint all 8 boxes equally!** Keep standard/inherited infrastructure (Host DRAM, Legacy Row Store, Cold Parquet, Baseline Panel) in **pure white (`#FFFFFF`) or soft neutral wash (`#F5F6F8`)** with hairline `0.85 px` `#1F2937` charcoal ink strokes.
+- Reserve **restrained low-saturation semantic fills (`pri_lt`/`acc_lt`, `C <= 0.18`) + crisp `0.85–1.0 px` dark ink strokes + concise typographic status tags (`Hit`, `Stalled`, `Hot` — zero cute Unicode `✓/✗/★`)** exclusively for your **1–2 novel contributions** (`v14_borderless_showcase.png`, `Zeno Fig. 3`). Readers immediately spot what is *new* in `< 1 second` without triggering a cartoon SaaS look!
 
 ---
 

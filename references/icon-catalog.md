@@ -1,16 +1,18 @@
-# v11 Morandi Duotone Icon Catalog & Pictorial Composition Guide (111 Icons)
+# v14 Academic Print & Morandi Duotone Icon Catalog (131 Icons, 10 Categories)
 
-Visual specimen sheets: inspect [examples/icon_gallery.png](../examples/icon_gallery.png) (editable XML: [examples/icon_gallery.drawio](../examples/icon_gallery.drawio)), [examples/theme_gallery.png](../examples/theme_gallery.png) (6 whole-paper themes × 12 color families), and worked architecture & mechanism references [examples/ex1_llm_serving_arch.png](../examples/ex1_llm_serving_arch.png), [examples/ex2_query_format_pipeline.png](../examples/ex2_query_format_pipeline.png), [examples/ex3_multimodal_platform_arch.png](../examples/ex3_multimodal_platform_arch.png), [examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png), and [examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png).
+Visual specimen sheets:
+- **v14 Fine-Line Academic Print Showcases (NEW)**: inspect [examples/v14_icon_gallery.png](../examples/v14_icon_gallery.png) (editable XML: [examples/v14_icon_gallery.drawio](../examples/v14_icon_gallery.drawio)) showcasing all **20 new v14 stacked & geometric scientific icons** + live `make_stacked_layer_svg()` variants, and [examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png) ([.drawio](../examples/v14_borderless_showcase.drawio)) demonstrating the borderless + stacked + anti-cartoon OSDI/SIGMOD/VLDB academic print style (**16/16 Draw.io gates PASS, `cartoon_score=0`, `pdf_images=0`**).
+- **Full v11–v12 Catalog & Reference Examples**: inspect [examples/icon_gallery.png](../examples/icon_gallery.png) ([.drawio](../examples/icon_gallery.drawio)), [examples/theme_gallery.png](../examples/theme_gallery.png) (6 whole-paper themes × 12 color families), and worked architecture & mechanism references [examples/ex1_llm_serving_arch.png](../examples/ex1_llm_serving_arch.png), [examples/ex2_query_format_pipeline.png](../examples/ex2_query_format_pipeline.png), [examples/ex3_multimodal_platform_arch.png](../examples/ex3_multimodal_platform_arch.png), [examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png), and [examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png).
 
-Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `ICON_CATEGORIES`, `ICON_CATEGORY_META`) is a **32×32 pure-vector high-silhouette Morandi duotone SVG** engineered for dual-scale legibility:
-- **Zero rasters / zero font drift**: `0` `<image>`, `0` `<pattern>`, `0` `<filter>`, `0` `<mask>`, and `0` `<text>` elements across all `111` icons (stress-tested across `111 × 6 themes × 12 accents = 7,992` SVGs with `0` XML/raster/palette errors; pure vector PDF output with `/Subtype /Image == 0`).
-- **Dual-scale pictorial clarity**: bold balanced outer contours (`1.6–1.9 px`) paired with structured Morandi duotone tonal layers (`MID` / `LN` / `BAR` fills + crisp white negative-space cutouts + charcoal `stroke`) ensure icons stay substantial and immediately recognizable BOTH inside compact `16–22 px` cards/sequence-actors AND as **unboxed `28–44 px` pictorial tiles** (`add_icon_tile`, `add_split_stage`, `add_actor_node`).
-- **Zero hardcoded hexes — atomic whole-paper theming**: every icon inherits `set_paper_theme(...)` automatically across all **6 curated whole-paper themes** (`morandi_sigmod`, `nordic_slate`, `editorial_nature`, `botanical_earth`, `mineral_vermeer`, `okabe_calm`) × **12 harmonious color families** (`blue`, `teal`, `sage`, `amber`, `coral`, `red`, `indigo`, `plum`, `cyan`, `olive`, `bronze`, `slate`) via `render_icon(name, accent=...)`, `add_icon(..., accent=...)`, `add_icon_tile(..., icon_accent=...)`, `add_icon_card(..., icon_accent=...)`, `add_actor_node(..., icon_accent=...)`, `add_titled_group(..., icon=..., icon_accent=...)`, `add_accent_callout(..., icon=..., icon_accent=...)`, and `add_sequence_diagram(actors=[(name, icon, accent), ...])`.
-- **100% backward compatible**: preserves all `89` v10 icons (`57` v9 + `32` v10) and adds **`22` corpus-validated systems/DB/OS/AI icons** mined from `30` landmark OSDI/SOSP/SIGMOD/VLDB/NSDI/FAST/ASPLOS/NeurIPS papers (**`111` icons total across `9` categories**).
+Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `V14_NEW_ICONS`, `ICON_CATEGORIES`, `ICON_CATEGORY_META`) is a **32×32 pure-vector SVG** engineered for publication-grade academic print clarity:
+- **Zero rasters / zero font drift**: `0` `<image>`, `0` `<pattern>`, `0` `<filter>`, `0` `<mask>`, and `0` `<text>` elements across all `131` icons (stress-tested across `131 × 6 themes × 12 accents + make_stacked_layer_svg = 9,444` SVGs with `0` XML/raster/palette errors; pure vector PDF output with `/Subtype /Image == 0`).
+- **v14 Authentic Academic Print Style (Category 10 & `make_stacked_layer_svg`)**: calibrated against accepted OSDI 2025/2026, SIGMOD, VLDB, and ICDE figures (`references/anti-cartoon-aesthetic-calibration.md`). Uses crisp **`0.80–1.05 px` dark charcoal ink linework**, sharp mitered geometry (`rx=0`, butt caps), and predominantly white/ultra-light fills (`W` / `LT`) with restrained single-hue semantic highlights — completely eliminating puffy rounded clipart / SaaS-app aesthetics.
+- **Zero hardcoded hexes — atomic whole-paper theming**: every icon inherits `set_paper_theme(...)` automatically across all **6 curated whole-paper themes** (`morandi_sigmod`, `nordic_slate`, `editorial_nature`, `botanical_earth`, `mineral_vermeer`, `okabe_calm`) × **12 harmonious color families** (`blue`, `teal`, `sage`, `amber`, `coral`, `red`, `indigo`, `plum`, `cyan`, `olive`, `bronze`, `slate`) via `render_icon(name, accent=...)`, `add_icon(...)`, `add_icon_tile(...)`, `add_stacked_module(..., icon=...)`, `add_actor_node(...)`, and `add_sequence_diagram(...)`.
+- **100% backward compatible**: preserves all `111` v11 icons intact across Categories 1–9 and adds **`20` brand-new v14 stacked & geometric scientific icons** in Category 10 (**`131` icons total across `10` categories**), plus the parametric **`make_stacked_layer_svg(...)`** synthesizer and zero-dependency **`scripts/fetch_iconify_svg.py`** open-source fetcher.
 
 ---
 
-## 1. Complete 111-Icon Directory (9 Domain Categories)
+## 1. Complete 131-Icon Directory (10 Domain Categories)
 
 ### 1. Multimodal Media (9 icons)
 | Icon Name | Default Accent | Visual Motif | Recommended Use |
@@ -159,38 +161,97 @@ Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `ICON_CAT
 | `telemetry_pulse` | `bronze` | Monitor bezel with live ECG heartbeat pulse | Runtime statistics, telemetry feedback loop |
 | `profiler_trace` *(NEW v11)* | `amber` | Framed staggered horizontal Gantt trace bars + highlight | Execution trace profiler, latency/straggler analysis |
 
+### 10. Scientific & Stacked Composites (20 NEW in v14 — Fine-Line Academic Print Style)
+> All 20 icons below are rendered with `_wrap32_print` (`0.80–1.05 px` dark charcoal ink, sharp `rx=0` geometry, mitered corners, restrained white/ultra-light fills) and verified visually in [examples/v14_icon_gallery.png](../examples/v14_icon_gallery.png).
+
+| Icon Name | Default Accent | Visual Motif | Recommended Use |
+| :--- | :--- | :--- | :--- |
+| `neural_net` *(NEW v14)* | `blue` | Fine-line 3-layer MLP graph topology (`3 → 4 → 2` nodes) | Neural network model, MLP / inference query actor |
+| `gnn_graph` *(NEW v14)* | `indigo` | Technical node-edge graph with highlighted 2-hop path | Graph neural network (GNN), message-passing propagation |
+| `attention_matrix` *(NEW v14)* | `blue` | Crisp 4×4 causal lower-triangular matrix + hatched mask | Causal self-attention, FlashAttention, sparse mask kernel |
+| `transformer_stack` *(NEW v14)* | `indigo` | 3 sharp offset stacked Transformer layers + residual bypass | Multi-layer LLM decoder/encoder stack (`L0..L31`) |
+| `moe_experts_stack` *(NEW v14)* | `amber` | Top router diamond fanning to 3 offset stacked expert FFNs | Mixture-of-Experts (MoE) routing & sparse expert pool |
+| `gpu_chip` *(NEW v14)* | `blue` | Fine-pin QFP silicon die with crisp 4×4 SM/Core array | Streaming Multiprocessor (SM) array, GPU die schematic |
+| `gpu_card_stack` *(NEW v14)* | `plum` | 3 offset PCIe GPU blades + top NVLink bridge + twin impellers | Multi-GPU node, NVLink-connected PCIe accelerator stack |
+| `simd_register_stack` *(NEW v14)* | `teal` | Stacked dual 512-bit SIMD register banks + 4 downward lanes | AVX-512 / SVE vectorized SIMD register file & execution |
+| `mma_tile_3d` *(NEW v14)* | `blue` | Isometric 3D `A × B → C` cube with 2×2 tile subdivisions | Tensor Core MMA (`16×16` / `wgmma`) hardware tile |
+| `tensor_stack` *(NEW v14)* | `blue` | 4 crisp isometric stacked 2D matrix slices + top 2×2 grid | High-rank 3D/4D tensor, batched KV/weight tensor cube |
+| `kv_cache_pages` *(NEW v14)* | `teal` | 3 sharp offset paged blocks with `K|V` split band & slot rules | PagedAttention KV cache pages, HBM resident KV slabs |
+| `hbm_stack` *(NEW v14)* | `cyan` | Vertical 4-die 3D HBM tower + logic base + TSV micro-vias | HBM3e 3D memory stack, on-package high-bandwidth tier |
+| `nvme_ssd_stack` *(NEW v14)* | `coral` | 3 stacked NVMe drive bays with sharp NAND packages & status | PCIe Gen5 NVMe SSD array, tiered flash storage backend |
+| `bit_planes` *(NEW v14)* | `indigo` | 4 isometric bit-plane wafers bisected by dashed progressive cut | Progressive bit-plane float storage (`E+M0..1` vs. `M2..3`) |
+| `checkpoint_delta` *(NEW v14)* | `bronze` | 3 offset snapshot plates + clean engineering XOR (`⊕`) reticle | Incremental / delta model checkpoints, XOR state snapshots |
+| `embedding_space` *(NEW v14)* | `indigo` | 3D isometric coordinate axes + dashed cluster hull + query ray | High-dimensional latent embedding space, semantic projection |
+| `vector_index` *(NEW v14)* | `blue` | Dashed k-NN search radius ball + precision cross-hair + dots | Vector database index (IVF/HNSW/DiskANN), metric k-NN search |
+| `bplus_tree` *(NEW v14)* | `teal` | Textbook sharp B+-tree (`1 → 2 → 3`) with horizontal leaf chain | Ordered B+-tree index, sharded page directory map |
+| `page_pool` *(NEW v14)* | `amber` | Framed 3×3 slotted buffer pool (pinned, active, dashed free) | Slotted page pool, CXL/DRAM pinned frame allocator |
+| `chained_hash_buckets` *(NEW v14)* | `blue` | Vertical 4-bucket directory spine + sharp overflow chains | Chained hash index, bucketed KV directory table |
+
 ---
 
-## 2. Small Inline vs. Large Borderless Pictorial Icon Guide (Breaking "Box-itis"!)
+## 2. Three-Tier Scientific Icon Sourcing Workflow (v14)
 
-Choose the **exact sizing tier and wrapper style** by semantic role:
+Always source icons in strict priority order to guarantee **100% pure-vector PDFs, zero network fragility, and authentic non-cartoon print aesthetics** (see also `references/icon-sources-and-tool-comparison.md` for full license and collection benchmarks):
+
+1. **Tier 1 — Local Built-In Library (Default, Zero Network)**: Pick from the **`131` icons in `scripts/icon_library.py`**. Prefer **Category 10 (`V14_NEW_ICONS`)** for new OSDI/SIGMOD/VLDB/MLSys architecture figures — they natively match `get_academic_print_style()` (`0.85–1.05 px` dark charcoal ink, `rx=0`).
+2. **Tier 2 — Open-Source Fine-Line SVG Fetcher (`scripts/fetch_iconify_svg.py`)**: When a specialized domain symbol is absent from Tier 1, fetch and sanitize pure-vector SVGs from Iconify (`590,000+` open-source icons across `carbon`, `ph` thin/light, `lucide`, `tabler`, `eos-icons`, `mdi`):
+   ```bash
+   # Search fine-line engineering collections (defaults to carbon,ph,lucide,tabler)
+   python3 scripts/fetch_iconify_svg.py --search "cpu" --prefix carbon,ph,lucide,tabler,mdi --limit 8
+
+   # Fetch, sanitize (<script>/<image>/on* stripped), thin stroke to 1.15px, recolor to paper theme,
+   # and emit a ready-to-paste Draw.io style string (`data:image/svg+xml,<base64>`)
+   python3 scripts/fetch_iconify_svg.py --fetch lucide:cpu --theme morandi_sigmod --role primary --drawio-style
+   python3 scripts/fetch_iconify_svg.py --fetch carbon:machine-learning-model --theme morandi_sigmod --role ink --out ml.svg
+   python3 scripts/fetch_iconify_svg.py --fetch tabler:database --theme okabe_calm --role secondary --stroke-width 1.15
+   ```
+   - **Zero external dependencies**: pure Python 3 stdlib (`urllib`, `json`, `xml.etree.ElementTree`, `base64`).
+   - **Offline-resilient**: if offline or blocked, exits with code `2` and prints keyword-matched local `icon_library.py` alternatives + `make_stacked_layer_svg` guidance.
+   - **Pass directly into `DrawioBuilder`**: `resolve_icon_svg(...)` accepts the raw sanitized SVG string returned by `fetch_iconify_svg(...)` directly as `icon=<svg_str>` on `add_icon`, `add_icon_tile`, and `add_stacked_module`!
+3. **Tier 3 — Parametric Stack Synthesizer (`make_stacked_layer_svg`)**: When you need a custom 2–4 layer stacked plate or isometric slice offline, compose it directly with `make_stacked_layer_svg(layers=2..4, shape="rect"|"iso", accent=..., header_bar=..., inner_svg=..., badge_svg=...)` (see Section 4 below).
+
+---
+
+## 3. Small Inline vs. Large Borderless Pictorial Icon Guide (Anti-Box-itis & Anti-Cartoon)
+
+Choose the **exact sizing tier and wrapper style** by semantic role (preferring v14 borderless/sharp print containers over rounded dashboard cards):
 
 | Visual Tier | Icon Size | Primitive | Wrapper Chrome | Best Semantic Roles |
 | :--- | :--- | :--- | :--- | :--- |
-| **1. Large Borderless Pictorial Tile** | **`28–44 px`** | `add_icon_tile(...)`, `add_actor_node(...)` | **None** (`fill="none", stroke="none"`) inside an open `add_split_stage(...)` | Multimodal data (`audio_note`, `image_frame`, `video_cam`, `table_grid`), storage/catalog backends (`table_analytics`, `cloud_upload`, `catalog_list`, `lsm_tree`), query planner anchor (`db_search`), external users/sources |
-| **2. Tinted Portrait Container Slot** | **`30–36 px`** | `add_icon_tile(..., fill=P["teal_lt"], stroke=P["teal_dk"])` | Soft vertical tint, **NO inner grey icon-well** | Replicated compute pods (`container_cube`, `microvm_sandbox` inside `add_stacked_container`), hardware rail tiers (`add_hardware_rail`) |
-| **3. Multi-Icon Modality Strip** | **`24–28 px`** | `add_icon_tile(..., icons=[("audio_note","blue"), ("image_frame","amber"), ("video_cam","coral")])` | Optional light rounded group pill, **NO per-icon sub-boxes** | Heterogeneous multimodal inputs (`Multimodal Data`), multi-codec/multi-format bundles |
-| **4. Compact Inline Module / Lifeline Actor** | **`16–22 px`** | `add_icon_card(...)`, `add_accent_callout(...)`, `add_sequence_diagram(actors=...)` | Clean card + left duotone well or sequence header pill | Distinct compute engines (`add_icon_card <= 50%` of actors) and RPC protocol actors (`switch`, `scheduler`, `server_node`, `gpu_card` in [`ex4(a)`](../examples/ex4_protocol_and_memory_map.png)) |
-| **5. Header-Band Emblem** | **`14–16 px`** | `add_titled_group(..., icon=...)` | Inline left header badge | Explicit swimlanes or paired `(a)/(b)` panel headers (`live_migrate`, `page_table`, `radix_tree`) |
+| **1. Large Borderless Pictorial Tile** | **`26–36 px`** | `add_icon_tile(...)`, `add_actor_node(...)` | **None** (`fill="none", stroke="none"`) inside `add_borderless_zone(...)` | Query/workload actors (`neural_net`, `embedding_space`), silicon schematics (`gpu_chip`, `mma_tile_3d`), progressive memory metaphors (`bit_planes`, `tensor_stack`) |
+| **2. Sharp Stacked Module Icon** | **`20–22 px`** | `add_stacked_module(..., icon=..., arc_size=0, stroke_width=0.85)` | Crisp `0.85 px` offset stacked plates (`layers=2..4`), **NO colored dashboard banner** | Multi-layer Transformers (`transformer_stack`), MoE experts (`moe_experts_stack`), paged KV slabs (`kv_cache_pages`), NVMe arrays (`nvme_ssd_stack`), B+-tree directories (`bplus_tree`) |
+| **3. Multi-Icon Hardware / Modality Pair** | **`24–28 px`** | `add_icon_tile(..., icons=[("gpu_chip","blue"), ("mma_tile_3d","blue")])` | Borderless pair, **NO per-icon sub-boxes** | Paired silicon units (`SM + Tensor MMA`), heterogeneous multimodal inputs |
+| **4. Compact Inline Print Card / Lifeline** | **`18–22 px`** | Sharp `rounded=0` print card (`0.85 px` charcoal stroke), `add_sequence_diagram(actors=...)` | Pure white or ultra-light tint, **NO grey rounded icon-well** | Distinct operators (`attention_matrix`, `vector_index`, `page_pool`, `checkpoint_delta`) and RPC lifelines |
+| **5. Clean Section Header (NO Header Icon)** | **`0 px` (Text Only)** | `add_clean_section_header(..., rule="bottom", rule_width=0.85)` | Pure typographic heading + thin hairline rule | Top-level stage/zone headers — **NEVER use rounded colored SaaS banners with header icons** (flagged by Gate 16 `cartoon_look_warning`!) |
 
-### Four Rules of Thumb for High-Craft Iconography
-1. **Default to Borderless Pictorial Tiles for Data, Storage & Infrastructure**: Inside an `add_split_stage(...)` with a dashed internal divider, 3 borderless `32 px` tiles communicate tiers twice as fast and with half the visual noise of 3 nested boxes.
-2. **Never Substitute Wrong Metaphors**: Use the exact domain pictogram — e.g., `lsm_tree` (NOT `btree_index`) for LSM/MergeTree, `radix_tree` for prefix tries, `bloom_filter` (NOT `funnel`) for Bloom probes, `page_table` for V→P mappings, `evict_trash` (NOT `recycle`) for admission/eviction drops, `microvm_sandbox` for KVM/MicroVMs, `simd_lanes` (NOT `tensor_core`) for 1D SIMD vectors, `cxl_switch`/`nvlink_fabric` for hardware interconnects.
-3. **Never Float Orphan Micro-Icons Above Boxes**: Either anchor an icon cleanly inside a component (`add_icon_card`, `add_titled_group`, `add_sequence_diagram`) OR let a bold `28–44 px` pictorial tile stand cleanly on its own (`add_icon_tile`, `add_actor_node`).
-4. **Sync Accents Across the Whole Paper (`6 Themes × 12 Families`)**: Pass `icon_accent="blue"|"teal"|"sage"|"amber"|"coral"|"red"|"indigo"|"plum"|"cyan"|"olive"|"bronze"|"slate"` so every icon shifts atomically with `set_paper_theme(...)` and harmonizes seamlessly with both your Draw.io stage fills and your Matplotlib experimental plots.
+### Four Rules of Thumb for High-Craft Academic Print Iconography
+1. **Default to Fine-Line Ink + Borderless Zones**: Pair Category 10 fine-line icons (`0.80–1.05 px` ink) with `add_borderless_zone(..., arc_size=0)` and `add_divider_line(...)` — eliminating both box-in-box clutter (Gate 15) and cartoonish rounded sticker styling (Gate 16).
+2. **Never Substitute Wrong Metaphors**: Use exact domain schematics — `neural_net` / `gnn_graph` for graph topologies, `attention_matrix` for causal matrices, `bit_planes` for progressive float layouts, `hbm_stack` for 3D DRAM + TSVs, `bplus_tree` vs. `lsm_tree` vs. `chained_hash_buckets` vs. `vector_index` for exact index structures.
+3. **Never Float Orphan Micro-Icons or Use Puffy Emoji Badges**: Anchor icons cleanly inside sharp modules (`add_stacked_module`, print card) or let `26–36 px` borderless schematics stand cleanly with a Regular-weight caption; never draw `★`, `✓`, `✗`, `⚡`, or puffy colored circular stickers.
+4. **Sync Accents Strictly (`<= 2` Hues per Diagram)**: Use `get_academic_print_style("steel_coral")` (or `"teal_amber"`, `"mono_blue"`) so icons, zones, and Matplotlib plots share one unified `palette_themes.py` theme with `100%` harmony match and `0` contrast shock.
 
 ---
 
-## 3. Programmatic API Reference (`scripts/icon_library.py`)
+## 4. Programmatic API Reference (`icon_library.py` & `fetch_iconify_svg.py`)
 
 ```python
 from icon_library import (
-    ICON_CATALOG,        # Dict[str, Tuple[category, default_accent, short_label]] (111 icons)
-    ICON_META,           # Alias for ICON_CATALOG
-    ICON_CATEGORIES,     # List[str] of all 9 categories in gallery display order
-    ICON_CATEGORY_META,  # Dict[str, Tuple[header_accent, representative_icon]]
-    list_icons,          # list_icons(category=None) -> List[str]
-    render_icon,         # render_icon(name, accent=None) -> pure-vector 32x32 SVG string
-    build_default_icons, # Dict[str, str] for all 111 icons in active paper theme
+    ICON_CATALOG,           # Dict[str, Tuple[category, default_accent, short_label]] (131 icons)
+    ICON_META,              # Alias for ICON_CATALOG
+    V14_NEW_ICONS,          # Tuple of 20 v14 fine-line academic-print scientific icon names
+    ICON_CATEGORIES,        # List[str] of all 10 categories in gallery display order
+    ICON_CATEGORY_META,     # Dict[str, Tuple[header_accent, representative_icon]]
+    list_icons,             # list_icons(category=None) -> List[str]
+    render_icon,            # render_icon(name, accent=None) -> pure-vector 32x32 SVG string
+    make_stacked_layer_svg, # Parametric 2-4 layer offset rect/iso pure-vector stack synthesizer
+    build_default_icons,    # Dict[str, str] for all 131 icons in active paper theme
+)
+
+from fetch_iconify_svg import (
+    search_iconify,           # search_iconify("cpu", prefixes=("carbon","ph","lucide","tabler")) -> List[str]
+    fetch_iconify_svg,        # fetch_iconify_svg("lucide:cpu", theme="morandi_sigmod", role="ink") -> pure-vector SVG
+    sanitize_and_recolor_svg, # Strip unsafe/raster tags, recolor hex, normalize stroke_width=1.15
+    svg_to_drawio_style,      # Emit Draw.io `shape=image;...;image=data:image/svg+xml,<base64>;`
+    suggest_local_icons,      # Keyword-matched offline fallback suggestions from ICON_CATALOG
 )
 ```
