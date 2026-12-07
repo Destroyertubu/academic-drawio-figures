@@ -1,9 +1,18 @@
 #!/usr/bin/env python3
 """
-icon_library.py (v14) — 131 Handcrafted, Themeable, High-Silhouette Morandi Duotone
-Pure-Vector SVG Icons (32x32 viewBox) across 10 Domain Categories for Top-Conference
-Academic Architecture & Systems Figures (SIGMOD, VLDB, ICDE, OSDI, SOSP, NSDI,
-FAST, ISCA, ASPLOS, EuroSys, SIGCOMM, NeurIPS, and MLSys).
+icon_library.py (v17) — 143 Handcrafted, Themeable, High-Silhouette Morandi Duotone
+Pure-Vector SVG Icons (32x32 viewBox) across 11 Domain Categories for Top-Conference
+Academic Architecture, AI Mechanism, Cognitive/Neuroscience & Systems Figures
+(SIGMOD, VLDB, ICDE, OSDI, SOSP, NSDI, FAST, ISCA, ASPLOS, EuroSys, SIGCOMM,
+NeurIPS, ICML, ICLR, CVPR, MLSys, and Nature/Science Communications).
+
+v17 Upgrades (信·达·雅):
+  - +12 fine-line academic-print AI Mechanism & Neuro-Cognitive icons (`V17_NEW_ICONS`,
+    Category 11 `AI Mechanisms & Neuro-Cognitive`):
+    `cortical_brain_lateral`, `cortical_brain_medial`, `cognitive_hierarchy`,
+    `sae_dictionary`, `feature_attribution_heatmap`, `residual_skip_block`,
+    `unet_skip_topology`, `contrastive_pair_matrix`, `router_gate_top_k`,
+    `hallucination_probe`, `causal_intervention_clamp`, `cvd_prism_check`.
 
 v14 Upgrades:
   - +20 stacked-layer & geometric composite scientific icons (`V14_NEW_ICONS`):
@@ -235,6 +244,20 @@ ICON_CATALOG: Dict[str, Tuple[str, str, str]] = {
     "bplus_tree":           ("Scientific & Stacked Composites", "teal",   "B+-Tree + Leaf Chain"),
     "page_pool":            ("Scientific & Stacked Composites", "amber",  "3x3 Slotted Page Pool"),
     "chained_hash_buckets": ("Scientific & Stacked Composites", "blue",   "Chained Hash Buckets"),
+
+    # 11. AI Mechanisms & Neuro-Cognitive (12 NEW in v17 — 信·达·雅 Fine-Line Academic Print)
+    "cortical_brain_lateral":      ("AI Mechanisms & Neuro-Cognitive", "indigo", "Lateral Cortical Hemisphere"),
+    "cortical_brain_medial":       ("AI Mechanisms & Neuro-Cognitive", "teal",   "Medial Cortex & Cingulate"),
+    "cognitive_hierarchy":         ("AI Mechanisms & Neuro-Cognitive", "indigo", "Hierarchical Cognitive Partition"),
+    "sae_dictionary":              ("AI Mechanisms & Neuro-Cognitive", "blue",   "Sparse Autoencoder Dictionary"),
+    "feature_attribution_heatmap": ("AI Mechanisms & Neuro-Cognitive", "coral",  "Grad-CAM Attribution Contour"),
+    "residual_skip_block":         ("AI Mechanisms & Neuro-Cognitive", "blue",   "ResNet Identity Skip + ⊕"),
+    "unet_skip_topology":          ("AI Mechanisms & Neuro-Cognitive", "teal",   "U-Net Multi-Scale Skip Topology"),
+    "contrastive_pair_matrix":     ("AI Mechanisms & Neuro-Cognitive", "blue",   "CLIP N×N Contrastive Matrix"),
+    "router_gate_top_k":           ("AI Mechanisms & Neuro-Cognitive", "amber",  "Sparse Top-k MoE Router Fan"),
+    "hallucination_probe":         ("AI Mechanisms & Neuro-Cognitive", "coral",  "Linear Probe Separation Plane"),
+    "causal_intervention_clamp":   ("AI Mechanisms & Neuro-Cognitive", "plum",   "Causal Activation Clamp do(h)"),
+    "cvd_prism_check":             ("AI Mechanisms & Neuro-Cognitive", "teal",   "Perceptual & CVD Ramp Prism"),
 }
 
 V14_NEW_ICONS: Tuple[str, ...] = (
@@ -260,6 +283,21 @@ V14_NEW_ICONS: Tuple[str, ...] = (
     "chained_hash_buckets",
 )
 
+V17_NEW_ICONS: Tuple[str, ...] = (
+    "cortical_brain_lateral",
+    "cortical_brain_medial",
+    "cognitive_hierarchy",
+    "sae_dictionary",
+    "feature_attribution_heatmap",
+    "residual_skip_block",
+    "unet_skip_topology",
+    "contrastive_pair_matrix",
+    "router_gate_top_k",
+    "hallucination_probe",
+    "causal_intervention_clamp",
+    "cvd_prism_check",
+)
+
 # Explicit alias for tooling expecting ICON_META
 ICON_META: Dict[str, Tuple[str, str, str]] = ICON_CATALOG
 
@@ -274,6 +312,7 @@ ICON_CATEGORIES: List[str] = [
     "Operators & Control",
     "Verify & Metrics",
     "Scientific & Stacked Composites",
+    "AI Mechanisms & Neuro-Cognitive",
 ]
 
 # Category display metadata: category -> (header_accent_family, representative_icon)
@@ -288,6 +327,7 @@ ICON_CATEGORY_META: Dict[str, Tuple[str, str]] = {
     "Operators & Control":             ("plum",   "switch"),
     "Verify & Metrics":                ("sage",   "shield"),
     "Scientific & Stacked Composites": ("blue",   "tensor_stack"),
+    "AI Mechanisms & Neuro-Cognitive": ("indigo", "cortical_brain_lateral"),
 }
 
 
@@ -2072,9 +2112,294 @@ def render_icon(name: str, accent: Optional[str] = None) -> str:
             f'<rect x="22.8" y="22.6" width="5.8" height="4.8" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
         )
 
+    # ==========================================================================
+    # 11. AI MECHANISMS & NEURO-COGNITIVE (12 NEW IN v17 — FINE-LINE PRINT STYLE)
+    #     0.85-1.05px dark-ink linework, 100% pure-vector geometry, theme-aware.
+    # ==========================================================================
+    if name == "cortical_brain_lateral":
+        # Lateral human cerebral cortex with frontal, parietal, occipital, temporal parcels & Sylvian fissure
+        return _wrap32_print(
+            # Cerebellar / posterior base tuck
+            f'<path d="M20.2 22.8C21.4 25.8 25.6 26.2 27.2 23.6C28.0 22.2 27.2 20.6 25.2 20.2Z" '
+            f'fill="{W}" stroke="{S}" stroke-width="0.85"/>'
+            f'<line x1="21.4" y1="23.4" x2="26.4" y2="22.8" stroke="{SUB}" stroke-width="0.60"/>'
+            # Main lateral cortical hemisphere silhouette (base LT wash)
+            f'<path d="M3.4 16.8C3.0 11.2 6.8 6.0 13.4 5.2C19.8 4.4 26.2 7.2 28.2 12.8'
+            f'C29.4 16.2 28.4 20.0 25.2 21.0C22.4 21.8 20.4 21.8 18.6 23.2'
+            f'C15.8 25.2 11.2 25.0 9.6 22.4C9.0 21.2 9.4 19.6 10.8 18.8'
+            f'C7.2 19.4 3.8 19.2 3.4 16.8Z" fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            # Prefrontal / frontal parcel highlight (left-anterior lobe)
+            f'<path d="M3.4 16.8C3.0 11.4 6.6 6.4 12.8 5.3C13.6 8.8 13.4 12.8 12.4 16.4'
+            f'C9.2 18.2 4.2 19.0 3.4 16.8Z" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            # Temporal lobe parcel highlight (ventral overhang below Sylvian fissure)
+            f'<path d="M10.8 18.8C13.8 17.2 17.8 16.2 21.4 16.6C21.8 18.8 20.4 21.6 18.6 23.2'
+            f'C15.8 25.2 11.2 25.0 9.6 22.4C9.0 21.2 9.4 19.6 10.8 18.8Z" '
+            f'fill="{BAR}" stroke="{S}" stroke-width="0.90"/>'
+            # Parietal-occipital sulcus & central sulcus fine lines
+            f'<path d="M15.8 5.2C16.2 9.4 15.6 13.2 14.6 16.8" stroke="{S}" stroke-width="0.85"/>'
+            f'<path d="M22.8 7.2C21.8 10.8 21.6 13.8 21.4 16.6" stroke="{SUB}" stroke-width="0.75"/>'
+            # Sylvian fissure (lateral sulcus) crisp dark ink crease
+            f'<path d="M10.6 18.8C14.2 17.0 18.2 16.0 22.6 16.4" stroke="{DK}" stroke-width="1.00"/>'
+            # Gyral micro-sulci accents
+            f'<path d="M6.6 12.4C8.4 11.6 10.2 11.8 11.4 12.8" stroke="{SUB}" stroke-width="0.65"/>'
+            f'<path d="M17.6 10.6C19.0 10.2 20.4 10.8 21.0 12.0" stroke="{SUB}" stroke-width="0.65"/>'
+        )
+
+    if name == "cortical_brain_medial":
+        # Midsagittal / medial human cortical view with corpus callosum, cingulate band & calcarine sulcus
+        return _wrap32_print(
+            # Outer medial cortical mantle
+            f'<path d="M3.4 17.4C3.0 10.8 7.6 5.2 15.2 4.8C22.8 4.4 28.4 8.8 28.6 15.4'
+            f'C28.8 19.8 26.2 22.8 22.0 23.0C19.6 23.0 18.0 22.2 16.6 21.8'
+            f'C14.2 21.2 11.8 21.4 8.2 21.2C5.0 21.0 3.6 19.6 3.4 17.4Z" '
+            f'fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            # Cingulate cortex arch (functional medial rim above corpus callosum)
+            f'<path d="M7.0 17.6C6.8 12.6 10.8 9.2 16.2 9.2C21.2 9.2 24.4 11.8 24.6 15.8'
+            f'L21.8 16.4C21.6 13.4 19.4 11.6 16.0 11.6C12.0 11.6 9.6 13.8 9.6 17.6Z" '
+            f'fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            # Corpus callosum C-arch (crisp white anatomical landmark)
+            f'<path d="M9.6 17.6C9.6 13.8 12.2 11.6 16.2 11.6C19.6 11.6 21.8 13.4 21.8 16.2'
+            f'C21.8 17.6 20.4 18.4 19.4 17.6C18.8 15.2 17.6 14.0 15.8 14.0'
+            f'C13.4 14.0 12.0 15.4 11.8 17.8C11.0 18.4 9.6 18.4 9.6 17.6Z" '
+            f'fill="{BAR}" stroke="{S}" stroke-width="0.90"/>'
+            # Thalamus / brainstem descending medial stalk
+            f'<path d="M14.4 17.4C16.6 17.0 18.2 18.2 18.2 20.4L17.4 27.2L14.2 27.2L14.6 20.8'
+            f'C13.6 19.8 13.6 18.0 14.4 17.4Z" fill="{W}" stroke="{S}" stroke-width="0.85"/>'
+            # Calcarine & parieto-occipital sulci (posterior medial cortex)
+            f'<path d="M23.4 8.2L21.4 14.6M22.2 17.8L28.0 17.2" stroke="{S}" stroke-width="0.80"/>'
+        )
+
+    if name == "cognitive_hierarchy":
+        # 3-level hierarchical cognitive taxonomy / functional partition tree
+        return _wrap32_print(
+            # Bottom functional domain grouping bracket
+            f'<rect x="2.6" y="20.0" width="26.8" height="9.0" fill="{LT}" stroke="{SUB}" '
+            f'stroke-width="0.75" stroke-dasharray="2.0 1.4"/>'
+            # Orthogonal dendrogram connectors: root -> 2 branches -> 4 cortical/cognitive leaves
+            f'<path d="M16.0 8.2V11.2M8.8 11.2H23.2M8.8 11.2V13.4M23.2 11.2V13.4" stroke="{S}" stroke-width="0.95"/>'
+            f'<path d="M8.8 17.6V19.6M5.6 19.6H12.0M5.6 19.6V21.8M12.0 19.6V21.8" stroke="{S}" stroke-width="0.85"/>'
+            f'<path d="M23.2 17.6V19.6M20.0 19.6H26.4M20.0 19.6V21.8M26.4 19.6V21.8" stroke="{S}" stroke-width="0.85"/>'
+            # Tier 1 global executive root
+            f'<rect x="10.6" y="3.4" width="10.8" height="4.8" fill="{BAR}" stroke="{S}" stroke-width="1.00"/>'
+            # Tier 2 intermediate functional systems
+            f'<rect x="4.4"  y="13.4" width="8.8" height="4.2" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="18.8" y="13.4" width="8.8" height="4.2" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            # Tier 3 specialized cognitive parcels
+            f'<rect x="3.4"  y="21.8" width="4.6" height="5.4" fill="{BAR}" stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="9.6"  y="21.8" width="4.6" height="5.4" fill="{W}"   stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="17.8" y="21.8" width="4.6" height="5.4" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="24.0" y="21.8" width="4.6" height="5.4" fill="{W}"   stroke="{S}" stroke-width="0.85"/>'
+        )
+
+    if name == "sae_dictionary":
+        # Dense activation vector h (4 slots) -> overcomplete sparse feature dictionary (7 slots, 2 active) -> h'
+        dense_in = "".join(
+            f'<rect x="2.8" y="{7.6 + i*4.2:.1f}" width="4.6" height="4.2" '
+            f'fill="{MID if i % 2 == 0 else LT}" stroke="{S}" stroke-width="0.85"/>'
+            for i in range(4)
+        )
+        dict_fills = (W, BAR, W, W, MID, W, W)
+        sparse_mid = "".join(
+            f'<rect x="13.4" y="{3.4 + j*3.6:.1f}" width="5.4" height="3.6" '
+            f'fill="{dict_fills[j]}" stroke="{S}" stroke-width="{1.00 if dict_fills[j] != W else 0.75}"/>'
+            for j in range(7)
+        )
+        dense_out = "".join(
+            f'<rect x="24.6" y="{7.6 + i*4.2:.1f}" width="4.6" height="4.2" '
+            f'fill="{LT if i % 2 == 1 else MID}" stroke="{S}" stroke-width="0.85"/>'
+            for i in range(4)
+        )
+        rays = (
+            # Encoder expansion projections + highlighted active sparse dictionary basis lines
+            f'<line x1="7.4" y1="9.7"  x2="13.4" y2="5.2"  stroke="{SUB}" stroke-width="0.65"/>'
+            f'<line x1="7.4" y1="13.9" x2="13.4" y2="8.8"  stroke="{DK}"  stroke-width="1.05"/>'
+            f'<line x1="7.4" y1="18.1" x2="13.4" y2="19.6" stroke="{DK}"  stroke-width="1.00"/>'
+            f'<line x1="7.4" y1="22.3" x2="13.4" y2="26.8" stroke="{SUB}" stroke-width="0.65"/>'
+            f'<line x1="18.8" y1="8.8"  x2="24.6" y2="11.8" stroke="{DK}"  stroke-width="1.05"/>'
+            f'<line x1="18.8" y1="19.6" x2="24.6" y2="20.2" stroke="{DK}"  stroke-width="1.00"/>'
+            f'<line x1="18.8" y1="5.2"  x2="24.6" y2="9.7"  stroke="{SUB}" stroke-width="0.60" stroke-dasharray="1.5 1.2"/>'
+            f'<line x1="18.8" y1="26.8" x2="24.6" y2="22.3" stroke="{SUB}" stroke-width="0.60" stroke-dasharray="1.5 1.2"/>'
+        )
+        return _wrap32_print(rays + dense_in + sparse_mid + dense_out)
+
+    if name == "feature_attribution_heatmap":
+        # Grad-CAM / saliency attribution iso-contour map over framed spatial grid
+        return _wrap32_print(
+            f'<rect x="3.4" y="3.4" width="25.2" height="25.2" fill="{W}" stroke="{S}" stroke-width="1.00"/>'
+            # Fine spatial background gridlines
+            f'<path d="M9.7 3.4V28.6M16.0 3.4V28.6M22.3 3.4V28.6'
+            f'M3.4 9.7H28.6M3.4 16.0H28.6M3.4 22.3H28.6" stroke="{LN}" stroke-width="0.50"/>'
+            # Concentric smooth iso-attribution contours (outer LT -> middle MID -> peak BAR)
+            f'<ellipse cx="17.2" cy="15.2" rx="9.6" ry="8.2" transform="rotate(-18 17.2 15.2)" '
+            f'fill="{LT}" stroke="{S}" stroke-width="0.80" stroke-dasharray="2.2 1.4"/>'
+            f'<ellipse cx="17.6" cy="14.8" rx="6.4" ry="5.2" transform="rotate(-18 17.6 14.8)" '
+            f'fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            f'<ellipse cx="18.0" cy="14.4" rx="3.3" ry="2.6" transform="rotate(-18 18.0 14.4)" '
+            f'fill="{BAR}" stroke="{S}" stroke-width="0.95"/>'
+            # Attribution peak crosshair ticks
+            f'<path d="M18.0 10.6V12.2M18.0 16.6V18.2M13.6 14.4H15.2M20.8 14.4H22.4" stroke="{DK}" stroke-width="0.85"/>'
+            # Re-stroke crisp outer frame
+            f'<rect x="3.4" y="3.4" width="25.2" height="25.2" fill="none" stroke="{S}" stroke-width="1.00"/>'
+        )
+
+    if name == "residual_skip_block":
+        # He et al. ResNet Fig. 2: stacked weight layers + curved identity skip arc into circular ⊕
+        return _wrap32_print(
+            # Main vertical stem
+            f'<line x1="11.8" y1="2.6"  x2="11.8" y2="7.4"  stroke="{S}" stroke-width="0.95"/>'
+            f'<line x1="11.8" y1="12.0" x2="11.8" y2="14.6" stroke="{S}" stroke-width="0.95"/>'
+            f'<line x1="11.8" y1="19.2" x2="11.8" y2="21.6" stroke="{S}" stroke-width="0.95"/>'
+            f'<line x1="11.8" y1="27.2" x2="11.8" y2="30.0" stroke="{S}" stroke-width="0.95"/>'
+            # Weight Layer 1 & Weight Layer 2
+            f'<rect x="4.0" y="7.4"  width="15.6" height="4.6" fill="{LT}"  stroke="{S}" stroke-width="0.95"/>'
+            f'<rect x="4.0" y="14.6" width="15.6" height="4.6" fill="{MID}" stroke="{S}" stroke-width="0.95"/>'
+            # Branch dot on input stem + smooth curved identity shortcut arc around right side
+            f'<circle cx="11.8" cy="4.8" r="1.2" fill="{S}"/>'
+            f'<path d="M11.8 4.8C25.6 4.8 29.2 10.2 29.2 15.2C29.2 20.4 25.0 24.4 16.6 24.4" '
+            f'fill="none" stroke="{DK}" stroke-width="1.05"/>'
+            f'<polygon points="15.0,24.4 17.6,23.0 17.6,25.8" fill="{DK}"/>'
+            # Addition operator node (⊕)
+            f'<circle cx="11.8" cy="24.4" r="2.9" fill="{W}" stroke="{S}" stroke-width="1.00"/>'
+            f'<path d="M11.8 22.5V26.3M9.9 24.4H13.7" stroke="{S}" stroke-width="0.90"/>'
+        )
+
+    if name == "unet_skip_topology":
+        # Ronneberger U-Net Fig. 1 multi-scale spatial-channel bars + horizontal copy-and-crop skips
+        return _wrap32_print(
+            # Encoder (left): tall-thin -> mid -> bottleneck
+            f'<rect x="3.2"  y="4.0"  width="3.2" height="11.4" fill="{LT}"  stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="7.8"  y="12.2" width="4.2" height="8.2"  fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            # Bottleneck (bottom center): short-wide high-channel bar
+            f'<rect x="12.4" y="22.8" width="7.2" height="5.2"  fill="{BAR}" stroke="{S}" stroke-width="1.00"/>'
+            # Decoder (right): mid -> tall-thin
+            f'<rect x="20.0" y="12.2" width="4.2" height="8.2"  fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="25.6" y="4.0"  width="3.2" height="11.4" fill="{LT}"  stroke="{S}" stroke-width="0.90"/>'
+            # Downsampling & upsampling step arrows
+            f'<polyline points="4.8,15.4 4.8,17.2 7.8,17.2" stroke="{S}" stroke-width="0.85"/>'
+            f'<polyline points="9.9,20.4 9.9,25.4 12.4,25.4" stroke="{S}" stroke-width="0.85"/>'
+            f'<polyline points="19.6,25.4 22.1,25.4 22.1,20.4" stroke="{S}" stroke-width="0.85"/>'
+            f'<polyline points="24.2,17.2 27.2,17.2 27.2,15.4" stroke="{S}" stroke-width="0.85"/>'
+            # Horizontal copy-and-crop skip connections across the U
+            f'<line x1="6.4"  y1="8.8"  x2="24.2" y2="8.8"  stroke="{DK}" stroke-width="0.90" stroke-dasharray="2.2 1.4"/>'
+            f'<polygon points="25.4,8.8 23.2,7.6 23.2,10.0" fill="{DK}"/>'
+            f'<line x1="12.0" y1="15.8" x2="18.6" y2="15.8" stroke="{DK}" stroke-width="0.90" stroke-dasharray="2.2 1.4"/>'
+            f'<polygon points="19.8,15.8 17.6,14.6 17.6,17.0" fill="{DK}"/>'
+        )
+
+    if name == "contrastive_pair_matrix":
+        # CLIP Fig. 1: top image tokens + left text tokens + 4x4 grid with emphasized positive diagonal
+        top_hdr = "".join(
+            f'<rect x="{8.4 + c*5.0:.1f}" y="3.2" width="4.4" height="3.2" fill="{LT}" stroke="{S}" stroke-width="0.75"/>'
+            for c in range(4)
+        )
+        left_hdr = "".join(
+            f'<rect x="3.2" y="{8.4 + r*5.0:.1f}" width="3.2" height="4.4" fill="{LT}" stroke="{S}" stroke-width="0.75"/>'
+            for r in range(4)
+        )
+        grid_cells = []
+        for r in range(4):
+            for c in range(4):
+                is_diag = (r == c)
+                fc = BAR if is_diag else W
+                sw = "1.00" if is_diag else "0.65"
+                st = DK if is_diag else SUB
+                grid_cells.append(
+                    f'<rect x="{8.2 + c*5.1:.2f}" y="{8.2 + r*5.1:.2f}" width="5.1" height="5.1" '
+                    f'fill="{fc}" stroke="{st}" stroke-width="{sw}"/>'
+                )
+        return _wrap32_print(
+            top_hdr + left_hdr + "".join(grid_cells)
+            + f'<rect x="8.2" y="8.2" width="20.4" height="20.4" fill="none" stroke="{S}" stroke-width="0.95"/>'
+        )
+
+    if name == "router_gate_top_k":
+        # NeurIPS Oral MoE: input token -> gating router -> weighted top-2 sparse beams to 4 experts
+        exp_ys = (4.0, 10.6, 17.2, 23.8)
+        exp_fills = (BAR, W, MID, W)
+        experts_svg = "".join(
+            f'<rect x="22.4" y="{ey:.1f}" width="6.6" height="4.6" '
+            f'fill="{exp_fills[i]}" stroke="{S}" stroke-width="{1.00 if exp_fills[i] != W else 0.75}"/>'
+            for i, ey in enumerate(exp_ys)
+        )
+        return _wrap32_print(
+            # Inactive pruned routes (dashed thin)
+            f'<line x1="15.8" y1="16.0" x2="22.4" y2="12.9" stroke="{SUB}" stroke-width="0.65" stroke-dasharray="1.8 1.4"/>'
+            f'<line x1="15.8" y1="16.0" x2="22.4" y2="26.1" stroke="{SUB}" stroke-width="0.65" stroke-dasharray="1.8 1.4"/>'
+            # Active top-1 (heavy) & top-2 (medium) specialized routes
+            f'<line x1="15.8" y1="14.6" x2="22.4" y2="6.3"  stroke="{DK}" stroke-width="1.45"/>'
+            f'<line x1="15.8" y1="17.2" x2="22.4" y2="19.5" stroke="{S}"  stroke-width="1.00"/>'
+            # Input token block -> central gating router polygon
+            f'<rect x="2.8" y="13.2" width="4.8" height="5.6" fill="{LT}" stroke="{S}" stroke-width="0.90"/>'
+            f'<line x1="7.6" y1="16.0" x2="10.2" y2="16.0" stroke="{S}" stroke-width="0.95"/>'
+            f'<polygon points="10.2,11.6 15.8,13.6 15.8,18.4 10.2,20.4" fill="{MID}" stroke="{S}" stroke-width="0.95"/>'
+            + experts_svg
+        )
+
+    if name == "hallucination_probe":
+        # Linear probe hyperplane separating grounded states (circles) from hallucinated activations (diamonds)
+        return _wrap32_print(
+            f'<rect x="3.4" y="3.4" width="25.2" height="25.2" fill="{W}" stroke="{S}" stroke-width="1.00"/>'
+            # Shaded risk half-space above separating hyperplane
+            f'<polygon points="3.4,3.4 28.6,3.4 28.6,19.8 6.6,3.4" fill="{LT}" stroke="none"/>'
+            # Linear probe separating hyperplane + normal direction vector w
+            f'<line x1="5.2" y1="4.4" x2="27.4" y2="21.0" stroke="{DK}" stroke-width="1.10" stroke-dasharray="3.0 1.8"/>'
+            f'<line x1="16.3" y1="12.7" x2="20.4" y2="7.2" stroke="{DK}" stroke-width="0.95"/>'
+            f'<polygon points="21.4,5.9 18.8,7.2 21.0,8.8" fill="{DK}"/>'
+            # Grounded representations (lower-left clean circles)
+            f'<circle cx="8.2"  cy="16.6" r="1.9" fill="{W}"   stroke="{S}" stroke-width="0.90"/>'
+            f'<circle cx="13.2" cy="20.4" r="1.9" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<circle cx="8.8"  cy="23.8" r="1.9" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<circle cx="16.8" cy="24.6" r="1.9" fill="{W}"   stroke="{S}" stroke-width="0.90"/>'
+            # Hallucination outlier states (upper-right emphasized diamonds)
+            f'<polygon points="23.6,7.4 25.8,9.6 23.6,11.8 21.4,9.6" fill="{BAR}" stroke="{S}" stroke-width="0.90"/>'
+            f'<polygon points="24.8,13.6 26.8,15.6 24.8,17.6 22.8,15.6" fill="{BAR}" stroke="{S}" stroke-width="0.90"/>'
+            f'<rect x="3.4" y="3.4" width="25.2" height="25.2" fill="none" stroke="{S}" stroke-width="1.00"/>'
+        )
+
+    if name == "causal_intervention_clamp":
+        # Causal intervention do(h = c): precision caliper clamp gripping internal node h, severing upstream z -> h
+        return _wrap32_print(
+            # Severed upstream confounding link z -x-> h
+            f'<line x1="7.8" y1="20.2" x2="12.6" y2="20.2" stroke="{SUB}" stroke-width="0.85" stroke-dasharray="1.8 1.4"/>'
+            f'<path d="M9.2 18.4L11.6 22.0M11.6 18.4L9.2 22.0" stroke="{DK}" stroke-width="1.00"/>'
+            # Steered causal link h ---> y
+            f'<line x1="19.4" y1="20.2" x2="23.2" y2="20.2" stroke="{DK}" stroke-width="1.15"/>'
+            f'<polygon points="24.6,20.2 22.4,18.8 22.4,21.6" fill="{DK}"/>'
+            # Upstream node z, clamped mediator node h, downstream outcome node y
+            f'<circle cx="5.2"  cy="20.2" r="2.6" fill="{W}"   stroke="{SUB}" stroke-width="0.85"/>'
+            f'<circle cx="16.0" cy="20.2" r="3.4" fill="{BAR}" stroke="{S}"   stroke-width="1.05"/>'
+            f'<circle cx="27.0" cy="20.2" r="2.6" fill="{MID}" stroke="{S}"   stroke-width="0.95"/>'
+            # Top precision clamp stem + caliper jaws locking onto h
+            f'<rect x="13.4" y="3.2" width="5.2" height="3.2" fill="{MID}" stroke="{S}" stroke-width="0.90"/>'
+            f'<line x1="16.0" y1="6.4" x2="16.0" y2="12.6" stroke="{S}" stroke-width="1.05"/>'
+            f'<path d="M11.4 17.6V13.8L16.0 12.2L20.6 13.8V17.6" fill="none" stroke="{S}" stroke-width="1.05"/>'
+            f'<line x1="10.8" y1="17.6" x2="12.4" y2="17.6" stroke="{S}" stroke-width="1.05"/>'
+            f'<line x1="19.6" y1="17.6" x2="21.2" y2="17.6" stroke="{S}" stroke-width="1.05"/>'
+        )
+
+    if name == "cvd_prism_check":
+        # Optical prism dispersing ray into monotonic 4-step scientific luminance/CVD colorbar + L* ramp
+        return _wrap32_print(
+            # Incoming white-light beam
+            f'<line x1="2.4" y1="16.2" x2="8.2" y2="14.2" stroke="{S}" stroke-width="1.00"/>'
+            # Optical prism triangle
+            f'<polygon points="11.2,5.6 17.8,20.2 4.6,20.2" fill="{LT}" stroke="{S}" stroke-width="1.00"/>'
+            f'<line x1="8.2" y1="14.2" x2="14.8" y2="13.6" stroke="{SUB}" stroke-width="0.75"/>'
+            # 4-band monotonically stepped perceptual colorbar on right
+            f'<line x1="14.8" y1="13.6" x2="21.2" y2="7.2"  stroke="{SUB}" stroke-width="0.75"/>'
+            f'<line x1="14.8" y1="13.6" x2="21.2" y2="19.8" stroke="{SUB}" stroke-width="0.75"/>'
+            f'<rect x="21.2" y="5.4"  width="7.6" height="4.0" fill="{W}"   stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="21.2" y="9.4"  width="7.6" height="4.0" fill="{LT}"  stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="21.2" y="13.4" width="7.6" height="4.0" fill="{MID}" stroke="{S}" stroke-width="0.85"/>'
+            f'<rect x="21.2" y="17.4" width="7.6" height="4.0" fill="{BAR}" stroke="{S}" stroke-width="0.85"/>'
+            # Bottom linear perceptual L* verification plot (strictly straight diagonal)
+            f'<polyline points="4.6,23.8 4.6,28.4 28.8,28.4" fill="none" stroke="{S}" stroke-width="0.85"/>'
+            f'<line x1="5.6" y1="27.8" x2="27.8" y2="24.0" stroke="{DK}" stroke-width="1.05"/>'
+        )
+
     raise KeyError(f"Unimplemented icon '{name}'")
 
 
 def build_default_icons() -> Dict[str, str]:
-    """Build default SVG dict for all 131 icons using their canonical Morandi accents."""
+    """Build default SVG dict for all 143 icons using their canonical Morandi accents."""
     return {name: render_icon(name) for name in ICON_CATALOG}

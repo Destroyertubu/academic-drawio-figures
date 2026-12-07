@@ -1,18 +1,19 @@
-# v14 Academic Print & Morandi Duotone Icon Catalog (131 Icons, 10 Categories)
+# v17 Academic Print & Morandi Duotone Icon Catalog (143 Icons, 11 Categories)
 
 Visual specimen sheets:
-- **v14 Fine-Line Academic Print Showcases (NEW)**: inspect [examples/v14_icon_gallery.png](../examples/v14_icon_gallery.png) (editable XML: [examples/v14_icon_gallery.drawio](../examples/v14_icon_gallery.drawio)) showcasing all **20 new v14 stacked & geometric scientific icons** + live `make_stacked_layer_svg()` variants, and [examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png) ([.drawio](../examples/v14_borderless_showcase.drawio)) demonstrating the borderless + stacked + anti-cartoon OSDI/SIGMOD/VLDB academic print style (**16/16 Draw.io gates PASS, `cartoon_score=0`, `pdf_images=0`**).
+- **v17 Fine-Line AI Mechanism & Neuro-Cognitive Icons (`12` NEW in Category 11)**: extends the v14 academic-print icon style (`0.85–1.05 px` dark charcoal ink, `0` `<text>`/`<image>`/`<filter>`, atomic whole-paper theming) to cortical brain alignment, cognitive hierarchies, sparse autoencoders, Grad-CAM attribution, ResNet/U-Net/CLIP/MoE topologies, linear hallucination probes, causal clamps, and Crameri CVD verification ([examples/v17_neurocogmap_cognitive_composite.png](../examples/v17_neurocogmap_cognitive_composite.png), [examples/v17_classic_ai_and_moe_da.png](../examples/v17_classic_ai_and_moe_da.png)).
+- **v14 Fine-Line Academic Print Showcases**: inspect [examples/v14_icon_gallery.png](../examples/v14_icon_gallery.png) (editable XML: [examples/v14_icon_gallery.drawio](../examples/v14_icon_gallery.drawio)) showcasing all **20 v14 stacked & geometric scientific icons** + live `make_stacked_layer_svg()` variants, and [examples/v14_borderless_showcase.png](../examples/v14_borderless_showcase.png) ([.drawio](../examples/v14_borderless_showcase.drawio)) demonstrating the borderless + stacked + anti-cartoon OSDI/SIGMOD/VLDB academic print style (**18/18 Draw.io gates PASS, `cartoon_score=0`, `pdf_images=0`**).
 - **Full v11–v12 Catalog & Reference Examples**: inspect [examples/icon_gallery.png](../examples/icon_gallery.png) ([.drawio](../examples/icon_gallery.drawio)), [examples/theme_gallery.png](../examples/theme_gallery.png) (6 whole-paper themes × 12 color families), and worked architecture & mechanism references [examples/ex1_llm_serving_arch.png](../examples/ex1_llm_serving_arch.png), [examples/ex2_query_format_pipeline.png](../examples/ex2_query_format_pipeline.png), [examples/ex3_multimodal_platform_arch.png](../examples/ex3_multimodal_platform_arch.png), [examples/ex4_protocol_and_memory_map.png](../examples/ex4_protocol_and_memory_map.png), and [examples/ex5_timeline_and_code_dag.png](../examples/ex5_timeline_and_code_dag.png).
 
-Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `V14_NEW_ICONS`, `ICON_CATEGORIES`, `ICON_CATEGORY_META`) is a **32×32 pure-vector SVG** engineered for publication-grade academic print clarity:
-- **Zero rasters / zero font drift**: `0` `<image>`, `0` `<pattern>`, `0` `<filter>`, `0` `<mask>`, and `0` `<text>` elements across all `131` icons (stress-tested across `131 × 6 themes × 12 accents + make_stacked_layer_svg = 9,444` SVGs with `0` XML/raster/palette errors; pure vector PDF output with `/Subtype /Image == 0`).
-- **v14 Authentic Academic Print Style (Category 10 & `make_stacked_layer_svg`)**: calibrated against accepted OSDI 2025/2026, SIGMOD, VLDB, and ICDE figures (`references/anti-cartoon-aesthetic-calibration.md`). Uses crisp **`0.80–1.05 px` dark charcoal ink linework**, sharp mitered geometry (`rx=0`, butt caps), and predominantly white/ultra-light fills (`W` / `LT`) with restrained single-hue semantic highlights — completely eliminating puffy rounded clipart / SaaS-app aesthetics.
+Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `V14_NEW_ICONS`, `V17_NEW_ICONS`, `ICON_CATEGORIES`, `ICON_CATEGORY_META`) is a **32×32 pure-vector SVG** engineered for publication-grade academic print clarity:
+- **Zero rasters / zero font drift**: `0` `<image>`, `0` `<pattern>`, `0` `<filter>`, `0` `<mask>`, and `0` `<text>` elements across all `143` icons (stress-tested across `143 × 6 themes × 12 accents = 10,296` SVGs with `0` XML/raster/palette errors; pure vector PDF output with `/Subtype /Image == 0`).
+- **v14–v17 Authentic Academic Print Style (Categories 10–11 & `make_stacked_layer_svg`)**: calibrated against accepted OSDI 2025/2026, SIGMOD, VLDB, ICDE, NeurIPS, ICML, and Nature Communications figures (`references/anti-cartoon-aesthetic-calibration.md`). Uses crisp **`0.80–1.05 px` dark charcoal ink linework**, sharp mitered geometry (`rx=0`, butt caps), and predominantly white/ultra-light fills (`W` / `LT`) with restrained single-hue semantic highlights — completely eliminating puffy rounded clipart / SaaS-app aesthetics.
 - **Zero hardcoded hexes — atomic whole-paper theming**: every icon inherits `set_paper_theme(...)` automatically across all **6 curated whole-paper themes** (`morandi_sigmod`, `nordic_slate`, `editorial_nature`, `botanical_earth`, `mineral_vermeer`, `okabe_calm`) × **12 harmonious color families** (`blue`, `teal`, `sage`, `amber`, `coral`, `red`, `indigo`, `plum`, `cyan`, `olive`, `bronze`, `slate`) via `render_icon(name, accent=...)`, `add_icon(...)`, `add_icon_tile(...)`, `add_stacked_module(..., icon=...)`, `add_actor_node(...)`, and `add_sequence_diagram(...)`.
-- **100% backward compatible**: preserves all `111` v11 icons intact across Categories 1–9 and adds **`20` brand-new v14 stacked & geometric scientific icons** in Category 10 (**`131` icons total across `10` categories**), plus the parametric **`make_stacked_layer_svg(...)`** synthesizer and zero-dependency **`scripts/fetch_iconify_svg.py`** open-source fetcher.
+- **100% backward compatible**: preserves all `111` v11 icons across Categories 1–9 and all `20` v14 stacked scientific icons in Category 10, adding **`12` brand-new v17 AI Mechanism & Neuro-Cognitive icons** in Category 11 (**`143` icons total across `11` categories**), plus the parametric **`make_stacked_layer_svg(...)`** synthesizer and zero-dependency **`scripts/fetch_iconify_svg.py`** open-source fetcher.
 
 ---
 
-## 1. Complete 131-Icon Directory (10 Domain Categories)
+## 1. Complete 143-Icon Directory (11 Domain Categories)
 
 ### 1. Multimodal Media (9 icons)
 | Icon Name | Default Accent | Visual Motif | Recommended Use |
@@ -187,14 +188,32 @@ Every icon in `scripts/icon_library.py` (`ICON_CATALOG` / `ICON_META`, `V14_NEW_
 | `page_pool` *(NEW v14)* | `amber` | Framed 3×3 slotted buffer pool (pinned, active, dashed free) | Slotted page pool, CXL/DRAM pinned frame allocator |
 | `chained_hash_buckets` *(NEW v14)* | `blue` | Vertical 4-bucket directory spine + sharp overflow chains | Chained hash index, bucketed KV directory table |
 
+### 11. AI Mechanisms & Neuro-Cognitive (12 NEW in v17 — `信·达·雅` Fine-Line Academic Print Style)
+> All 12 icons below are rendered with `_wrap32_print` (`0.85–1.05 px` dark charcoal ink, `0` `<text>`/`<image>`/`<filter>`, sharp scientific contours, restrained single-hue semantic fills) for NeurIPS/ICML/ICLR/CVPR and Nature/Science Communications AI & cognitive-neuroscience schematics.
+
+| Icon Name | Default Accent | Visual Motif | Recommended Use |
+| :--- | :--- | :--- | :--- |
+| `cortical_brain_lateral` *(NEW v17)* | `indigo` | Lateral human cerebral cortex with frontal, parietal, temporal parcels & Sylvian fissure | Human brain alignment, cortical encoding/decoding, NeuroCogMap lateral parcels |
+| `cortical_brain_medial` *(NEW v17)* | `teal` | Midsagittal medial hemisphere with corpus callosum C-arch, cingulate band & calcarine sulcus | Medial cortical / limbic / cingulate functional mapping (`NeuroCogMap Fig. 5`) |
+| `cognitive_hierarchy` *(NEW v17)* | `indigo` | 3-tier orthogonal cognitive taxonomy dendrogram over dashed functional domain bracket | Hierarchical cognitive partitioning, functional ontology & cluster trees |
+| `sae_dictionary` *(NEW v17)* | `blue` | Dense hidden vector fanning into overcomplete sparse dictionary (`2/7` active monosemantic slots) | Sparse Autoencoder (SAE), mechanistic dictionary learning, monosemantic features |
+| `feature_attribution_heatmap` *(NEW v17)* | `coral` | Framed spatial grid with concentric iso-attribution contours & peak reticle | Grad-CAM, saliency / integrated-gradients attribution, receptive-field localization |
+| `residual_skip_block` *(NEW v17)* | `blue` | Two stacked weight layers bypassed by smooth curved identity shortcut into `⊕` | ResNet residual block (`He et al. Fig. 2`), skip-connection backbone motif |
+| `unet_skip_topology` *(NEW v17)* | `teal` | Symmetric U-shaped multi-scale volume bars linked by horizontal dashed copy-and-crop skips | U-Net encoder-decoder contraction/expansion & multi-scale skip architectures |
+| `contrastive_pair_matrix` *(NEW v17)* | `blue` | Top/left modality token headers framing `4×4` inner-product grid with emphasized diagonal | CLIP contrastive pre-training (`I_i · T_j`), cross-modal similarity alignment |
+| `router_gate_top_k` *(NEW v17)* | `amber` | Token block -> gating router -> weighted top-2 beams + pruned dashed idle expert traces | Sparse MoE top-k gating, expert specialization vs. routing collapse (`NeurIPS Oral MoE`) |
+| `hallucination_probe` *(NEW v17)* | `coral` | Linear probe hyperplane + normal vector separating grounded states from hallucination outliers | Linear probe diagnostics, representation truthfulness & hallucination detection (`信`) |
+| `causal_intervention_clamp` *(NEW v17)* | `plum` | Precision caliper clamp locking mediator `h` (`do(h)`), severing upstream `z -×-> h` | Causal activation patching, `do(h)` clamping, mechanistic steering verification (`信`) |
+| `cvd_prism_check` *(NEW v17)* | `teal` | Optical prism dispersing ray into monotonic 4-step luminance colorbar + linear `L*` ramp | Crameri perceptual uniformity & Deuteranopia/Protanopia/Grayscale CVD audit (`雅`) |
+
 ---
 
 ## 2. Three-Tier Scientific Icon Sourcing Workflow (v14)
 
-Always source icons in strict priority order to guarantee **100% pure-vector PDFs, zero network fragility, and authentic non-cartoon print aesthetics** (see also `references/icon-sources-and-tool-comparison.md` for full license and collection benchmarks):
+Use an icon only when it improves recognition, paired with a short label. The three routes are options: native geometric composition may precede online acquisition. Follow the user's network scope and record external source/license details; these choices do not guarantee rendering fidelity. See [semantic review and rendering](semantic-review-and-rendering.md) and `references/icon-sources-and-tool-comparison.md`.
 
-1. **Tier 1 — Local Built-In Library (Default, Zero Network)**: Pick from the **`131` icons in `scripts/icon_library.py`**. Prefer **Category 10 (`V14_NEW_ICONS`)** for new OSDI/SIGMOD/VLDB/MLSys architecture figures — they natively match `get_academic_print_style()` (`0.85–1.05 px` dark charcoal ink, `rx=0`).
-2. **Tier 2 — Open-Source Fine-Line SVG Fetcher (`scripts/fetch_iconify_svg.py`)**: When a specialized domain symbol is absent from Tier 1, fetch and sanitize pure-vector SVGs from Iconify (`590,000+` open-source icons across `carbon`, `ph` thin/light, `lucide`, `tabler`, `eos-icons`, `mdi`):
+1. **Tier 1 — Local Built-In Library (Default, Zero Network)**: Pick from the **`143` icons in `scripts/icon_library.py`**. Prefer **Category 10 (`V14_NEW_ICONS`)** and **Category 11 (`V17_NEW_ICONS`)** for new OSDI/SIGMOD/VLDB/MLSys/NeurIPS/Nature architecture & cognitive figures — they natively match `get_academic_print_style()` (`0.85–1.05 px` dark charcoal ink, `rx=0`).
+2. **Tier 2 — Optional Open-Source SVG Acquisition (`scripts/fetch_iconify_svg.py`)**: If no suitable local icon or simple native composition exists, search/fetch within the user's scope and retain source/license records. The following commands are examples, not automatic actions; private manuscript upload is unnecessary:
    ```bash
    # Search fine-line engineering collections (defaults to carbon,ph,lucide,tabler)
    python3 scripts/fetch_iconify_svg.py --search "cpu" --prefix carbon,ph,lucide,tabler,mdi --limit 8
@@ -208,7 +227,9 @@ Always source icons in strict priority order to guarantee **100% pure-vector PDF
    - **Zero external dependencies**: pure Python 3 stdlib (`urllib`, `json`, `xml.etree.ElementTree`, `base64`).
    - **Offline-resilient**: if offline or blocked, exits with code `2` and prints keyword-matched local `icon_library.py` alternatives + `make_stacked_layer_svg` guidance.
    - **Pass directly into `DrawioBuilder`**: `resolve_icon_svg(...)` accepts the raw sanitized SVG string returned by `fetch_iconify_svg(...)` directly as `icon=<svg_str>` on `add_icon`, `add_icon_tile`, and `add_stacked_module`!
-3. **Tier 3 — Parametric Stack Synthesizer (`make_stacked_layer_svg`)**: When you need a custom 2–4 layer stacked plate or isometric slice offline, compose it directly with `make_stacked_layer_svg(layers=2..4, shape="rect"|"iso", accent=..., header_bar=..., inner_svg=..., badge_svg=...)` (see Section 4 below).
+3. **Tier 3 — Local Native Composition and Stack Synthesis**: May precede Tier 2. Build a small graph/network from nodes and edges, vector data from a grid, or a device/storage symbol from a few native shapes; group parts that must move together. Use `add_stacked_module(...)` for layers or replicas. `make_stacked_layer_svg(layers=2..4, shape="rect"|"iso", ...)` remains an SVG alternative (see Section 4), not the only fallback. A stack does not imply execution order.
+
+An SVG embedded with `add_icon` is a scalable image cell whose internal paths are not separately editable native draw.io cells. Choose native geometry when individual elements must be edited or connected.
 
 ---
 
@@ -236,15 +257,16 @@ Choose the **exact sizing tier and wrapper style** by semantic role (preferring 
 
 ```python
 from icon_library import (
-    ICON_CATALOG,           # Dict[str, Tuple[category, default_accent, short_label]] (131 icons)
+    ICON_CATALOG,           # Dict[str, Tuple[category, default_accent, short_label]] (143 icons)
     ICON_META,              # Alias for ICON_CATALOG
     V14_NEW_ICONS,          # Tuple of 20 v14 fine-line academic-print scientific icon names
-    ICON_CATEGORIES,        # List[str] of all 10 categories in gallery display order
+    V17_NEW_ICONS,          # Tuple of 12 v17 fine-line AI mechanism & neuro-cognitive icon names
+    ICON_CATEGORIES,        # List[str] of all 11 categories in gallery display order
     ICON_CATEGORY_META,     # Dict[str, Tuple[header_accent, representative_icon]]
     list_icons,             # list_icons(category=None) -> List[str]
     render_icon,            # render_icon(name, accent=None) -> pure-vector 32x32 SVG string
     make_stacked_layer_svg, # Parametric 2-4 layer offset rect/iso pure-vector stack synthesizer
-    build_default_icons,    # Dict[str, str] for all 131 icons in active paper theme
+    build_default_icons,    # Dict[str, str] for all 143 icons in active paper theme
 )
 
 from fetch_iconify_svg import (

@@ -1,4 +1,4 @@
-# Top-Conference Experimental Result Plot Standards (v11 — Whole-Paper Zero-Contrast-Shock)
+# Top-Conference Experimental, Statistical, Manifold, Cortical & Medium-Adaptive Plot Standards (v17 — 信·达·雅)
 
 Empirically calibrated against **61 published SIGMOD & VLDB experimental evaluation plots** across 14 papers (`RetroInfer` VLDB'26, `PDX` SIGMOD'25, `LeCo` SIGMOD'24, `BtrBlocks` SIGMOD'23, `ALP` SIGMOD'24, `FastLanes` VLDB'25, `RaBitQ` SIGMOD'24, `PQCache` SIGMOD'25, `GPUJoins` SIGMOD'25, `GTS` SIGMOD'24, `Starling` SIGMOD'24, and SIGMOD E&A benchmarks), powered by the **v11 single-source-of-truth whole-paper theme engine** ([palette_themes.py](../scripts/palette_themes.py), [color-themes.md](./color-themes.md), visual gallery [../examples/theme_gallery.png](../examples/theme_gallery.png)).
 
@@ -69,3 +69,132 @@ Never rely on color alone to distinguish your proposed method or a critical phas
      - `top_asymmetry_frac <= 0.075` (zero asymmetric multi-row legend void band),
      - `max_dead_rect_frac <= 0.095` (zero large contiguous interior empty sky),
      - `empty_tile_frac <= 0.25` (`< 1%` ink) and `low_ink_tile_frac <= 0.30` (`< 2%` ink) across all `6×12` interior macro-tiles (line-plot safe while catching dead quadrants).
+
+---
+
+## 4. v17 「信」 Statistical & Manifold Projection Faithfulness (`exp_plot_toolkit.py`)
+
+### 4.1 Unmasking Hidden Distributions & Paired Trajectories (*Weissgerber et al., PLOS Biology 2015*)
+Naked `Mean ± SE` bar charts routinely conceal **outliers, bimodal sub-populations, heavy skew, tiny/unequal sample sizes ($n$), and discordant paired regressions** that share identical bar heights:
+
+1. **Independent / Group Distributions → `plot_raincloud_or_dot_box`**:
+   ```python
+   from exp_plot_toolkit import plot_raincloud_or_dot_box
+
+   summary = plot_raincloud_or_dot_box(
+       ax,
+       data_dict={"Baseline": base_vals, "Ablation": abl_vals, "Ours": ours_vals},
+       palette=None,               # Defaults to active theme get_series_cycle() (or pass list/dict/"okabe_ito")
+       show_half_violin=True,      # Automatically suppressed for tiny n < 4 so density is never fabricated!
+       show_box=True,              # Slim Q1-Q3 IQR box + bold median rule + hollow mean diamond
+       show_dots=True,             # Raw jittered observations with crisp white halos
+       jitter=0.11,
+       orientation="vertical",     # Also supports "horizontal"
+       seed=42,
+       annotate_n=True,            # Appends "(n=K)" to category tick labels
+   )
+   ```
+2. **Paired Before-vs-After / Multi-Task Ablations / Causal Interventions → `plot_paired_slopegraph`**:
+   - Whenever the same tasks, subjects, or cortical parcels are evaluated under two conditions (e.g., `Baseline` vs. `Ours`, or `Pre-Clamp` vs. `Causal Clamp` in NeuroCogMap Fig. 3), plot paired trajectories so readers immediately see whether improvement is universal or driven by a subset:
+   ```python
+   from exp_plot_toolkit import plot_paired_slopegraph
+
+   slope_rep = plot_paired_slopegraph(
+       ax,
+       before=baseline_scores,
+       after=ours_scores,
+       labels=["MMLU", "GSM8K", "HumanEval", "MATH", "SQL", "BioQA"],
+       cond_names=("Baseline", "Ours"),
+       highlight_direction=True,   # Concordant gains = solid primary blue; regressions = dashed crimson!
+       show_summary=True,          # Outward-offset bold group Mean ± SE trajectory
+       higher_is_better=True,      # Set False for latency / hallucination-rate reduction
+   )
+   ```
+
+### 4.2 Honest Nonlinear Embedding & MoE Specialization Manifolds (*Wattenberg et al., Distill 2016*)
+Nonlinear manifold projections (t-SNE, UMAP) distort global Euclidean distances, equalize apparent cluster areas, and fragment or collapse clusters at extreme perplexities:
+- **Never display fake numeric coordinate ticks (`-40..40`)** on t-SNE/UMAP axes.
+- **Show multi-perplexity diagnostics (`perp = 5, 30, 100`) or matched Before-vs-After training panels** side-by-side with smooth pure-vector 2D KDE iso-density contours:
+  ```python
+  from exp_plot_toolkit import plot_embedding_manifold_grid
+
+  emb_rep = plot_embedding_manifold_grid(
+      axes=[ax1, ax2, ax3],
+      embeddings_dict={"perp = 5": xy_p5, "perp = 30": xy_p30, "perp = 100": xy_p100},
+      cluster_labels=expert_ids,       # Shared 1D labels OR dict {panel_name: panel_labels}
+      palette="okabe_ito",             # 8-class CVD-safe qualitative palette
+      add_kde_contours=True,           # Pure-vector 2D Gaussian KDE iso-contours (0 raster!)
+      show_axes_frame=True,            # Clean de-ticked Distill-style manifold frame
+      metric_badges=["Fragmented", "Silh = 0.74", "Collapsed"],  # Auto-placed in emptiest corner!
+  )
+  ```
+
+---
+
+## 5. Pure-Vector Similarity Matrices & Anatomical Cortical Maps (`0`-Raster Law)
+
+> [!CAUTION]
+> **Matplotlib Raster Trap**: In Matplotlib 3.9+, `ax.imshow(...)` and default `fig.colorbar(...)` (`cb.solids`) emit raster `/Subtype /Image` streams in PDF and `<image>` bitmaps in SVG, violating the 100% pure-vector gate! Both primitives below use `pcolormesh(..., shading="flat", rasterized=False)` and pure-vector `PathPatch` geometry to guarantee **`0` raster objects in both `.pdf` and `.svg`**.
+
+### 5.1 Block-Partitioned RSA & Contrastive Diagonal Matrices (`plot_similarity_matrix`)
+Supports **NeuroCogMap Fig. 5** block-bracketed Representational Similarity Analysis (full square or `lower_triangle_only=True`) and **CLIP Fig. 1** $N \times N$ diagonal contrastive inner-product matrices using Crameri zero-centered diverging colormaps (`"vik"`, `"roma"`, `"broc"`):
+```python
+from exp_plot_toolkit import plot_similarity_matrix
+
+mat_rep = plot_similarity_matrix(
+    ax,
+    matrix=rsa_matrix,
+    row_labels=None,
+    col_labels=None,
+    cmap="vik",                        # Auto-centers vmin=-abs_max, vmax=+abs_max around 0.0 pivot!
+    vmin=None,
+    vmax=None,
+    group_spans=[(0, 4, "PFC"), (4, 8, "Temp"), (8, 12, "DMN")],  # Diagonal module blocks + left brackets
+    highlight_diagonal=False,          # Set True for CLIP N×N positive-pair diagonal emphasis
+    annotate_cells=False,              # Luminance-adaptive white/charcoal cell text when True
+    cbar_label="RSA Similarity (r)",   # 96-step 100% pure-vector colorbar
+    lower_triangle_only=False,         # Set True for NeuroCogMap Fig. 5e lower-triangular RSA layout
+)
+```
+
+### 5.2 Pure-Vector Anatomical Human Cortical Parcel Maps (`plot_cortical_or_functional_map`)
+Renders smooth $C^1$ Catmull-Rom anatomical human cerebral hemispheres (`view="lateral"` with Sylvian fissure, Central sulcus, and 7 seamless lobe/sensorimotor parcels; `view="medial"` with Corpus Callosum, Thalamus, Calcarine sulcus, and 6 medial/limbic parcels; `hemisphere="LH"|"RH"`) clipped strictly to the pial silhouette with `0.00 px` spillover and `0` raster pixels:
+```python
+from exp_plot_toolkit import plot_cortical_or_functional_map
+
+cort_rep = plot_cortical_or_functional_map(
+    ax,
+    region_scores={
+        "Prefrontal": 0.44, "Frontal": 0.38, "Motor": 0.16, "Sensory": 0.19,
+        "Parietal": 0.41, "Temporal": 0.46, "Occipital": 0.12, "Limbic": 0.35,
+    },                                 # Also resolves Yeo-7 network names (Default, Cont, DorsAttn, SalVentAttn, SomMot, Vis)
+    view="lateral",                    # "lateral" or "medial"
+    cmap="batlow",                     # Any Crameri SCIENTIFIC_COLORMAPS name
+    vmin=0.08,
+    vmax=0.50,
+    parcel_labels=True,
+    title="LH Lateral Alignment (r)",  # Placed via in-frame ax.text (never violates bottom-subcaption law!)
+    hemisphere="LH",                   # "LH" or "RH"
+    show_colorbar=True,
+    cbar_label="Pearson r",
+)
+```
+
+---
+
+## 6. v17 「达」 Perceptual Area Honesty & Medium Adaptation (Paper vs. Talk vs. Mobile)
+
+1. **Bubble Area Honesty (*Rougier et al. 2014, Rule 6 / Fig. 6*)**:
+   - Human vision judges circle magnitude by **area**, not radius. Scaling radius linearly with value exaggerates ratios quadratically (`10×` parameter count looks `100×` larger!). Always compute Matplotlib scatter `s` (`pt^2`) via `encode_bubble_area`:
+     ```python
+     from exp_plot_toolkit import encode_bubble_area
+     areas = encode_bubble_area(param_billions, min_area=24.0, max_area=300.0)
+     ax.scatter(latency_ms, accuracy_pct, s=areas, c=EXP_PALETTE["ours_primary"], edgecolors="#FFFFFF", lw=0.7)
+     ```
+2. **Medium Adaptation (*Rougier Fig. 3* — Journal Print vs. Oral Slide vs. `390 px` Mobile Feed)**:
+   - Never copy-paste a dense 4-panel `6.5 pt` journal figure directly onto an oral slide or WeChat/X mobile post. Use `apply_medium_style` to scale typography, line weights, marker areas, spine weights, and grid restraint idempotently:
+     ```python
+     from exp_plot_toolkit import apply_medium_style
+     prof = apply_medium_style(fig, axes=None, medium="talk")  # "paper" | "talk" | "poster" | "social_mobile"
+     ```
+   - For `"talk"` and `"social_mobile"`, pair `apply_medium_style` with **progressive focus**: decompose dense multi-panel composites into single-takeaway views (`<= 16–18` words per panel, `<= 2–3` highlighted series, direct curve-end labels instead of multi-row legends).

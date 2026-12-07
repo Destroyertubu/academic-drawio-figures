@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """
-palette_themes.py (v12) — Single-Source-of-Truth Unified Whole-Paper Color Engine
-with Strict 2-Hue Single-Diagram Presets & Perceptual Hue-Sector Classifier
-for `academic-drawio-figures`.
+palette_themes.py (v17) — Single-Source-of-Truth Unified Whole-Paper Color Engine,
+Crameri Perceptually Uniform Scientific Colormaps, CVD/Luminance Auditor &
+Rougier Medium-Adaptive Profiles for `academic-drawio-figures` (信·达·雅).
 
 Guarantees zero jarring contrast shocks between Draw.io architecture diagrams,
 111 Morandi duotone SVG icons, and Matplotlib experimental result plots by deriving
@@ -40,10 +40,11 @@ Usage:
 from __future__ import annotations
 
 import colorsys
+import math
 import os
 import statistics
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 # ==============================================================================
 # COLOR MATH: PERCEPTUALLY SMOOTH 6-STOP TONAL RAMP GENERATOR (HSL -> HEX)
@@ -809,6 +810,721 @@ def audit_paper_color_harmony(
         "contrast_shock_warning": sat_span > 0.44 or len(neon_outliers) > 0,
         "per_figure": per_fig,
     }
+
+
+# ==============================================================================
+# v17 「雅」 CRAMERI SCIENTIFIC COLORMAPS, CVD SIMULATOR & LUMINANCE AUDITOR
+# + 「达」 ROUGIER MEDIUM-ADAPTIVE PROFILES (Paper vs. Talk vs. Poster vs. Mobile)
+# ==============================================================================
+
+SCIENTIFIC_COLORMAPS: Dict[str, Dict[str, Any]] = {
+    # ---- Sequential (CIE L* strictly monotonic, 100% print-grayscale & CVD safe) ----
+    "batlow": {
+        "name": "batlow",
+        "kind": "sequential",
+        "cvd_safe": True,
+        "grayscale_monotonic": True,
+        "pivot": None,
+        "description": "Crameri flagship universal scientific sequential map (deep navy -> teal -> olive-gold -> soft rose-cream).",
+        "stops": [
+            "#011959", "#0B275C", "#11345F", "#124262", "#1C4F62", "#255C61",
+            "#2B6A5F", "#3D7559", "#527E50", "#648846", "#7C9040", "#9C9643",
+            "#BB9B46", "#D8A151", "#EBB27B", "#FAC7A9", "#FDE9E4",
+        ],
+    },
+    "lipari": {
+        "name": "lipari",
+        "kind": "sequential",
+        "cvd_safe": True,
+        "grayscale_monotonic": True,
+        "pivot": None,
+        "description": "Crameri warm sequential map for feature attribution, Grad-CAM & SAE activation intensity.",
+        "stops": [
+            "#031326", "#0A1E36", "#122846", "#1B3357", "#2A3D63", "#3F466A",
+            "#525071", "#635979", "#7B6077", "#926773", "#A96D6F", "#BE756C",
+            "#CF8970", "#E19D74", "#F0B381", "#F9D2AD", "#FDF1DA",
+        ],
+    },
+    "navia": {
+        "name": "navia",
+        "kind": "sequential",
+        "cvd_safe": True,
+        "grayscale_monotonic": True,
+        "pivot": None,
+        "description": "Crameri oceanic-jade sequential map for cortical functional alignment & spatial probability density.",
+        "stops": [
+            "#031326", "#061F37", "#0A2B48", "#0E375B", "#12446E", "#185079",
+            "#1D5D84", "#216A8F", "#26779A", "#37859B", "#44939B", "#4FA19C",
+            "#59B09C", "#83C4A4", "#A8D8AD", "#CEEAC7", "#F5FBEF",
+        ],
+    },
+    "lajolla": {
+        "name": "lajolla",
+        "kind": "sequential",
+        "cvd_safe": True,
+        "grayscale_monotonic": True,
+        "pivot": None,
+        "description": "Crameri light-to-dark ochre-terracotta sequential map anchored on pale cream for white paper backgrounds.",
+        "stops": [
+            "#FCF8E8", "#FBEFCC", "#F9E6B0", "#F6DE94", "#F2CD7F", "#EEBA6B",
+            "#E9A759", "#E29549", "#D68143", "#CB6E3D", "#BF5A37", "#AB4932",
+            "#923B2E", "#7A2D29", "#5D2122", "#3A1819", "#1A0C0F",
+        ],
+    },
+    "oslo": {
+        "name": "oslo",
+        "kind": "sequential",
+        "cvd_safe": True,
+        "grayscale_monotonic": True,
+        "pivot": None,
+        "description": "Crameri crisp fjord-blue monochromatic sequential map with ultra-wide CIE L* dynamic range.",
+        "stops": [
+            "#03060C", "#0E131F", "#111C30", "#122442", "#112D55", "#173965",
+            "#1E4576", "#245187", "#2B5E98", "#406DA4", "#527DB1", "#638DBD",
+            "#749ECA", "#96B5D7", "#B6CCE5", "#D7E3F1", "#F7FAFD",
+        ],
+    },
+
+    # ---- Diverging (strict neutral pivot at t = 0.5, symmetric CIE L* arms, CVD-safe) ----
+    "vik": {
+        "name": "vik",
+        "kind": "diverging",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": 0.5,
+        "description": "Crameri flagship light-centered blue <-> ivory <-> rust-ochre diverging map for zero-centered correlations & RSA matrices.",
+        "stops": [
+            "#121E6A", "#25377E", "#335193", "#416CA8", "#4D87BE", "#78A0CA",
+            "#A2B9D3", "#C9D2DD", "#EFECE6", "#E9CBB9", "#DFAB8D", "#D28C62",
+            "#C16E3D", "#A5542C", "#8A3B1C", "#70230D", "#540A00",
+        ],
+    },
+    "roma": {
+        "name": "roma",
+        "kind": "diverging",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": 0.5,
+        "description": "Crameri CVD-safe earth-ochre <-> cream <-> cerulean diverging replacement for spectral/RdYlBu maps.",
+        "stops": [
+            "#6A1200", "#822D08", "#984817", "#AE6226", "#C37C36", "#D3985C",
+            "#E0B586", "#EBD2B1", "#F3F1DE", "#CAD9D2", "#A0C3C7", "#74ADBC",
+            "#4696B1", "#3E7AA7", "#335F9C", "#234592", "#022B87",
+        ],
+    },
+    "broc": {
+        "name": "broc",
+        "kind": "diverging",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": 0.5,
+        "description": "Crameri editorial Prussian-blue <-> stone <-> olive-moss diverging map for difference/ablation matrices.",
+        "stops": [
+            "#202A5C", "#344072", "#47588A", "#5B70A2", "#6F89BA", "#8FA2C8",
+            "#B0BCD5", "#D1D6E1", "#F2F2EE", "#D7D7C2", "#BDBE97", "#A2A66F",
+            "#888E4A", "#6F7538", "#575E26", "#404716", "#2B3103",
+        ],
+    },
+    "berlin": {
+        "name": "berlin",
+        "kind": "diverging",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": 0.5,
+        "description": "Crameri dark-centered sky-blue <-> charcoal <-> coral-peach symmetric V-profile diverging map.",
+        "stops": [
+            "#9EB7FD", "#83A0E9", "#6B8AD2", "#5275BB", "#3860A4", "#314C80",
+            "#2B385A", "#222637", "#141215", "#37211F", "#592D26", "#7C382E",
+            "#9E4638", "#B45C4E", "#CB7366", "#E28A7F", "#F9A298",
+        ],
+    },
+
+    # ---- Cyclic (exact seamless endpoint wrap stops[0] == stops[-1], periodic L*) ----
+    "romao": {
+        "name": "romao",
+        "kind": "cyclic",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": None,
+        "description": "Crameri seamless cyclic phase/orientation colormap wrapping smoothly across [0, 2pi].",
+        "stops": [
+            "#3C2967", "#424279", "#455B8C", "#45759E", "#418FB1", "#71A4B5",
+            "#96BAB9", "#B9D1BC", "#DDEAC1", "#D8CA9D", "#D3AD7C", "#CB905D",
+            "#C0733E", "#A25F4B", "#844B56", "#63395F", "#3C2967",
+        ],
+    },
+
+    # ---- Categorical (staggered-luminance CVD-universal qualitative palettes) ----
+    "okabe_ito": {
+        "name": "okabe_ito",
+        "kind": "categorical",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": None,
+        "description": "Okabe & Ito (2008) 8-class CVD-universal qualitative palette for discrete clusters, experts & methods.",
+        "stops": [
+            "#0072B2", "#D55E00", "#009E73", "#CC79A7",
+            "#E69F00", "#56B4E9", "#F0E442", "#2B3038",
+        ],
+    },
+    "brewer_qual_calm": {
+        "name": "brewer_qual_calm",
+        "kind": "categorical",
+        "cvd_safe": True,
+        "grayscale_monotonic": False,
+        "pivot": None,
+        "description": "Muted 8-class editorial qualitative palette with staggered CIE L* and full CVD distinguishability.",
+        "stops": [
+            "#235789", "#D97941", "#1B7F6B", "#E8C56B",
+            "#B56595", "#7BB6D9", "#8E3524", "#232830",
+        ],
+    },
+}
+
+# Expose `"colors"` alias alongside `"stops"` on every entry for ergonomic access
+for _cm_spec in SCIENTIFIC_COLORMAPS.values():
+    _cm_spec["colors"] = list(_cm_spec["stops"])
+
+# Built-in reference stops for notorious non-uniform colormaps so pure-Python CVD/luminance audits
+# can evaluate `"jet"`, `"rainbow"`, and `"RdYlGn"` even without importing Matplotlib!
+_LEGACY_REFERENCE_STOPS: Dict[str, List[str]] = {
+    "jet": [
+        "#000080", "#0000C8", "#0019FF", "#0069FF", "#00B9FF", "#16FFE1",
+        "#5AFF9D", "#9DFF5A", "#E1FF16", "#FFC400", "#FF7800", "#FF2C00",
+        "#DF0000", "#980000", "#800000",
+    ],
+    "rainbow": [
+        "#8000FF", "#4062FA", "#00B5EB", "#20E9CF", "#60FCA9", "#A0FA7A",
+        "#E0DE44", "#FFAC28", "#FF6214", "#FF0000",
+    ],
+    "rdylgn": [
+        "#A50026", "#D73027", "#F46D43", "#FDAE61", "#FEE08B", "#FFFFBF",
+        "#D9EF8B", "#A6D96A", "#66BD63", "#1A9850", "#006837",
+    ],
+}
+
+
+def _resolve_scientific_stops(name: str, reverse: bool = False) -> Tuple[str, Dict[str, Any], List[str]]:
+    raw_key = name.strip()
+    is_rev = bool(reverse)
+    base_key = raw_key
+    if base_key not in SCIENTIFIC_COLORMAPS and base_key.endswith("_r") and base_key[:-2] in SCIENTIFIC_COLORMAPS:
+        base_key = base_key[:-2]
+        is_rev = not is_rev
+    if base_key not in SCIENTIFIC_COLORMAPS:
+        raise ValueError(
+            f"Unknown scientific colormap '{name}'. Available: {', '.join(SCIENTIFIC_COLORMAPS.keys())} (plus '*_r' reversed variants)."
+        )
+    spec = SCIENTIFIC_COLORMAPS[base_key]
+    stops = list(reversed(spec["stops"])) if is_rev else list(spec["stops"])
+    out_name = f"{base_key}_r" if is_rev else base_key
+    return out_name, spec, stops
+
+
+def sample_scientific_cmap(name: str, t: float) -> str:
+    """
+    Interpolate `#RRGGBB` at `t in [0.0, 1.0]` from a `SCIENTIFIC_COLORMAPS` entry
+    (supports `*_r` reversed names) with ZERO Matplotlib dependency so `drawio_toolkit.py`
+    and SVG builders can sample stepped colorbar cells directly.
+    """
+    _, spec, stops = _resolve_scientific_stops(name)
+    tc = max(0.0, min(1.0, float(t)))
+    n = len(stops)
+    if n == 1:
+        return stops[0]
+    if spec["kind"] == "categorical":
+        idx = min(n - 1, int(tc * n))
+        return stops[idx]
+    pos = tc * (n - 1)
+    i = min(n - 2, int(pos))
+    frac = pos - i
+    r0, g0, b0 = _hex_rgb(stops[i])
+    r1, g1, b1 = _hex_rgb(stops[i + 1])
+    r = r0 + frac * (r1 - r0)
+    g = g0 + frac * (g1 - g0)
+    b = b0 + frac * (b1 - b0)
+    return f"#{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}"
+
+
+def get_scientific_cmap(name: str, n_bins: int = 256, reverse: bool = False):
+    """
+    Return a Matplotlib `Colormap` (`LinearSegmentedColormap` for sequential/diverging/cyclic,
+    `ListedColormap` for categorical) for any colormap in `SCIENTIFIC_COLORMAPS` (or `*_r`).
+    """
+    import matplotlib.colors as mcolors
+
+    cmap_name, spec, stops = _resolve_scientific_stops(name, reverse=reverse)
+    if spec["kind"] == "categorical":
+        return mcolors.ListedColormap(stops, name=cmap_name)
+    return mcolors.LinearSegmentedColormap.from_list(cmap_name, stops, N=int(n_bins))
+
+
+def recommend_colormap(
+    data_kind: str = "sequential",
+    has_zero_pivot: bool = False,
+    cyclic: bool = False,
+    n_categories: int = 0,
+    print_grayscale_safe: bool = True,
+) -> str:
+    """
+    Implement the Crameri / `s-ink.org` scientific colormap decision flowchart:
+      1. Cyclic / phase / angular data (`cyclic=True` or `data_kind='cyclic'`) -> `'romao'`
+      2. Unordered discrete categories (`n_categories > 0` or `data_kind='categorical'`)
+         -> `'okabe_ito'` (or `'brewer_qual_calm'` when > 8 or calm editorial requested)
+      3. Zero-centered / signed diverging data (`has_zero_pivot=True` or `data_kind='diverging'`)
+         -> `'vik'` (default), `'berlin'` (dark background), `'broc'` (earth/ablation), `'roma'`
+      4. Ordered sequential magnitude (`data_kind='sequential'`)
+         -> `'batlow'` (universal scientific default), `'lipari'` (attribution/activation),
+            `'navia'` (cortical/spatial density), `'lajolla'` (light-bg warm), `'oslo'` (monochrome)
+    """
+    dk = (data_kind or "sequential").strip().lower()
+    if cyclic or dk in ("cyclic", "periodic", "phase", "angular", "orientation"):
+        return "romao"
+    if n_categories > 0 or dk in ("categorical", "qualitative", "discrete", "nominal", "classes", "categorical_calm"):
+        if "calm" in dk or n_categories > 8:
+            return "brewer_qual_calm"
+        return "okabe_ito"
+    if has_zero_pivot or dk in ("diverging", "signed", "correlation", "rsa", "difference", "residual", "anomaly"):
+        if "dark" in dk:
+            return "berlin"
+        if "earth" in dk or "ablation" in dk or "broc" in dk:
+            return "broc"
+        if "spectral" in dk or not print_grayscale_safe:
+            return "roma"
+        return "vik"
+    if any(k in dk for k in ("attribution", "gradcam", "heatmap", "activation", "warm")):
+        return "lipari"
+    if any(k in dk for k in ("cortical", "brain", "spatial", "cool", "ocean")):
+        return "navia"
+    if any(k in dk for k in ("light_bg", "paper_warm", "sand")):
+        return "lajolla"
+    if any(k in dk for k in ("mono", "dark", "grayscale")):
+        return "oslo"
+    return "batlow"
+
+
+# Exact IEC 61966-2-1 sRGB <-> Linear RGB & Machado et al. (2009, IEEE TVCG) severity=1.0 dichromacy matrices
+_MACHADO_CVD_MATRICES: Dict[str, Tuple[Tuple[float, float, float], Tuple[float, float, float], Tuple[float, float, float]]] = {
+    "protanopia": (
+        (0.152286, 1.052583, -0.204868),
+        (0.114503, 0.786281,  0.099216),
+        (-0.003882, -0.048116, 1.051998),
+    ),
+    "deuteranopia": (
+        (0.367322, 0.860646, -0.227968),
+        (0.280085, 0.672501,  0.047413),
+        (-0.011820, 0.042940, 0.968881),
+    ),
+    "tritanopia": (
+        (1.255528, -0.076749, -0.178779),
+        (-0.078411, 0.930809,  0.147602),
+        (0.004733,  0.691367,  0.303900),
+    ),
+}
+
+
+def _srgb_to_linear(c: float) -> float:
+    return c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4
+
+
+def _linear_to_srgb(c: float) -> float:
+    cc = max(0.0, min(1.0, c))
+    return 12.92 * cc if cc <= 0.0031308 else 1.055 * (cc ** (1.0 / 2.4)) - 0.055
+
+
+def _rgb_to_cie_lab(r: float, g: float, b: float) -> Tuple[float, float, float]:
+    """Convert sRGB in [0, 1]^3 to CIE 1976 L*a*b* (D65 reference white)."""
+    rl, gl, bl = _srgb_to_linear(r), _srgb_to_linear(g), _srgb_to_linear(b)
+    x = (0.4124564 * rl + 0.3575761 * gl + 0.1804375 * bl) / 0.95047
+    y = (0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl) / 1.00000
+    z = (0.0193339 * rl + 0.1191920 * gl + 0.9503041 * bl) / 1.08883
+
+    def _f(val: float) -> float:
+        return val ** (1.0 / 3.0) if val > 0.008856 else (7.787 * val + 16.0 / 116.0)
+
+    fx, fy, fz = _f(x), _f(y), _f(z)
+    return (116.0 * fy - 16.0, 500.0 * (fx - fy), 200.0 * (fy - fz))
+
+
+def simulate_cvd_hex(hex_color: str, deficiency: str = "deuteranopia") -> str:
+    """
+    Simulate Color-Vision Deficiency or luminance grayscale on `#RRGGBB` via exact
+    sRGB -> linear RGB -> Machado et al. (2009) LMS projection -> sRGB.
+
+    Supported `deficiency`: `'deuteranopia'`, `'protanopia'`, `'tritanopia'`, `'grayscale'`
+    (plus `'normal'` / `'none'`).
+    """
+    r, g, b = _hex_rgb(hex_color)
+    mode = (deficiency or "deuteranopia").strip().lower()
+    alias_map = {
+        "deutan": "deuteranopia",
+        "protan": "protanopia",
+        "tritan": "tritanopia",
+        "gray": "grayscale",
+        "grey": "grayscale",
+        "greyscale": "grayscale",
+        "luminance": "grayscale",
+    }
+    mode = alias_map.get(mode, mode)
+    if mode in ("normal", "none"):
+        return f"#{round(r * 255):02X}{round(g * 255):02X}{round(b * 255):02X}"
+
+    rl, gl, bl = _srgb_to_linear(r), _srgb_to_linear(g), _srgb_to_linear(b)
+    if mode == "grayscale":
+        y = 0.2126729 * rl + 0.7151522 * gl + 0.0721750 * bl
+        gs = _linear_to_srgb(y)
+        b8 = round(gs * 255)
+        return f"#{b8:02X}{b8:02X}{b8:02X}"
+
+    if mode not in _MACHADO_CVD_MATRICES:
+        raise ValueError(
+            f"Unsupported CVD deficiency '{deficiency}'. Choose from: deuteranopia, protanopia, tritanopia, grayscale."
+        )
+    mat = _MACHADO_CVD_MATRICES[mode]
+    nr = _linear_to_srgb(mat[0][0] * rl + mat[0][1] * gl + mat[0][2] * bl)
+    ng = _linear_to_srgb(mat[1][0] * rl + mat[1][1] * gl + mat[1][2] * bl)
+    nb = _linear_to_srgb(mat[2][0] * rl + mat[2][1] * gl + mat[2][2] * bl)
+    return f"#{round(nr * 255):02X}{round(ng * 255):02X}{round(nb * 255):02X}"
+
+
+def _extract_hex_samples(colors_or_cmap: Any, kind: str, n_continuous: int = 65) -> List[str]:
+    """Normalize colormap name, Matplotlib Colormap, or color sequence into `#RRGGBB` samples."""
+    if isinstance(colors_or_cmap, str):
+        nm = colors_or_cmap.strip()
+        base = nm[:-2] if (nm.endswith("_r") and nm[:-2] in SCIENTIFIC_COLORMAPS) else nm
+        if base in SCIENTIFIC_COLORMAPS:
+            spec = SCIENTIFIC_COLORMAPS[base]
+            if kind == "categorical" or spec["kind"] == "categorical":
+                _, _, st = _resolve_scientific_stops(nm)
+                return st
+            return [sample_scientific_cmap(nm, i / float(n_continuous - 1)) for i in range(n_continuous)]
+        low = nm.lower()
+        rev = low.endswith("_r")
+        low_base = low[:-2] if rev else low
+        if low_base in _LEGACY_REFERENCE_STOPS:
+            st = list(reversed(_LEGACY_REFERENCE_STOPS[low_base])) if rev else list(_LEGACY_REFERENCE_STOPS[low_base])
+            return _extract_hex_samples(st, kind=kind, n_continuous=n_continuous)
+        import matplotlib.pyplot as plt
+        cmap_obj = plt.get_cmap(nm)
+        return _extract_hex_samples(cmap_obj, kind=kind, n_continuous=n_continuous)
+
+    if callable(colors_or_cmap):
+        if kind == "categorical" and hasattr(colors_or_cmap, "colors") and len(getattr(colors_or_cmap, "colors")) <= 24:
+            raw_cols = getattr(colors_or_cmap, "colors")
+            return [
+                c if isinstance(c, str) else f"#{round(c[0]*255):02X}{round(c[1]*255):02X}{round(c[2]*255):02X}"
+                for c in raw_cols
+            ]
+        pts = [colors_or_cmap(i / float(n_continuous - 1)) for i in range(n_continuous)]
+        return [f"#{round(c[0]*255):02X}{round(c[1]*255):02X}{round(c[2]*255):02X}" for c in pts]
+
+    seq = list(colors_or_cmap)
+    if not seq:
+        raise ValueError("colors_or_cmap cannot be empty.")
+    hex_seq: List[str] = []
+    for item in seq:
+        if isinstance(item, str):
+            hex_seq.append(item.strip().upper())
+        else:
+            hex_seq.append(f"#{round(item[0]*255):02X}{round(item[1]*255):02X}{round(item[2]*255):02X}")
+    if kind == "categorical":
+        return hex_seq
+    if len(hex_seq) == n_continuous:
+        return hex_seq
+    # Piecewise-linear resample to `n_continuous` points
+    out: List[str] = []
+    m = len(hex_seq)
+    if m == 1:
+        return hex_seq * n_continuous
+    for i in range(n_continuous):
+        pos = (i / float(n_continuous - 1)) * (m - 1)
+        idx = min(m - 2, int(pos))
+        frac = pos - idx
+        r0, g0, b0 = _hex_rgb(hex_seq[idx])
+        r1, g1, b1 = _hex_rgb(hex_seq[idx + 1])
+        out.append(
+            f"#{round((r0 + frac*(r1-r0))*255):02X}{round((g0 + frac*(g1-g0))*255):02X}{round((b0 + frac*(b1-b0))*255):02X}"
+        )
+    return out
+
+
+def audit_colormap_cvd_and_luminance(
+    colors_or_cmap: Any,
+    kind: str = "sequential",
+) -> Dict[str, Any]:
+    """
+    Audit a colormap or discrete palette for Crameri (Nature Comms 2020) perceptual uniformity,
+    CIE L* grayscale monotonicity / diverging V-symmetry, gradient cliffs (vs. jet/rainbow),
+    and Machado CVD pairwise distinguishability across Deuteranopia, Protanopia & Tritanopia.
+    """
+    k = (kind or "sequential").strip().lower()
+    if k == "auto" and isinstance(colors_or_cmap, str):
+        base = colors_or_cmap[:-2] if colors_or_cmap.endswith("_r") else colors_or_cmap
+        k = str(SCIENTIFIC_COLORMAPS.get(base, {}).get("kind", "sequential"))
+
+    n_samples = 65
+    samples = _extract_hex_samples(colors_or_cmap, kind=k, n_continuous=n_samples)
+    labs = [_rgb_to_cie_lab(*_hex_rgb(hx)) for hx in samples]
+    l_stars = [lab[0] for lab in labs]
+
+    l_min = min(l_stars)
+    l_max = max(l_stars)
+    l_span = l_max - l_min
+    mid_idx = len(l_stars) // 2
+    l_mid = l_stars[mid_idx]
+
+    # Step-to-step CIE76 perceptual gradient speed
+    step_des = [math.dist(labs[i], labs[i + 1]) for i in range(len(labs) - 1)] if len(labs) > 1 else [0.0]
+    mean_de = statistics.mean(step_des) if step_des else 0.0
+    med_de = statistics.median(step_des) if step_des else 0.0
+    std_de = statistics.pstdev(step_des) if len(step_des) > 1 else 0.0
+    gradient_cv = (std_de / mean_de) if mean_de > 1e-6 else 0.0
+    gradient_max_over_median = (max(step_des) / med_de) if med_de > 1e-6 else 0.0
+
+    # Luminance monotonicity check
+    dls = [l_stars[i + 1] - l_stars[i] for i in range(len(l_stars) - 1)]
+    non_dec = all(dl >= -0.75 for dl in dls)
+    non_inc = all(dl <= 0.75 for dl in dls)
+    # Cumulative reversal against dominant direction
+    inc_rev = max([0.0] + [-dl for dl in dls])
+    dec_rev = max([0.0] + [dl for dl in dls])
+    max_reversal = min(inc_rev, dec_rev)
+    luminance_monotonic = (non_dec or non_inc) and (l_span >= 42.0 if k == "sequential" else True)
+
+    # Diverging symmetric V / Lambda profile check around pivot t = 0.5
+    left_dls = [l_stars[i + 1] - l_stars[i] for i in range(mid_idx)]
+    right_dls = [l_stars[i + 1] - l_stars[i] for i in range(mid_idx, len(l_stars) - 1)]
+    lambda_arms = all(dl >= -0.85 for dl in left_dls) and all(dl <= 0.85 for dl in right_dls)
+    v_arms = all(dl <= 0.85 for dl in left_dls) and all(dl >= -0.85 for dl in right_dls)
+    arm_sym_diffs = [abs(l_stars[i] - l_stars[len(l_stars) - 1 - i]) for i in range(mid_idx)]
+    arm_symmetry_mae = statistics.mean(arm_sym_diffs) if arm_sym_diffs else 0.0
+    pivot_chroma = math.hypot(labs[mid_idx][1], labs[mid_idx][2])
+    arm_span = abs(l_mid - 0.5 * (l_stars[0] + l_stars[-1]))
+    symmetric_v_profile = (
+        (lambda_arms or v_arms)
+        and arm_symmetry_mae <= 6.0
+        and arm_span >= 35.0
+        and pivot_chroma <= 18.0
+    )
+
+    gradient_cliff_warning = False
+    if k in ("sequential", "diverging", "cyclic"):
+        gradient_cliff_warning = (gradient_max_over_median > 2.45) or (gradient_cv > 0.52)
+
+    # CVD & Grayscale pairwise distinguishability
+    deficiencies = ("deuteranopia", "protanopia", "tritanopia", "grayscale")
+    per_def_min: Dict[str, float] = {}
+    for defn in deficiencies:
+        if k == "categorical":
+            sim_labs = [_rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(c, defn))) for c in samples]
+            if defn == "grayscale":
+                per_def_min[defn] = round(
+                    min(abs(sim_labs[i][0] - sim_labs[j][0]) for i in range(len(sim_labs)) for j in range(i + 1, len(sim_labs))),
+                    2,
+                )
+            else:
+                per_def_min[defn] = round(
+                    min(math.dist(sim_labs[i], sim_labs[j]) for i in range(len(sim_labs)) for j in range(i + 1, len(sim_labs))),
+                    2,
+                )
+        elif k == "diverging":
+            # Opposite-sign symmetric positions (t vs 1-t) share identical luminance, so red-green maps fail CVD!
+            probe_idx = [0, 8, 16, 22]  # t in {0.0, 0.125, 0.25, 0.344}
+            if defn == "grayscale":
+                # In grayscale, each half-arm must be distinct along its monotonic ramp
+                arm_pts = [_rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[idx], defn))) for idx in (0, 11, 22, 32)]
+                per_def_min[defn] = round(
+                    min(math.dist(arm_pts[i], arm_pts[i + 1]) for i in range(len(arm_pts) - 1)),
+                    2,
+                )
+            else:
+                per_def_min[defn] = round(
+                    min(
+                        math.dist(
+                            _rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[idx], defn))),
+                            _rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[len(samples) - 1 - idx], defn))),
+                        )
+                        for idx in probe_idx
+                    ),
+                    2,
+                )
+        elif k == "cyclic":
+            # Opposite phases (t vs t + 0.5) must remain distinguishable under CVD
+            half = (len(samples) - 1) // 2
+            probe_idx = [0, 8, 16, 24]
+            if defn == "grayscale":
+                per_def_min[defn] = round(l_span, 2)
+            else:
+                per_def_min[defn] = round(
+                    min(
+                        math.dist(
+                            _rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[idx], defn))),
+                            _rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[(idx + half) % (len(samples) - 1)], defn))),
+                        )
+                        for idx in probe_idx
+                    ),
+                    2,
+                )
+        else:
+            # Sequential: all sample pairs separated by >= 18.75% of data range (12 of 64 steps) must never collapse!
+            stride = 4
+            grid_idx = list(range(0, len(samples), stride))
+            sim_labs = [_rgb_to_cie_lab(*_hex_rgb(simulate_cvd_hex(samples[idx], defn))) for idx in grid_idx]
+            per_def_min[defn] = round(
+                min(
+                    math.dist(sim_labs[i], sim_labs[j])
+                    for i in range(len(sim_labs))
+                    for j in range(i + 3, len(sim_labs))
+                ),
+                2,
+            )
+
+    min_cvd_delta = min(per_def_min["deuteranopia"], per_def_min["protanopia"], per_def_min["tritanopia"])
+
+    warnings: List[str] = []
+    if k == "sequential":
+        if not luminance_monotonic:
+            warnings.append(f"non_monotonic_luminance(max_step_reversal={max_reversal:.2f},span={l_span:.1f})")
+        if per_def_min["grayscale"] < 8.0:
+            warnings.append(f"grayscale_ambiguity(min_gray_delta={per_def_min['grayscale']:.2f}<8.0)")
+        if gradient_cliff_warning:
+            warnings.append(f"gradient_cliff_distortion(max_over_med={gradient_max_over_median:.2f},cv={gradient_cv:.2f})")
+        if min_cvd_delta < 10.0:
+            warnings.append(f"cvd_indistinguishable(min_cvd_delta={min_cvd_delta:.2f}<10.0)")
+    elif k == "diverging":
+        if not symmetric_v_profile:
+            warnings.append(
+                f"asymmetric_or_non_neutral_diverging(sym_mae={arm_symmetry_mae:.2f},pivot_chroma={pivot_chroma:.2f},arm_span={arm_span:.1f})"
+            )
+        if gradient_cliff_warning:
+            warnings.append(f"gradient_cliff_distortion(max_over_med={gradient_max_over_median:.2f},cv={gradient_cv:.2f})")
+        if min_cvd_delta < 14.0:
+            warnings.append(f"cvd_opposite_arm_collapse(min_cvd_delta={min_cvd_delta:.2f}<14.0)")
+    elif k == "cyclic":
+        wrap_delta = math.dist(labs[0], labs[-1])
+        if wrap_delta > 3.5:
+            warnings.append(f"cyclic_endpoint_seam(wrap_delta={wrap_delta:.2f}>3.5)")
+        if gradient_cliff_warning:
+            warnings.append(f"gradient_cliff_distortion(max_over_med={gradient_max_over_median:.2f},cv={gradient_cv:.2f})")
+        if min_cvd_delta < 14.0:
+            warnings.append(f"cvd_phase_collapse(min_cvd_delta={min_cvd_delta:.2f}<14.0)")
+    elif k == "categorical":
+        if min_cvd_delta < 12.0:
+            warnings.append(f"cvd_category_collision(min_cvd_delta={min_cvd_delta:.2f}<12.0)")
+    else:
+        raise ValueError(f"Unknown colormap kind '{kind}'. Expected sequential, diverging, cyclic, or categorical.")
+
+    return {
+        "passed": len(warnings) == 0,
+        "kind": k,
+        "n_samples": len(samples),
+        "luminance_monotonic": luminance_monotonic,
+        "symmetric_v_profile": symmetric_v_profile,
+        "diverging_center": ("light" if l_mid > 0.5 * (l_stars[0] + l_stars[-1]) else "dark") if k == "diverging" else None,
+        "arm_symmetry_mae": round(arm_symmetry_mae, 2),
+        "pivot_chroma": round(pivot_chroma, 2),
+        "gradient_cliff_warning": gradient_cliff_warning,
+        "gradient_cv": round(gradient_cv, 3),
+        "gradient_max_over_median": round(gradient_max_over_median, 3),
+        "min_cvd_delta": round(min_cvd_delta, 2),
+        "per_deficiency_min_delta": per_def_min,
+        "l_star_min": round(l_min, 2),
+        "l_star_max": round(l_max, 2),
+        "l_star_span": round(l_span, 2),
+        "l_star_midpoint": round(l_mid, 2),
+        "l_star_profile": [round(v, 2) for v in l_stars],
+        "warnings": warnings,
+    }
+
+
+_MEDIUM_PROFILES: Dict[str, Dict[str, Any]] = {
+    "paper": {
+        "medium": "paper",
+        "font_scale": 1.00,
+        "stroke_scale": 1.00,
+        "marker_scale": 1.00,
+        "spine_lw": 0.78,
+        "grid_alpha": 0.80,
+        "min_pt": 5.8,
+        "target_body_pt": 7.0,
+        "max_words_per_panel": 45,
+        "max_series_highlighted": 6,
+        "progressive_focus": False,
+        "direct_line_labels": False,
+        "aspect_hint": "two_col_7.0in_or_one_col_3.33in",
+        "description": "Journal & conference print/PDF reading (high self-paced information density, 6.0-8.5 pt).",
+    },
+    "talk": {
+        "medium": "talk",
+        "font_scale": 1.45,
+        "stroke_scale": 1.45,
+        "marker_scale": 1.35,
+        "spine_lw": 1.15,
+        "grid_alpha": 0.35,
+        "min_pt": 10.0,
+        "target_body_pt": 11.5,
+        "max_words_per_panel": 16,
+        "max_series_highlighted": 2,
+        "progressive_focus": True,
+        "direct_line_labels": True,
+        "aspect_hint": "widescreen_16_9_progressive_reveal",
+        "description": "Oral talk projection (Rougier Rule 2 Fig. 3: bold strokes, direct curve labels, 1 takeaway per slide).",
+    },
+    "poster": {
+        "medium": "poster",
+        "font_scale": 1.72,
+        "stroke_scale": 1.60,
+        "marker_scale": 1.50,
+        "spine_lw": 1.30,
+        "grid_alpha": 0.48,
+        "min_pt": 12.0,
+        "target_body_pt": 14.5,
+        "max_words_per_panel": 24,
+        "max_series_highlighted": 4,
+        "progressive_focus": False,
+        "direct_line_labels": True,
+        "aspect_hint": "poster_card_4_3_2m_viewing",
+        "description": "Conference poster walk-by legibility at 1.5-2.0 m viewing distance.",
+    },
+    "social_mobile": {
+        "medium": "social_mobile",
+        "font_scale": 1.38,
+        "stroke_scale": 1.36,
+        "marker_scale": 1.30,
+        "spine_lw": 1.05,
+        "grid_alpha": 0.40,
+        "min_pt": 9.5,
+        "target_body_pt": 10.8,
+        "max_words_per_panel": 18,
+        "max_series_highlighted": 3,
+        "progressive_focus": True,
+        "direct_line_labels": True,
+        "aspect_hint": "mobile_feed_390px_4_3_or_1_1",
+        "description": "WeChat / X / LinkedIn mobile feed card (legible without pinch-zoom on a 390 px screen).",
+    },
+}
+
+
+def get_medium_profile(medium: str = "paper") -> Dict[str, Any]:
+    """
+    Return the Rougier (*Ten Simple Rules* Fig. 3) + mobile-feed adaptation profile
+    for `medium` in `('paper', 'talk', 'poster', 'social_mobile')`.
+    """
+    key = (medium or "paper").strip().lower()
+    aliases = {
+        "journal": "paper",
+        "print": "paper",
+        "slide": "talk",
+        "oral": "talk",
+        "presentation": "talk",
+        "mobile": "social_mobile",
+        "wechat": "social_mobile",
+        "tweet": "social_mobile",
+    }
+    key = aliases.get(key, key)
+    if key not in _MEDIUM_PROFILES:
+        raise ValueError(f"Unknown medium '{medium}'. Choose from: {', '.join(_MEDIUM_PROFILES.keys())}.")
+    return dict(_MEDIUM_PROFILES[key])
 
 
 if __name__ == "__main__":

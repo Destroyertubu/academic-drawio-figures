@@ -116,18 +116,18 @@ Ranked by visual impact observed across the 30 accepted papers vs 5 Draw.io cont
 
 ### 4.1 Empirically Calibrated `academic_print` Default Style Table
 
-Use these exact defaults in `drawio_toolkit.py` (`get_academic_print_style()`, `add_box()`, `add_stacked_module()`, `add_borderless_zone()`, `add_clean_section_header()`, `add_edge()`):
+Use these exact defaults in `drawio_toolkit.py` (`get_academic_print_style()`, `add_boundary_frame()`, `add_box()`, `add_stacked_module()`, `add_borderless_zone()`, `add_clean_section_header()`, `add_edge()`):
 
-| Style Parameter | Legacy Cartoon Default (`ex1–ex3`, old `fig2/3`) | **Calibrated `academic_print` Default (OSDI/VLDB)** | Calibration Anchor (`N=30`) |
+| Style Parameter | Legacy Cartoon Default (`ex1–ex3`, old `fig2/3`) | **Calibrated `academic_print` Default (OSDI/VLDB/SIGMOD)** | Calibration Anchor (`N=30` + `N=44` Framing Audit) |
 | :--- | :--- | :--- | :--- |
-| Primary Structural Stroke Color | Colored (`#2F5577`, `#8C4A32`) / Slate `#1E293B` | **`#111827` or `#1F2937` (pure dark ink `#111–#222`)** | `75.9%` med (`100%` P90) achromatic dark ink |
-| Structural Box `strokeWidth` | `1.2–1.6 px` | **`0.85 px`** (range `0.75–1.00 px`) | Rendered `0.68 pt` med (`0.42–0.72 pt`) |
+| Primary Structural & Domain Stroke Color | Colored (`#2F5577`, `#8C4A32`) / Slate `#1E293B` | **`#1F2937` / `#111827` solid (`0.85–0.90 px`) or `#64748B` dashed (`add_boundary_frame`)** | `75.9%` med (`100%` P90) achromatic ink; **`18/20` (`90%`)** framed Systems figs are achromatic |
+| Structural Box `strokeWidth` | `1.2–1.6 px` | **`0.85–0.90 px`** (range `0.75–1.00 px`) | Rendered `0.68 pt` med (`0.42–0.72 pt`) |
 | Stacked Module `strokeWidth` & `arcSize` | `1.15–1.5 px`, `arcSize=7–12` | **`0.85 px`**, **`rounded=0`** (sharp `arcSize=0` or max `2`) | `02_ZENO` & `06_DPAStore` sharp stacked white cards |
 | Borderless Zone `arcSize` | `8–15` (soft pill panel) | **`0`–`3`** (clean crisp subtle wash `#F5F6F8`, `strokeColor=none`) | `07_Song` & `10_KVMesh` sharp pale ground |
-| General Box `rounded` / `arcSize` | `rounded=1;arcSize=6–22` | **`rounded=0`** default (`rounded=1;arcSize=3..4` max for soft ops) | `9.9%` med rounded; `1.54 pt` med radius |
+| General Box & Domain Frame `rounded` / `arcSize` | `rounded=1;arcSize=6–22` | **`rounded=0`** default (`arc_size=0..4` on `add_boundary_frame`, max `<= 6` for soft domains) | `9.9%` med rounded; `1.54 pt` med radius; zero `arcSize >= 10` bubbles |
 | Connector Edge `strokeWidth` & `endSize` | `1.3–2.0 px`, `endSize=6` (default) | **`0.90–1.00 px`**, **`endSize=4.5`** (`4–5`), `#1F2937` ink | Crisp hairline flows (`02`, `04`, `05`, `07`) |
 | Body Text Color & Weight | Colored (`#2F5577`/`#8C4A32`), `fontStyle=1` (`51–83%` bold) | **`#111111` pure black ink**, **`fontStyle=0` (Regular)**; Bold headers only (`<= 30%`) | `100.0%` black text med; `18.7%` bold med |
-| Panel / Section Header | Colored rounded bar + tiny icon (`add_titled_group`) | **`add_clean_section_header()`** (no colored fill bar, no icon, optional `0.85px` bottom rule) | `29 / 30` (`96.7%`) accepted papers have `0` header bars |
+| Panel / Domain Header | Colored rounded bar + tiny icon (`add_titled_group`) | **`add_clean_section_header()`** or `add_boundary_frame(..., title_pos="top_left_inset"\|"top_outside"\|"top_border_pill")` | **`44 / 44` (`100%`)** audited Systems/DB figs have **`0` colored SaaS header bars** (`29/30` in `N=30`) |
 | Semantic Color Budget | Colored border + pastel fill + colored text + colored icon | **Pure white/neutral ground (`>= 80%` area)** + thin black border + **max 1–2 muted semantic fills** (`C <= 0.18`) or single-hue highlight trace | `85.4%` med neutral fill area |
 | Custom SVG Icon Spec (`icon_library.py` / Iconify) | Multi-color duotone fills + `1.6–2.0 px` thick rounded strokes | **Monochrome thin-line (`0.85–1.1 px` `#111827`/`#1F2937`, `stroke-linecap="square/round"`, max 1 subtle tint wash `opacity<=0.18` or pure white fill)** | `08_HSPMD`, `12_MaxFrame`, IBM Carbon / Lucide thin / Tabler thin |
 
@@ -148,4 +148,4 @@ Gate 16 should parse the `.drawio` XML cells directly (deterministic, zero exter
 - All **5/5 legacy controls** score **`3–6` points** (`ex1`: C1+C2+C3+C4+C5 = 7 pts; `ex2`: C1+C2+C3+C4 = 6 pts; `ex3`: C2+C4+C5 = 4 pts; `fig2`: C1+C3+C4+C5+C6 = 7 pts; `fig3`: C1+C3+C4+C5+C6 = 8 pts) → **100% accurately caught by Gate 16**!
 - A diagram built with the calibrated `academic_print` preset (`0` SaaS header bars, `rounded=0` / `arcSize <= 4`, `#1F2937` `0.85 px` strokes, `#111111` Regular body text with `<= 30%` Bold headings, `endSize=4.5`, `0` cute symbols, `<= 25%` chromatic highlight strokes) scores **`0` points** → **100% clean PASS**, matching the empirical distributions of `02_ZENO`, `04_Kim`, `05_Mao`, `07_Song`, `08_HSPMD`, `09_Quake`, `12_MaxFrame`, and `VLDB FastLanes`!
 
-> **Note for `drawio_toolkit.py` (`#111` alignment)**: Because our OSDI/VLDB forensics shows stacked structures (`02_ZENO`, `06_DPAStore`) and borderless ground washes (`07_Song`, `10_KVMesh`) almost universally use sharp or micro-rounded corners (`arcSize = 0–3`) and hairline strokes (`0.80–0.95 px`), we recommend tuning `add_borderless_zone(..., arc_size=2)` (down from `8`) and `add_stacked_module(..., stroke_width=0.85, arc_size=0)` (down from `1.15, 7`) when finalizing `academic_print` defaults!
+> **Note for `drawio_toolkit.py` (`#111` & v16 Framing Alignment)**: Stacked structures (`02_ZENO`, `06_DPAStore`) and ground washes (`07_Song`, `10_KVMesh`) use sharp or micro-rounded corners (`arcSize = 0–3`) and hairline strokes (`0.80–0.95 px`), and our `N = 44` follow-up study ([adaptive-framing-and-boundaries.md](./adaptive-framing-and-boundaries.md)) confirms **outer hardware/node/phase frames (`add_boundary_frame`, `F1/F2/F3`, `depth <= 2`) pass Gate 16 at `cartoon_score = 0`** whenever strokes stay achromatic/hairline (`0.85–1.0 px`) with zero full-width SaaS header bars (`0/44`)!

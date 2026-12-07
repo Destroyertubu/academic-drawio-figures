@@ -1,4 +1,4 @@
-# Whole-Paper Unified Color Themes, Strict `<= 2`-Hue Diagram Presets & 12-Family Plot Palettes (v12)
+# Whole-Paper Unified Color Themes, Strict `<= 2`-Hue Diagram Presets, Crameri Scientific Colormaps & CVD/Medium Profiles (v17 — 信·达·雅)
 
 Visual comparison gallery: inspect [examples/theme_gallery.png](../examples/theme_gallery.png) (100% pure-vector PDF: [examples/theme_gallery.pdf](../examples/theme_gallery.pdf)).  
 Single source of truth: [scripts/palette_themes.py](../scripts/palette_themes.py).
@@ -206,3 +206,91 @@ All 12 families work simultaneously in **Draw.io primitives** (`PALETTE["<fam>_m
 | `olive` | `#F7F6EE` | `#EEEBD6` | `#D7D2A1` | `#BCB35F` | `#9E943B` | `#676028` | Storage Tier / Checkpointing / Archival / 10th Series |
 | `bronze` | `#F5F2EF` | `#EAE1D9` | `#D1BEAC` | `#A7805D` | `#846143` | `#5A432F` | CPU Host / Legacy Codec / PCIe / 11th Series |
 | `slate` | `#F1F2F4` | `#DEE1E6` | `#B6BEC7` | `#718093` | `#576475` | `#3B444F` | Dense Oracle / Reference Baseline / Neutral Chrome |
+
+---
+
+## 5. v17 「雅」 Perceptually Uniform & CVD-Safe Scientific Colormaps (`SCIENTIFIC_COLORMAPS`)
+
+For **continuous heatmaps, Representational Similarity Analysis (RSA) matrices, CLIP $N \times N$ contrastive grids, Grad-CAM / SAE feature attributions, and human cortical alignment maps**, never use ad-hoc rainbow/`jet` or red-green (`RdYlGn`) colormaps. Following **Crameri, Shephard & Heron (*Nature Communications* 2020)** and the **`s-ink.org` scientific colour map flowchart**, `palette_themes.py` provides 12 CIE-$L^*a^*b^*$-calibrated, Machado-CVD-verified colormaps in `SCIENTIFIC_COLORMAPS`:
+
+| Colormap Name | `kind` | `pivot` | `cvd_safe` | `grayscale_monotonic` | CIE $L^*$ Profile | Primary Scientific & AI Use Cases |
+| :--- | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`batlow`** *(Default Seq.)* | `sequential` | `None` | `True` | `True` | `12.1 → 93.8` *(↑)* | Universal scientific rainbow replacement; cortical alignment $r$, scaling surfaces |
+| **`lipari`** | `sequential` | `None` | `True` | `True` | `5.7 → 95.5` *(↑)* | Feature attribution, Grad-CAM heatmaps, SAE dictionary activation intensity |
+| **`navia`** | `sequential` | `None` | `True` | `True` | `5.7 → 97.9` *(↑)* | Oceanic-jade cool sequential map for spatial probability & medial cortical maps |
+| **`lajolla`** | `sequential` | `None` | `True` | `True` | `97.5 → 4.7` *(↓)* | Light-to-dark warm ochre-terracotta map anchored cleanly on white paper backgrounds |
+| **`oslo`** | `sequential` | `None` | `True` | `True` | `1.6 → 98.1` *(↑)* | Crisp fjord-blue monochrome sequential map with maximum grayscale dynamic range |
+| **`vik`** *(Default Div.)* | `diverging` | `0.5` | `True` | `False` *(Λ-sym)* | `16.0 → 93.5 → 16.0` | Zero-centered RSA correlations, cosine similarity matrices, signed causal shifts |
+| **`roma`** | `diverging` | `0.5` | `True` | `False` *(Λ-sym)* | `21.9 → 94.8 → 21.9` | CVD-safe earth-ochre ↔ cream ↔ cerulean replacement for `Spectral`/`RdYlBu` |
+| **`broc`** | `diverging` | `0.5` | `True` | `False` *(Λ-sym)* | `19.0 → 95.4 → 18.9` | Editorial Prussian-blue ↔ stone ↔ olive-moss diverging map for ablation deltas |
+| **`berlin`** | `diverging` | `0.5` | `True` | `False` *(V-sym)* | `75.0 → 5.7 → 75.0` | Dark-centered sky-blue ↔ charcoal ↔ coral-peach symmetric V-profile diverging map |
+| **`romao`** | `cyclic` | `None` | `True` | `False` *(periodic)* | `22.0 → 90.8 → 22.0` | Seamless periodic phase, rotary positional angle (RoPE), orientation `[0, 2π]` |
+| **`okabe_ito`** | `categorical` | `None` | `True` | `False` *(staggered)* | `19.7 .. 89.1` | 8-class CVD-universal qualitative palette for discrete t-SNE clusters & MoE experts |
+| **`brewer_qual_calm`** | `categorical` | `None` | `True` | `False` *(staggered)* | `15.9 .. 80.8` | 8-class muted editorial qualitative palette with staggered lightness & full CVD safety |
+
+### Scientific Colormap APIs (Matplotlib + Zero-Dependency Draw.io Sampling)
+
+```python
+from palette_themes import (
+    SCIENTIFIC_COLORMAPS,
+    get_scientific_cmap,
+    sample_scientific_cmap,
+    recommend_colormap,
+)
+
+# 1. Automated s-ink.org colormap selection flowchart
+cmap_seq = recommend_colormap(data_kind="sequential")                     # -> "batlow"
+cmap_div = recommend_colormap(data_kind="correlation", has_zero_pivot=True)  # -> "vik"
+cmap_cyc = recommend_colormap(cyclic=True)                                # -> "romao"
+cmap_cat = recommend_colormap(n_categories=6)                             # -> "okabe_ito"
+
+# 2. Matplotlib LinearSegmentedColormap / ListedColormap (also supports "*_r" reversed names!)
+mpl_cmap = get_scientific_cmap("vik")       # or get_scientific_cmap("batlow_r")
+
+# 3. Zero-Matplotlib pure-Python hex sampler for Draw.io & SVG stepped colorbar legends
+mid_hex = sample_scientific_cmap("vik", 0.5)     # -> "#EFECE6" (exact neutral pivot)
+hi_hex  = sample_scientific_cmap("batlow", 0.85) # -> interpolated "#RRGGBB"
+```
+
+---
+
+## 6. Automated Machado CVD Simulation & CIE $L^*a^*b^*$ Luminance Auditor
+
+Every continuous colormap or discrete categorical palette can be audited programmatically across **Deuteranopia**, **Protanopia**, **Tritanopia** (via IEC 61966-2-1 linear sRGB → **Machado, Oliveira & Fernandes 2009** dichromacy projection), and **CIE 1976 $L^*a^*b^*$ luminance grayscale**:
+
+```python
+from palette_themes import simulate_cvd_hex, audit_colormap_cvd_and_luminance
+
+# Simulate how any hex color appears to CVD or black-and-white print readers
+deut_hex = simulate_cvd_hex("#D55E00", deficiency="deuteranopia")  # also: "protanopia", "tritanopia", "grayscale"
+
+# Audit any SCIENTIFIC_COLORMAPS name, Matplotlib Colormap, or custom hex list
+rep_ok  = audit_colormap_cvd_and_luminance("batlow", kind="sequential")
+assert rep_ok["passed"] and rep_ok["luminance_monotonic"] and not rep_ok["gradient_cliff_warning"]
+
+rep_div = audit_colormap_cvd_and_luminance("vik", kind="diverging")
+assert rep_div["passed"] and rep_div["symmetric_v_profile"] and rep_div["min_cvd_delta"] >= 14.0
+
+# Legacy rainbow/jet & red-green diverging maps automatically FAIL the audit:
+rep_jet = audit_colormap_cvd_and_luminance("jet", kind="sequential")
+# -> passed=False, warnings=["non_monotonic_luminance(...)", "grayscale_ambiguity(min_gray_delta=0.00<8.0)"]
+```
+
+### Hard Colormap Audit Gates (`audit_colormap_cvd_and_luminance`)
+- **Sequential (`kind="sequential"`)**: Strict CIE $L^*$ monotonicity (`luminance_monotonic == True`, dynamic span `>= 42` $L^*$ units), zero grayscale fold-over (`grayscale` min $\Delta E \ge 8.0$), zero perceptual velocity cliffs (`gradient_cliff_warning == False`), and `min_cvd_delta >= 10.0`.
+- **Diverging (`kind="diverging"`)**: Strict neutral midpoint (`pivot_chroma <= 18.0` at `t = 0.5`), opposite-direction monotonic arms with tight left-right luminance symmetry (`arm_symmetry_mae <= 6.0`), and cross-arm CVD separation `min_cvd_delta >= 14.0` (catching red-green collapse where opposite signs share identical luminance).
+- **Cyclic (`kind="cyclic"`)**: Seamless endpoint closure ($\Delta E(t=0, t=1) \le 3.5$), smooth periodic luminance, and opposite-phase CVD separation `min_cvd_delta >= 14.0`.
+- **Categorical (`kind="categorical"`)**: All pairwise category distances across Deuteranopia, Protanopia, and Tritanopia satisfy `min_cvd_delta >= 12.0`.
+
+---
+
+## 7. v17 「达」 Medium-Adaptive Profiles (`get_medium_profile`)
+
+Per **Rougier, Droettboom & Bourne (*PLOS Comp Biol* 2014, Rule 2 / Fig. 3)**, a dense multi-series journal figure fails when pasted directly onto a conference projector slide or a `390 px` mobile WeChat/X tweet preview. Call `get_medium_profile(medium)` (in `palette_themes.py`) and `apply_medium_style(fig, axes, medium)` (in `exp_plot_toolkit.py`) to adapt typography, stroke weights, marker sizes, and text budgets to the target medium:
+
+| Profile Key | `font_scale` | `stroke_scale` | `marker_scale` | `spine_lw` | `grid_alpha` | `min_pt` | `max_words_per_panel` | `progressive_focus` | Target Viewing Context |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :--- |
+| **`paper`** *(Default)* | `1.00×` | `1.00×` | `1.00×` | `0.78 pt` | `0.80` | `5.8 pt` | `45` | `False` | Self-paced journal/conference PDF (`3.33 in` / `7.0 in` columns) |
+| **`talk`** | `1.45×` | `1.45×` | `1.35×` | `1.15 pt` | `0.35` | `10.0 pt` | `16` | `True` | Oral presentation slide (`16:9`, 15 m room, direct curve labels, `<= 2` focal series) |
+| **`poster`** | `1.72×` | `1.60×` | `1.50×` | `1.30 pt` | `0.48` | `12.0 pt` | `24` | `False` | Walk-by conference poster card at `1.5–2.0 m` viewing distance |
+| **`social_mobile`** | `1.38×` | `1.36×` | `1.30×` | `1.05 pt` | `0.40` | `9.5 pt` | `18` | `True` | Mobile research tweet / WeChat promotion card (`390 px` width without pinch-zoom) |
