@@ -1092,6 +1092,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_ver = sub.add_parser("verify-pdf", help="Verify 1-page 0-raster pure-vector PDF")
     p_ver.add_argument("paths", nargs="+", type=Path, help="PDF paths to inspect")
 
+    p_bal = sub.add_parser("audit-balance", help="Two-sided Goldilocks spatial-balance audit (anti-sparse & anti-cramped)")
+    p_bal.add_argument("paths", nargs="+", type=Path, help="PDF or PNG figure paths")
+    p_bal.add_argument(
+        "--genre",
+        default="composite",
+        choices=("composite", "architecture", "plot_grid"),
+        help="Figure genre equilibrium band",
+    )
+
     args = parser.parse_args(argv)
     if args.cmd == "audit-readability":
         any_fail = False
@@ -1107,6 +1116,16 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             rep = verify_zero_raster_pdf(fp, strict=True)
             print(json.dumps({"file": fp.name, **rep}, ensure_ascii=False))
         return 0
+
+    if args.cmd == "audit-balance":
+        from exp_plot_toolkit import audit_spatial_balance
+        any_fail = False
+        for fp in args.paths:
+            rep = audit_spatial_balance(fp, genre=args.genre)
+            if not rep["balanced"]:
+                any_fail = True
+            print(json.dumps(rep, ensure_ascii=False))
+        return 1 if any_fail else 0
 
     return 0
 

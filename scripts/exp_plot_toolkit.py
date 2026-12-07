@@ -1769,14 +1769,45 @@ def plot_cortical_or_functional_map(
     show_colorbar: bool = False,
     cbar_label: Optional[str] = None,
     annotate_scores: bool = False,
+    style: str = "inflated_3d",
 ) -> Dict[str, Any]:
     """
-    100% Pure-Vector Smooth Anatomical Human Cortical Hemisphere Parcel Map (`0` raster!).
+    100% Pure-Vector Human Cortical Hemisphere Functional Map (`0` raster!).
 
-    Supports `view='lateral'` and `view='medial'` (plus `hemisphere='LH'|'RH'` horizontal mirror)
-    with seamless Catmull-Rom sulcal boundaries clipped strictly to the pial cortical contour,
-    gyral folding creases, Corpus Callosum medial landmark, and Crameri scientific colormaps.
+    `style="inflated_3d"` (v18 Default — Nature Neuroscience / NeuroCogMap caliber):
+      Renders a 3D analytic-Phong sulcal-shaded inflated cortical hemisphere via
+      `scientific_idioms.plot_3d_inflated_cortex(...)` (`~5,000` vector triangles, `0` rasters).
+    `style="schematic_parcels"` (v17 Classic):
+      Renders flat Catmull-Rom anatomical lobe parcels with bold inset lobe badges.
     """
+    if str(style).strip().lower() == "inflated_3d":
+        from scientific_idioms import plot_3d_inflated_cortex
+
+        res3d = plot_3d_inflated_cortex(
+            ax,
+            region_scores=region_scores,
+            view=view,
+            hemisphere=hemisphere,
+            cmap=cmap,
+            vmin=vmin,
+            vmax=vmax,
+            title=title,
+            show_colorbar=show_colorbar,
+            cbar_label=cbar_label,
+        )
+        # Populate backward-compatible `parcel_scores` dict alongside 3D mesh telemetry
+        geom_tmp = _build_cortical_geometry(view)
+        norm_scores = {
+            re.sub(r"[\s\-/]+", "_", str(k).strip().lower()): float(v)
+            for k, v in region_scores.items()
+            if v is not None and np.isfinite(float(v))
+        }
+        specs_by_id = {p["id"]: p for p in geom_tmp["parcels"]}
+        res3d["parcel_scores"] = {
+            p["id"]: _match_parcel_score(p, norm_scores, specs_by_id)
+            for p in geom_tmp["parcels"]
+        }
+        return res3d
     geom = _build_cortical_geometry(view)
     mirror = str(hemisphere or "LH").strip().upper().startswith("R")
 
@@ -2033,6 +2064,245 @@ def apply_medium_style(
 
     setattr(fig, "_academic_medium_profile", prof)
     return prof
+
+
+# ==============================================================================
+# v19 TWO-SIDED GOLDILOCKS SPATIAL-EQUILIBRIUM AUDITOR (ANTI-PENDULUM!)
+# ==============================================================================
+
+_SPATIAL_BALANCE_BANDS: Dict[str, Dict[str, Any]] = {
+    "composite": {
+        "occ": (0.83, 0.96),
+        "ink": (0.18, 0.38),
+        "low_t": (0.05, 0.24),
+        "dead_max": 0.025,
+        "outer": (0.012, 0.058),
+        "dense_max": 0.32,
+        "quad_std_max": 0.14,
+    },
+    "architecture": {
+        "occ": (0.64, 0.88),
+        "ink": (0.14, 0.34),
+        "low_t": (0.14, 0.40),
+        "dead_max": 0.042,
+        "outer": (0.012, 0.060),
+        "dense_max": 0.32,
+        "quad_std_max": 0.18,
+    },
+    "plot_grid": {
+        "occ": (0.72, 0.94),
+        "ink": (0.14, 0.36),
+        "low_t": (0.08, 0.32),
+        "dead_max": 0.035,
+        "outer": (0.012, 0.060),
+        "dense_max": 0.32,
+        "quad_std_max": 0.16,
+    },
+}
+
+
+def audit_spatial_balance(
+    path: Union[Path, str],
+    genre: str = "composite",
+    *,
+    grid: int = 24,
+    dpi: int = 160,
+) -> Dict[str, Any]:
+    """
+    Two-Sided Goldilocks Spatial-Equilibrium Auditor (v19 — Anti-Pendulum Balance Law).
+
+    Calibrated empirically against real Nature/NeuroCogMap, NeurIPS Oral MoE, CLIP,
+    Transformer, U-Net & Rougier plates to catch BOTH extremes simultaneously:
+      - `too_sparse`  ("整体布局太空，显得单薄"): floating outer margins, sparse low-ink
+                      deserts, oversized dead rectangles, or empty quadrant imbalance.
+      - `too_cramped` ("过度塞满"): suffocating ink density, zero breathing corridors,
+                      or edge-clipping margins.
+      - `balanced`    ("恰到好处"): sits cleanly inside the two-sided Goldilocks band!
+    """
+    from PIL import Image
+
+    fp = Path(path)
+    gkey = str(genre).strip().lower()
+    if gkey not in _SPATIAL_BALANCE_BANDS:
+        gkey = "composite"
+    band = _SPATIAL_BALANCE_BANDS[gkey]
+
+    if fp.suffix.lower() == ".pdf":
+        import fitz
+        doc = fitz.open(str(fp))
+        pix = doc[0].get_pixmap(dpi=dpi, alpha=False)
+        arr = np.frombuffer(pix.samples, dtype=np.uint8).reshape(pix.height, pix.width, pix.n)[:, :, :3]
+        doc.close()
+    else:
+        im = Image.open(fp).convert("RGB")
+        arr = np.asarray(im, dtype=np.uint8)
+
+    H, W, _ = arr.shape
+    fg = arr.min(axis=2) < 245
+    ys, xs = np.where(fg)
+    if len(xs) == 0:
+        return {
+            "file": fp.name, "genre": gkey, "status": "too_sparse", "balanced": False,
+            "sparse_issues": ["blank_canvas"], "cramped_issues": [],
+            "guidance": ["Render visible content before auditing spatial balance."],
+        }
+
+    y0, y1, x0, x1 = int(ys.min()), int(ys.max()), int(xs.min()), int(xs.max())
+    outer = 1.0 - ((y1 - y0 + 1) * (x1 - x0 + 1)) / float(H * W)
+    ink = float(fg.mean())
+    fg_crop = fg[y0:y1 + 1, x0:x1 + 1]
+    ch, cw = fg_crop.shape
+
+    occ = np.zeros((grid, grid), dtype=bool)
+    tile_ink = np.zeros((grid, grid), dtype=float)
+    for r in range(grid):
+        r0, r1 = int(r * ch / grid), int((r + 1) * ch / grid)
+        for c in range(grid):
+            c0, c1 = int(c * cw / grid), int((c + 1) * cw / grid)
+            t = float(fg_crop[r0:max(r0 + 1, r1), c0:max(c0 + 1, c1)].mean())
+            tile_ink[r, c] = t
+            occ[r, c] = (t >= 0.015)
+
+    coarse_occ = float(occ.mean())
+    low_t = float((tile_ink < 0.04).mean())
+    dense_t = float((tile_ink > 0.65).mean())
+
+    # Largest empty rectangle inside content bbox
+    heights = np.zeros(grid, dtype=int)
+    max_empty = 0
+    best_rect = (0, 0, 0, 0)
+    for r in range(grid):
+        for c in range(grid):
+            heights[c] = 0 if occ[r, c] else heights[c] + 1
+        for c in range(grid):
+            if heights[c] == 0:
+                continue
+            min_h = int(heights[c])
+            for c2 in range(c, grid):
+                if heights[c2] == 0:
+                    break
+                min_h = min(min_h, int(heights[c2]))
+                area = min_h * (c2 - c + 1)
+                if area > max_empty:
+                    max_empty = area
+                    best_rect = (r - min_h + 1, c, r, c2)
+    dead = max_empty / float(grid * grid)
+
+    # Quadrant balance std dev (4 quadrants of content bbox)
+    half = grid // 2
+    q_occs = [
+        float(occ[:half, :half].mean()),
+        float(occ[:half, half:].mean()),
+        float(occ[half:, :half].mean()),
+        float(occ[half:, half:].mean()),
+    ]
+    quad_std = float(np.std(q_occs))
+
+    # Human-readable location of worst dead zone
+    dr0, dc0, dr1, dc1 = best_rect
+    v_loc = "top" if (dr0 + dr1) < grid * 0.8 else ("bottom" if (dr0 + dr1) > grid * 1.2 else "middle")
+    h_loc = "left" if (dc0 + dc1) < grid * 0.8 else ("right" if (dc0 + dc1) > grid * 1.2 else "center")
+    dead_zone_loc = f"{v_loc}-{h_loc}"
+
+    sparse_issues: List[str] = []
+    cramped_issues: List[str] = []
+    guidance: List[str] = []
+
+    if coarse_occ < band["occ"][0]:
+        sparse_issues.append(f"low_occupancy({coarse_occ:.3f}<{band['occ'][0]:.2f})")
+    elif coarse_occ > band["occ"][1]:
+        cramped_issues.append(f"over_occupied({coarse_occ:.3f}>{band['occ'][1]:.2f})")
+
+    if ink < band["ink"][0]:
+        sparse_issues.append(f"thin_visual_weight({ink:.3f}<{band['ink'][0]:.2f})")
+    elif ink > band["ink"][1]:
+        cramped_issues.append(f"heavy_ink_density({ink:.3f}>{band['ink'][1]:.2f})")
+
+    if low_t > band["low_t"][1]:
+        sparse_issues.append(f"sparse_tile_deserts({low_t:.3f}>{band['low_t'][1]:.2f})")
+    elif low_t < band["low_t"][0]:
+        cramped_issues.append(f"insufficient_breathing_corridors({low_t:.3f}<{band['low_t'][0]:.2f})")
+
+    if dead > band["dead_max"]:
+        sparse_issues.append(f"empty_dead_zone({dead:.3f}>{band['dead_max']:.3f} @ {dead_zone_loc})")
+
+    if outer > band["outer"][1]:
+        sparse_issues.append(f"excess_outer_margin({outer:.3f}>{band['outer'][1]:.3f})")
+    elif outer < band["outer"][0]:
+        cramped_issues.append(f"edge_clip_risk_margin({outer:.3f}<{band['outer'][0]:.3f})")
+
+    if dense_t > band["dense_max"]:
+        cramped_issues.append(f"over_dense_blocks({dense_t:.3f}>{band['dense_max']:.2f})")
+
+    if quad_std > band["quad_std_max"]:
+        sparse_issues.append(f"quadrant_imbalance(std={quad_std:.3f}>{band['quad_std_max']:.2f})")
+
+    if sparse_issues and cramped_issues:
+        status = "mixed_imbalance"
+        guidance.append(
+            f"Redistribute weight from crowded blocks into the {dead_zone_loc} dead zone; "
+            "match panel aspect ratios rather than adding or deleting content blindly."
+        )
+    elif sparse_issues:
+        status = "too_sparse"
+        guidance.append(
+            f"Tighten wasted outer margins / row aspect ratio and scale primary elements & typography up "
+            f"+12-18% around {dead_zone_loc} — DO NOT cram decorative filler boxes or prose!"
+        )
+    elif cramped_issues:
+        status = "too_cramped"
+        guidance.append(
+            "Restore 14-22 px inter-panel breathing corridors or split overloaded subpanels — "
+            "keep occupancy inside the two-sided Goldilocks band without swinging back to sparse."
+        )
+    else:
+        status = "balanced"
+
+    return {
+        "file": fp.name,
+        "genre": gkey,
+        "status": status,
+        "balanced": status == "balanced",
+        "aspect_ratio": round(W / float(H), 2),
+        "occ": round(coarse_occ, 3),
+        "ink": round(ink, 3),
+        "low_t": round(low_t, 3),
+        "dead": round(dead, 3),
+        "dead_zone_loc": dead_zone_loc,
+        "outer": round(outer, 3),
+        "dense_t": round(dense_t, 3),
+        "quad_std": round(quad_std, 3),
+        "quadrant_occs": [round(q, 3) for q in q_occs],
+        "target_band": band,
+        "sparse_issues": sparse_issues,
+        "cramped_issues": cramped_issues,
+        "guidance": guidance,
+    }
+
+
+# Re-export v18 Nature / NeurIPS Oral Pure-Vector Scientific Idioms for single-import convenience
+from scientific_idioms import (  # noqa: E402,F401
+    NATURE_NETWORK_7,
+    NATURE_PASTEL_4,
+    add_pure_vector_colorbar,
+    draw_standalone_vector_colorbar,
+    plot_3d_inflated_cortex,
+    plot_alluvial_sankey_flow,
+    plot_ci_forest_shift,
+    plot_circular_chord_connectome,
+    plot_correspondence_card_grid,
+    plot_dense_3arm_tsne,
+    plot_gradcam_attribution_grid,
+    plot_isometric_hierarchy_pyramid,
+    plot_isometric_layer_stack,
+    plot_layer_parcel_bubble_matrix,
+    plot_mirrored_correspondence_bars,
+    plot_moe_routing_dynamics,
+    plot_radial_polar_grouped_bars,
+    plot_rougier_paper_vs_talk_dynamical,
+    plot_split_lower_triangle_rsa_pair,
+    plot_venn_specialization_contrast,
+)
 
 
 if __name__ == "__main__":

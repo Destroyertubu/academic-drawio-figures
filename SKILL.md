@@ -1,62 +1,50 @@
 ---
 name: academic-drawio-figures
 description: >-
-  End-to-end v17 (信·达·雅 — Faithfulness, Expressiveness, Elegance) Unified AI,
-  Cognitive/Neuroscience & Systems Publication Figure Suite: empirical Prose-to-Figure
-  Playbook calibrated on 30 landmark systems papers (`419` figs, `213` design figs,
-  `118` visually audited) + 11 landmark AI, cognitive-neuroscience & visualization
-  papers (`24` inspected plates: NeuroCogMap, NeurIPS'25 Oral MoE, ResNet, U-Net,
-  Transformer, CLIP, Grad-CAM, Weissgerber, Distill t-SNE, Rougier, Crameri —
-  `references/xin-da-ya-methodology-and-ai-archetypes.md`) with a 15-archetype
-  `U1–U15` Decision Matrix + 5 Text–Figure Bidirectional Synchronization Laws,
-  Adaptive Context-Driven Framing (`F0` Borderless / `F1` Dashed / `F2` Solid / `F3`
-  Hybrid calibrated on `N = 44` real top-venue design figures across `32` papers —
-  `references/adaptive-framing-and-boundaries.md`), Single-Story Cognitive Budget &
-  Fine-Grained 4-Tier Typography Standard (`N = 30` PyMuPDF forensics —
-  `references/anti-cartoon-aesthetic-calibration.md`,
-  `references/top-venue-composition-and-typography-study.md`), `69` native editable
-  Draw.io primitives (`add_math_op_node`, `add_skip_arc`, `add_tensor_volume_bar`,
-  `add_contrastive_matrix_grid`, `add_moe_routing_fan`, `add_colorbar_legend`,
-  `add_boundary_frame`, `add_borderless_zone`, `add_clean_section_header`,
-  `add_divider_line`, `add_stacked_module`, `get_academic_print_style`, proportional
-  Helvetica fit/sizing helpers `estimate_text_box_fit`, `recommended_box_size`,
-  medium-adaptive 4-tier `recommend_typography(..., medium="paper"|"talk"|"poster"|"social_mobile")`,
-  multi-party RPC sequence lifelines, Baseline-vs-Ours contrasts, Gantt & swimlane
-  timelines, slot rails, zoom lenses, annotated code snippets, split-color
-  tree/radix/operator DAGs & FSMs, ring buffers, 4-direction curly braces, legends
-  & phase strips), 3-Tier Purposeful Icon Sourcing (`143` pure-vector SVG icons
-  across `11` categories incl. `12` v17 AI Mechanisms & Neuro-Cognitive icons + `20`
-  v14 fine-line scientific & stacked composites + `make_stacked_layer_svg` + stdlib
-  Iconify CLI `scripts/fetch_iconify_svg.py` +
-  `references/icon-sources-and-tool-comparison.md`), a single-source-of-truth
-  whole-paper unified color engine (`palette_themes.py`) with 6 curated academic
-  themes × strict `<= 2`-hue single-diagram presets + 12-family Matplotlib
-  multi-series library + `12` Crameri-inspired perceptually uniform & CVD-safe
-  `SCIENTIFIC_COLORMAPS` (`batlow`, `vik`, `roma`, `lipari`, `navia`, `lajolla`,
-  `oslo`, `broc`, `berlin`, `romao`, `okabe_ito`, `brewer_qual_calm` + `s-ink.org`
-  `recommend_colormap`, Machado `simulate_cvd_hex`, `audit_colormap_cvd_and_luminance`,
-  `get_medium_profile`), 20 empirically calibrated Top-Conference Figure Laws
-  (Laws 1–17 Systems/DB Print + Laws 18–20 `信·达·雅` Statistical/Manifold Honesty,
-  Paper-vs-Talk-vs-Mobile Expressiveness & Perceptual/CVD Color Elegance), genre-aware
-  18-gate automated Draw.io auditor (`figure_genre`, `framing_mode`, `hue_clutter_warning`,
-  `box_monotony_warning`, `code_snippet_overload_warning`, `whitespace_bloat_warning`
-  [Goldilocks `0.42–0.76`], `border_spam_warning`, `cartoon_look_warning`,
-  `text_crowding_warning`, `information_overload_warning`), pure-vector Hybrid
-  Multi-Panel Vector Composer & Mobile/Talk Legibility Auditor
-  (`scripts/composite_figure_toolkit.py`: `PanelSpec`, `compose_hybrid_vector_figure`,
-  `audit_mobile_and_talk_readability`), tiered Multi-Engine Diagram-as-Code Selection
-  Matrix & toolkit (`scripts/multi_engine_toolkit.py`, `references/diagram-as-code-engines.md`)
-  covering Draw.io v17, **D2**, **Mermaid**, **Direct Pure SVG / HTML-SVG**,
-  **Typst + CeTZ/Fletcher**, **Graphviz/DOT**, **PlantUML**, **Python Diagrams**,
-  **Structurizr DSL**, **Excalidraw JSON**, **TikZ**, **React Flow + ELK/Dagre**
-  and local-first / optional **Kroki** rendering, honest statistical/manifold/cortical/RSA
-  plotters + pixel-density auditor (`exp_plot_toolkit.py`: `plot_raincloud_or_dot_box`,
-  `plot_paired_slopegraph`, `plot_embedding_manifold_grid`, `plot_similarity_matrix`,
-  `plot_cortical_or_functional_map`, `encode_bubble_area`, `apply_medium_style`),
-  for NeurIPS, ICML, ICLR, CVPR, ICCV, Nature, Nature Communications, SIGMOD, VLDB,
-  ICDE, OSDI, SOSP, NSDI, FAST, ISCA, ASPLOS, EuroSys, SIGCOMM, and MLSys papers in
-  editable native Draw.io (.drawio) XML, unified pure-vector `.svg`, and 100%
-  pure-vector LaTeX PDFs (0 raster /Image XObjects).
+  End-to-end v18 (Publication Visual Parity Standard + 信·达·雅 — Faithfulness,
+  Expressiveness, Elegance) Unified Nature/NeurIPS AI, Cognitive-Neuroscience &
+  Systems Publication Figure Suite: empirical Prose-to-Figure Playbook calibrated
+  on 30 landmark systems papers (`419` figs, `213` design figs, `118` visually
+  audited) + 11 landmark AI, cognitive-neuroscience & visualization papers (`24`
+  inspected plates: NeuroCogMap, NeurIPS'25 Oral MoE, ResNet, U-Net, Transformer,
+  CLIP, Grad-CAM, Weissgerber, Distill t-SNE, Rougier, Crameri —
+  `references/xin-da-ya-methodology-and-ai-archetypes.md` +
+  `references/publication-parity-rubric.md`) with a 15-archetype `U1–U15` Decision
+  Matrix + 5 Text–Figure Bidirectional Synchronization Laws, `14` pure-vector
+  Nature/NeurIPS scientific idioms (`scripts/scientific_idioms.py`: 3D analytic-Phong
+  sulcal-shaded inflated human cortical hemispheres `plot_3d_inflated_cortex` with
+  `~5,000+` pure-vector triangles & `0` rasters, circular Bezier chord connectomes,
+  multi-stage cubic-Bezier alluvial/Sankey ribbons, Layer×Parcel bubble matrices,
+  radial polar grouped bars with center inset, half-plane 95% CI forest shifts,
+  mirrored correspondence bars, paired lower-triangle bracketed RSA strips, paired
+  human–LLM case cards, isometric 3D layer stacks & 4-tier cognitive hierarchy
+  pyramids, circular Venn repulsion + 2,400-pt 3-arm MoE t-SNE + 64-expert dynamics,
+  authentic 210-trajectory Rougier Paper-vs-Talk dynamical redesign, and controlled
+  Grad-CAM `Cat × Dog` attribution grids), Adaptive Context-Driven Framing (`F0–F3`),
+  Single-Story Cognitive Budget & Fine-Grained 4-Tier Typography Standard, **`78`
+  native editable Draw.io primitives** (`add_trapezoid_encoder`, `add_vector_rail`,
+  `add_fork_fan_edges`, `add_stacked_card_deck`, `add_unet_paired_stage`,
+  `add_isometric_plane_stack`, `add_isometric_hierarchy_pyramid`,
+  `add_transformer_block`, `add_sine_pe_node`, `add_math_op_node`, `add_skip_arc`,
+  `add_tensor_volume_bar`, `add_contrastive_matrix_grid`, `add_moe_routing_fan`,
+  `add_colorbar_legend`, `add_boundary_frame`, `add_borderless_zone`,
+  `add_clean_section_header`, `add_divider_line`, `add_stacked_module`, ...),
+  3-Tier Purposeful Icon Sourcing (`143` pure-vector SVG icons across `11` categories),
+  a single-source-of-truth whole-paper unified color engine (`palette_themes.py`)
+  with 6 curated academic themes + `12` Crameri-inspired perceptually uniform &
+  CVD-safe `SCIENTIFIC_COLORMAPS` (`batlow`, `vik`, `roma`, `lipari`, `navia`,
+  `lajolla`, `oslo`, `broc`, `berlin`, `romao`, `okabe_ito`, `brewer_qual_calm` +
+  `s-ink.org` `recommend_colormap`, Machado `simulate_cvd_hex`,
+  `audit_colormap_cvd_and_luminance`, `get_medium_profile`), **22 empirically
+  calibrated Top-Conference Figure Laws** (Laws 1–17 Systems/DB Print + Laws 18–20
+  `信·达·雅` + **Law 21 Positive Publication Visual Parity & Anti-Toy-Diagram Standard** +
+  **Law 22 Two-Sided Goldilocks Spatial-Equilibrium & Anti-Pendulum Balance Auditor**
+  `audit_spatial_balance` / `composite_figure_toolkit.py audit-balance`),
+  genre-aware 18-gate + `visual_craft_metrics` Draw.io auditor, pure-vector Hybrid
+  Multi-Panel Composer (`scripts/composite_figure_toolkit.py`), tiered Multi-Engine
+  Diagram-as-Code Selection Matrix (`scripts/multi_engine_toolkit.py`), and honest
+  statistical/manifold/3D-cortical/RSA plotters (`exp_plot_toolkit.py`) exporting
+  100% pure-vector LaTeX PDFs (0 raster /Image XObjects).
   Use whenever the user asks to translate paper prose into the optimal figure
   archetype (`U1–U15`), design AI mechanism schematics (ResNet/Transformer residual
   & attention blocks, U-Net multi-scale volume bars, CLIP contrastive grids, MoE
@@ -70,18 +58,19 @@ description: >-
   academic figures.
 ---
 
-# Academic Figures, AI/Cognitive Schematics & Experimental Plots (v17 — 「信 · 达 · 雅」 Unified AI, Cognitive/Neuroscience & Systems Publication Figure Suite)
+# Academic Figures, AI/Cognitive Schematics & Experimental Plots (v18 — Publication Visual Parity Standard & 「信 · 达 · 雅」 Unified Nature / NeurIPS / Systems Figure Suite)
 
 Design and export **editable `.drawio` XML** architecture, AI/cognitive mechanism & protocol diagrams, **Nature/NeurIPS hybrid multi-panel vector composites**, AND **distribution-honest, CVD-verified, zero-contrast-shock Matplotlib scientific plots** as **100% pure-vector LaTeX PDFs (`0` raster `/Image` XObjects)** that look genuinely indistinguishable from published **NeurIPS, ICML, ICLR, CVPR, ICCV, Nature, Nature Communications, OSDI, SOSP, NSDI, FAST, SIGMOD, VLDB, ICDE, ISCA, ASPLOS, EuroSys, SIGCOMM, and MLSys** papers (`NeuroCogMap`, `NeurIPS'25 Oral MoE`, `ResNet`, `U-Net`, `Transformer`, `CLIP`, `Grad-CAM`, `Zeno`, `KimFS`, `DeepEP`, `DPA-Store`, `HSPMD`, `Quake`, `KV-Mesh`, `Mirage`, `MaxFrame`, `DistServe`, `Sarathi-Serve`, `SGLang`, `Mooncake`, `ServerlessLLM`, `vAttention`, `ClickHouse`, `FastLanes`, `LeCo`, `PolarDB-IMCI`, `CacheLib`, `Kangaroo`, `Pond`, `Midas`, `Firecracker`, `PDX`, `Starling`, `CoPilotIO`, `GIDS`, `PQCache`, `SIEVE`).
 
 **Scope and review policy.** Follow the user's invocation and task-scope rules; mentioning a diagram does not override a slash-command-only policy. The numerical aesthetics below are project defaults and review heuristics, not conference requirements or evidence of acceptance probability. User constraints, the target publication format, and accurate semantics take precedence; record justified exceptions instead of changing the depicted mechanism to satisfy a score. See [semantic review and rendering](./references/semantic-review-and-rendering.md) for editable-symbol choices and separate toolkit/native-render checks.
 
 Backed by:
-- **NEW (v17) 「信 · 达 · 雅」 AI, Cognitive/Neuroscience & Scientific Visualization Suite** (`11` landmark papers / `24` PyMuPDF-audited plates in [references/xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md)): expands the Prose-to-Figure Decision Matrix to **`U1–U15`** (`U11` ResNet/Transformer math & skip blocks, `U12` U-Net spatialized volume bars, `U13` CLIP contrastive pretrain-to-zero-shot grids, `U14` NeurIPS Oral MoE & Grad-CAM optimization-to-evidence/attribution grids, `U15` NeuroCogMap integrative multi-panel composites), codifies **Laws 18–20 (`信` Statistical/Manifold/Mechanistic Faithfulness, `达` Medium-Adaptive Expressiveness across Paper/Talk/Poster/`390 px` Mobile, `雅` Crameri Perceptual Uniformity & Machado 3-CVD/Grayscale Verification)**, introduces [scripts/composite_figure_toolkit.py](./scripts/composite_figure_toolkit.py) (`PanelSpec`, `compose_hybrid_vector_figure`, `audit_mobile_and_talk_readability`), and ships **4 flagship `0`-raster v17 showcases** ([examples/v17_neurocogmap_cognitive_composite.png](./examples/v17_neurocogmap_cognitive_composite.png), [examples/v17_classic_ai_and_moe_da.png](./examples/v17_classic_ai_and_moe_da.png), [examples/v17_xin_statistical_and_embedding_honesty.png](./examples/v17_xin_statistical_and_embedding_honesty.png), [examples/v17_da_ya_medium_and_crameri_color.png](./examples/v17_da_ya_medium_and_crameri_color.png)),
+- **NEW (v18) Publication Visual Parity Standard, Nature/NeurIPS Pure-Vector Scientific Idiom Engine (`14` Idioms) & Full-Fidelity AI Draw.io Primitives (`78` Native Primitives)** ([references/publication-parity-rubric.md](./references/publication-parity-rubric.md), [scripts/scientific_idioms.py](./scripts/scientific_idioms.py)): closes the gap between negative defect checks and genuine Nature / NeurIPS Oral visual craft via **Law 21 (Anti-Toy-Diagram & 5 Positive Publication-Craft Dimensions)**, **3D analytic-Phong sulcal-shaded inflated human cortical hemispheres** (`plot_3d_inflated_cortex`, `~5,000+` pure-vector triangles, `0` rasters), **circular Bezier chord connectomes**, **multi-stage cubic-Bezier alluvial/Sankey ribbons**, **Layer×Parcel bubble matrices**, **radial polar grouped AUROC charts with center inset**, **half-plane 95% CI forest shifts**, **mirrored correspondence bars**, **paired lower-triangle bracketed RSA strips**, **isometric 3D layer stacks & 4-tier cognitive hierarchy pyramids**, **circular Venn repulsion + 2,400-pt 3-arm MoE t-SNE + 64-expert dynamics**, **authentic 210-trajectory Rougier Paper-vs-Talk dynamical redesign**, **controlled Grad-CAM `Cat × Dog` grids**, plus `9` new native Draw.io primitives (`add_trapezoid_encoder`, `add_vector_rail`, `add_fork_fan_edges`, `add_stacked_card_deck`, `add_unet_paired_stage`, `add_isometric_plane_stack`, `add_isometric_hierarchy_pyramid`, `add_transformer_block`, `add_sine_pe_node`, `visual_craft_metrics`) proven across **6 full-scale `0`-raster v18 benchmark plates** (`examples/v18_*.{pdf,png,svg,drawio}`),
+- **v17 「信 · 达 · 雅」 AI, Cognitive/Neuroscience & Scientific Visualization Suite** (`11` landmark papers / `24` PyMuPDF-audited plates in [references/xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md)): expands the Prose-to-Figure Decision Matrix to **`U1–U15`**, codifies **Laws 18–20**, and ships [scripts/composite_figure_toolkit.py](./scripts/composite_figure_toolkit.py),
 - **v16 Empirical Adaptive Framing & Domain Boundaries Study** (`N = 44` visually audited top-venue figures across `32` papers: `25` Systems/Storage/Arch/MLSys + `19` DB/Data-Systems — [references/adaptive-framing-and-boundaries.md](./references/adaptive-framing-and-boundaries.md)): empirically proves **`80%` of Systems (`100%` of overviews) and `53%` of DB design figures frame real hardware/node/phase domains (`F1`/`F2`/`F3`)** while reserving `F0` borderless strictly for timelines, byte formats, lifelines, and open pipelines — pairing **`add_boundary_frame()`** + **`add_borderless_zone()`** with **Zero SaaS Header Bars (`0/44`)** and **`max_border_nesting_depth <= 2` (`44/44`)** in dual showcases ([examples/v16_adaptive_framing_showcase.png](./examples/v16_adaptive_framing_showcase.png) `F3` Hybrid + [examples/v14_borderless_showcase.png](./examples/v14_borderless_showcase.png) `F0` Borderless),
 - **v15 Top-Venue Composition, Cognitive-Load & Fine-Grained Typography Study** (`N = 30` accepted OSDI '25/'26 + ICDE + VLDB FastLanes PyMuPDF forensics — [references/top-venue-composition-and-typography-study.md](./references/top-venue-composition-and-typography-study.md)): empirically calibrates whole-figure word/module budgets, §6 eval-metric separation, **4-tier printed typography (`7.8 / 7.0 / 6.3 / 5.8 pt`)**, proportional Helvetica **`estimate_text_box_fit()` & `recommended_box_size()`** (`0.00–0.03` abs error vs. Chromium PDF), **Gate 17 (`text_crowding_warning`)**, and **Gate 18 (`information_overload_warning`)**,
 - **v14 Authentic Academic Print & Anti-Cartoon Calibration** (`N = 30` accepted OSDI/ICDE/VLDB vector forensics — [references/anti-cartoon-aesthetic-calibration.md](./references/anti-cartoon-aesthetic-calibration.md)),
-- **v14–v17 Print & AI Primitives, Stacked Composites & 3-Tier Icon Ecosystem** (**`69` `DrawioBuilder.add_*` methods** in [scripts/drawio_toolkit.py](./scripts/drawio_toolkit.py) incl. `6` new v17 AI/cognitive primitives, **`143` pure-vector SVG icons across `11` categories** incl. `12` v17 Category 11 AI Mechanisms & Neuro-Cognitive icons + `20` v14 fine-line scientific & stacked composites + `make_stacked_layer_svg` in [scripts/icon_library.py](./scripts/icon_library.py), stdlib live Iconify fetcher [scripts/fetch_iconify_svg.py](./scripts/fetch_iconify_svg.py), and 7-toolchain comparison [references/icon-sources-and-tool-comparison.md](./references/icon-sources-and-tool-comparison.md)),
+- **v14–v18 Print, AI & Isometric Primitives, Stacked Composites & 3-Tier Icon Ecosystem** (**`78` `DrawioBuilder.add_*` methods** in [scripts/drawio_toolkit.py](./scripts/drawio_toolkit.py) incl. `15` v17–v18 AI/isometric/U-Net/CLIP/Transformer primitives + `visual_craft_metrics`, **`143` pure-vector SVG icons across `11` categories** in [scripts/icon_library.py](./scripts/icon_library.py), stdlib live Iconify fetcher [scripts/fetch_iconify_svg.py](./scripts/fetch_iconify_svg.py), and 7-toolchain comparison [references/icon-sources-and-tool-comparison.md](./references/icon-sources-and-tool-comparison.md)),
 - **v17 Genre-Aware `18`-Gate Automated Draw.io Auditor** (`figure_genre="systems_arch" | "ai_mechanism" | "cognitive_composite" | "talk_slide"`, reporting `framing_mode` `F0–F3` alongside **Gate 15 `border_spam_warning`**, **Gate 16 `cartoon_look_warning`**, **Gate 17 `text_crowding_warning`**, **Gate 18 `information_overload_warning`**, Goldilocks **Gate 14 `whitespace_bloat_warning`** [`0.42–0.76` ideal fg band], `hue_clutter_warning`, `box_monotony_warning`, and `code_snippet_overload_warning`),
 - **41-Paper Empirical Prose-to-Figure Playbook** (`30` systems papers / `419` figs + `11` AI/cognitive/vis papers / `24` plates, `U1–U15` Decision Matrix — [references/prose-to-figure-playbook.md](./references/prose-to-figure-playbook.md)),
 - **6-Theme Whole-Paper Color Engine + `12` Crameri Scientific Colormaps & CVD Auditor** (Strict `<= 2`-Hue Draw.io Presets + 12-Family Multi-Series Matplotlib Library + `SCIENTIFIC_COLORMAPS`, `recommend_colormap`, `simulate_cvd_hex`, `audit_colormap_cvd_and_luminance`, `get_medium_profile` — [scripts/palette_themes.py](./scripts/palette_themes.py), [examples/theme_gallery.png](./examples/theme_gallery.png)),
@@ -89,9 +78,9 @@ Backed by:
 
 ---
 
-## Core Philosophy: The 20 Top-Conference Figure Laws (v17 — Laws 1–17 Print Foundation + Laws 18–20 「信 · 达 · 雅」)
+## Core Philosophy: The 22 Top-Conference Figure Laws (v18 — Laws 1–17 Print Foundation + Laws 18–20 「信 · 达 · 雅」 + Law 21 Publication Visual Parity + Law 22 Two-Sided Goldilocks Spatial Equilibrium)
 
-Before drawing anything, inspect [xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md), [semantic-review-and-rendering.md](./references/semantic-review-and-rendering.md), [adaptive-framing-and-boundaries.md](./references/adaptive-framing-and-boundaries.md), [top-venue-composition-and-typography-study.md](./references/top-venue-composition-and-typography-study.md), [anti-cartoon-aesthetic-calibration.md](./references/anti-cartoon-aesthetic-calibration.md), [icon-sources-and-tool-comparison.md](./references/icon-sources-and-tool-comparison.md), [prose-to-figure-playbook.md](./references/prose-to-figure-playbook.md), [color-themes.md](./references/color-themes.md), [design-laws-and-palette.md](./references/design-laws-and-palette.md), [exp-plot-standards.md](./references/exp-plot-standards.md), [icon-catalog.md](./references/icon-catalog.md), and [examples/](./examples/) (especially **`v17_neurocogmap_cognitive_composite.png`**, **`v17_classic_ai_and_moe_da.png`**, **`v17_xin_statistical_and_embedding_honesty.png`**, **`v17_da_ya_medium_and_crameri_color.png`**, **`v16_adaptive_framing_showcase.png`**, **`v14_borderless_showcase.png`**, **`v14_icon_gallery.png`**, `ex4`, and `ex5`). Apply these **20 guidelines** (`信 > 达 > 雅`) under the scope and review policy above:
+Before drawing anything, inspect [publication-parity-rubric.md](./references/publication-parity-rubric.md), [xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md), [semantic-review-and-rendering.md](./references/semantic-review-and-rendering.md), [adaptive-framing-and-boundaries.md](./references/adaptive-framing-and-boundaries.md), [top-venue-composition-and-typography-study.md](./references/top-venue-composition-and-typography-study.md), [anti-cartoon-aesthetic-calibration.md](./references/anti-cartoon-aesthetic-calibration.md), [icon-sources-and-tool-comparison.md](./references/icon-sources-and-tool-comparison.md), [prose-to-figure-playbook.md](./references/prose-to-figure-playbook.md), [color-themes.md](./references/color-themes.md), [design-laws-and-palette.md](./references/design-laws-and-palette.md), [exp-plot-standards.md](./references/exp-plot-standards.md), [icon-catalog.md](./references/icon-catalog.md), and the **6 v18 full-scale benchmark plates** in [examples/](./examples/) (**`v18_neurocogmap_overview_and_structure.png`**, **`v18_neurocogmap_hallucination_and_cortex.png`**, **`v18_moe_oral_optimization_to_evidence.png`**, **`v18_classic_ai_unet_resnet_transformer.png`**, **`v18_classic_ai_clip_and_gradcam.png`**, **`v18_xin_da_ya_methodology_masterclass.png`**). Apply these **22 guidelines** (`信 > 达 > 雅` + Positive Visual Parity + Goldilocks Spatial Equilibrium) under the scope and review policy above:
 
 1. **Choose the Visual Archetype From Your Prose FIRST (`U1–U15`) & Synchronize Bidirectionally**:
    - **Never blindly default to a box-and-arrow overview!** Across `30` landmark systems papers and `11` AI/cognitive benchmarks, `> 60%` of the most cited design figures are **Mechanism or Hybrid Evidence Figures** where spatial geometry directly encodes the operation — not uniform rectangular boxes.
@@ -219,7 +208,14 @@ Before drawing anything, inspect [xin-da-ya-methodology-and-ai-archetypes.md](./
       - *Diverging (ordered around strict neutral `0.5` pivot; symmetric V/Λ CIE $L^*$)*: **`vik`** *(default)*, **`roma`**, **`broc`**, **`berlin`**.
       - *Cyclic (periodic phase `[0, 2π]`)*: **`romao`**.
       - *Categorical (unordered discrete classes/clusters, CVD-safe)*: **`okabe_ito`**, **`brewer_qual_calm`**.
-    - **Automated Machado 3-CVD + CIE $L^*$ Audit & `0`-Raster Heatmap Contract**: Verify colormaps via **`audit_colormap_cvd_and_luminance(cmap, kind=...)`** (`passed == True` across CIE $L^*$ monotonicity/symmetry and Machado **Deuteranopia / Protanopia / Tritanopia** `simulate_cvd_hex`). In Matplotlib 3.8+, **NEVER use `ax.imshow()` or Gouraud `fig.colorbar()`** (both silently embed raster `/Subtype /Image` streams!) — always use **`plot_similarity_matrix` / `pcolormesh(..., shading="flat")`** and pure-vector **`plot_cortical_or_functional_map`** / **`add_colorbar_legend`** (sampling `sample_scientific_cmap`), guaranteeing **`0` raster `/Image` XObjects** in every standalone and `compose_hybrid_vector_figure` PDF!
+    - **Automated Machado 3-CVD + CIE $L^*$ Audit & `0`-Raster Heatmap Contract**: Verify colormaps via **`audit_colormap_cvd_and_luminance(cmap, kind=...)`** (`passed == True` across CIE $L^*$ monotonicity/symmetry and Machado **Deuteranopia / Protanopia / Tritanopia** `simulate_cvd_hex`). In Matplotlib 3.8+, **NEVER use `ax.imshow()` or Gouraud `fig.colorbar()`** (both silently embed raster `/Subtype /Image` streams!) — always use **`plot_similarity_matrix` / `pcolormesh(..., shading="flat")`** and pure-vector **`plot_3d_inflated_cortex`** / **`plot_cortical_or_functional_map`** / **`draw_standalone_vector_colorbar`** / **`add_colorbar_legend`** (sampling `sample_scientific_cmap`), guaranteeing **`0` raster `/Image` XObjects** in every standalone and `compose_hybrid_vector_figure` PDF!
+21. **Positive Publication Visual Parity & Anti-Toy-Diagram Law (NEW in v18 — [references/publication-parity-rubric.md](./references/publication-parity-rubric.md))**:
+    - **Negative Hygiene Is Never Enough**: Passing `0` overlaps, `0` rasters, and `cartoon_score == 0` does NOT equal Nature / NeurIPS Oral publication parity if you draw postage-stamp box caricatures or toy 30-dot plots.
+    - **Use True Structural Visual Metaphors (`scripts/scientific_idioms.py` + `78` Draw.io primitives)**: Never substitute a flat rectangle for isometric LLM layer planes (`add_isometric_plane_stack`) or a 4-tier cognitive hierarchy pyramid (`add_isometric_hierarchy_pyramid`); never substitute a flat 7-wedge potato for a 3D analytic-Phong sulcal-shaded inflated cortical hemisphere (`plot_3d_inflated_cortex` / `plot_cortical_or_functional_map(..., style="inflated_3d")`); never substitute 6 single boxes for paired double-conv U-Net slabs with dashed crop boxes & flush white|blue concatenation (`add_unet_paired_stage`); never substitute rectangular boxes for CLIP trapezoid encoders + bus-forked `T_1..T_N` & `I_1..I_N` vector rails (`add_trapezoid_encoder`, `add_vector_rail`, `add_fork_fan_edges`, `add_stacked_card_deck`); never substitute a 50-dot scatter for a 2,400-pt 3-arm MoE t-SNE (`plot_dense_3arm_tsne`) or a 5-point line plot for a 210-trajectory Rougier Paper-vs-Talk dynamical system (`plot_rougier_paper_vs_talk_dynamical`).
+    - **Spacious Plate Allocation & 5 Positive Craft Dimensions**: Give complex benchmark figures full-width rows or dedicated plates (`examples/v18_*.png`), verify `visual_craft_metrics["craft_tier"] == "high"` on AI/cognitive Draw.io diagrams, and visually score all **5 Positive Craft Dimensions** (Metaphor Fidelity, Real Scientific Data Density, Luminous Aesthetic Depth, Spacious Narrative Flow, Zero Micro-Defects/Tofu/Stretching) before declaring done!
+22. **Two-Sided Goldilocks Spatial-Equilibrium & Anti-Pendulum Balance Law (NEW in v18 — `audit_spatial_balance` / `composite_figure_toolkit.py audit-balance`)**:
+    - **Guard BOTH Extremes Simultaneously**: Never swing back and forth between *"too sparse / thin / hollow"* and *"too crammed / wall-to-wall"*. Audit every rendered PNG or PDF via **`audit_spatial_balance(path, genre="composite" | "architecture" | "plot_grid")`** (`scripts/exp_plot_toolkit.py`) or CLI **`composite_figure_toolkit.py audit-balance <path> --genre <genre>`** — calibrated directly on published NeuroCogMap, MoE Oral, CLIP, Transformer, U-Net, and Rougier plates across `occ`, `ink`, `low_t`, `dead`, `outer`, `dense_t`, and `quad_std` (`status == "balanced"`, `sparse_issues == []`, `cramped_issues == []`).
+    - **Anti-Pendulum Fix Discipline**: When flagged `too_sparse`, **NEVER stuff decorative filler boxes or verbose prose** — tighten outer margins & match natural panel aspect ratio first, collapse hollow card bellies, and gently scale primary visual weight (`+10–18%`). When flagged `too_cramped`, restore clean `18–28 px` breathing corridors or split overloaded panels rather than shrinking typography below `5.5 pt`!
 
 ---
 
@@ -288,9 +284,11 @@ python3 ~/.gemini/config/skills/academic-drawio-figures/scripts/drawio_toolkit.p
 python3 ~/.gemini/config/skills/academic-drawio-figures/scripts/exp_plot_toolkit.py \
   --audit-density path/to/figure.pdf
 
-# Verify 1-page 0-raster pure-vector PDF & audit 390px mobile / talk projector legibility:
+# Verify 1-page 0-raster pure-vector PDF, two-sided Goldilocks spatial balance, & 390px mobile / talk projector legibility:
 python3 ~/.gemini/config/skills/academic-drawio-figures/scripts/composite_figure_toolkit.py \
   verify-pdf path/to/figure.pdf
+python3 ~/.gemini/config/skills/academic-drawio-figures/scripts/composite_figure_toolkit.py \
+  audit-balance path/to/preview_figure.png --genre composite
 python3 ~/.gemini/config/skills/academic-drawio-figures/scripts/composite_figure_toolkit.py \
   audit-readability path/to/figure.pdf --medium social_mobile
 
@@ -307,9 +305,12 @@ Embed single-column figures at `0.96–1.00\columnwidth` and two-column spanning
 
 ---
 
-## Playbook, Prompt Templates, Catalogs & Reusable Assets (v17)
+## Playbook, Prompt Templates, Catalogs & Reusable Assets (v18)
 
-- **NEW (v17) 「信 · 达 · 雅」 Methodology, Visual Forensics & AI / Cognitive Publication Figure Playbook (`11` Benchmark Papers / `24` Plates: NeuroCogMap, NeurIPS'25 Oral MoE, ResNet, U-Net, Transformer, CLIP, Grad-CAM, Weissgerber, Distill t-SNE, Rougier, Crameri; Archetypes `U11–U15` & Laws 18–20)**: [references/xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md)
+- **NEW (v18) Publication Visual Parity Standard, Anti-Toy-Diagram Law (Law 21) & 5 Positive Publication-Craft Dimensions**: [references/publication-parity-rubric.md](./references/publication-parity-rubric.md)
+- **NEW (v18) Nature / NeurIPS Pure-Vector Scientific Idiom Engine (`14` idioms: 3D analytic-Phong inflated cortex, circular chord connectome, multi-stage alluvial/Sankey ribbons, Layer×Parcel bubble matrix, radial polar AUROC + center inset, half-plane 95% CI forest, mirrored correspondence bars, paired lower-triangle bracketed RSA, correspondence case cards, isometric layer stack & pyramid, circular Venn repulsion + 2,400-pt 3-arm MoE t-SNE + 64-expert dynamics, 210-trajectory Rougier dynamical Paper-vs-Talk, controlled Grad-CAM grid)**: [scripts/scientific_idioms.py](./scripts/scientific_idioms.py)
+- **NEW (v18) 6 Full-Scale Publication Benchmark Plates (`0` rasters)**: [examples/v18_neurocogmap_overview_and_structure.png](./examples/v18_neurocogmap_overview_and_structure.png), [examples/v18_neurocogmap_hallucination_and_cortex.png](./examples/v18_neurocogmap_hallucination_and_cortex.png), [examples/v18_moe_oral_optimization_to_evidence.png](./examples/v18_moe_oral_optimization_to_evidence.png), [examples/v18_classic_ai_unet_resnet_transformer.png](./examples/v18_classic_ai_unet_resnet_transformer.png), [examples/v18_classic_ai_clip_and_gradcam.png](./examples/v18_classic_ai_clip_and_gradcam.png), [examples/v18_xin_da_ya_methodology_masterclass.png](./examples/v18_xin_da_ya_methodology_masterclass.png) — built by [examples/build_v18_neurocogmap_plates.py](./examples/build_v18_neurocogmap_plates.py), [examples/build_v18_moe_oral_plate.py](./examples/build_v18_moe_oral_plate.py), [examples/build_v18_classic_ai_plates.py](./examples/build_v18_classic_ai_plates.py), and [examples/build_v18_xin_da_ya_masterclass.py](./examples/build_v18_xin_da_ya_masterclass.py)
+- **v17 「信 · 达 · 雅」 Methodology, Visual Forensics & AI / Cognitive Publication Figure Playbook (`11` Benchmark Papers / `24` Plates; Archetypes `U11–U15` & Laws 18–20)**: [references/xin-da-ya-methodology-and-ai-archetypes.md](./references/xin-da-ya-methodology-and-ai-archetypes.md)
 - **Semantic review, purposeful icons, native editability, and separate renderer/density/visual/native checks**: [references/semantic-review-and-rendering.md](./references/semantic-review-and-rendering.md)
 - **Empirical Adaptive Framing & Domain Boundaries Study (`N=44` Visually Audited Figures Across `32` Systems/DB Papers, `F0–F3` Decision Matrix, Anti-Extremism Law & `add_boundary_frame()` API — v16)**: [references/adaptive-framing-and-boundaries.md](./references/adaptive-framing-and-boundaries.md)
 - **Top-Venue Composition, Cognitive-Load Budget & Fine-Grained 4-Tier Typography Study (`N=30` OSDI/ICDE/VLDB Forensics, Per-Component Budgets, `estimate_text_box_fit`/`recommended_box_size`, Gates 17–18 & 6 Composition Laws — v15)**: [references/top-venue-composition-and-typography-study.md](./references/top-venue-composition-and-typography-study.md)
@@ -326,7 +327,7 @@ Embed single-column figures at `0.96–1.00\columnwidth` and two-column spanning
 - **Single-source-of-truth 6-theme × 12-family color engine, `12` Crameri `SCIENTIFIC_COLORMAPS`, Machado CVD/luminance auditor & medium profiles**: [scripts/palette_themes.py](./scripts/palette_themes.py)
 - **`143`-icon themeable pure-vector SVG engine (`11` categories × `12` accents × `6` themes + `make_stacked_layer_svg`)**: [scripts/icon_library.py](./scripts/icon_library.py)
 - **Zero-dependency live Iconify SVG fetcher, sanitizer & theme recolor CLI**: [scripts/fetch_iconify_svg.py](./scripts/fetch_iconify_svg.py)
-- **Pure-vector Draw.io builder (`69` `add_*` methods incl. `add_math_op_node`, `add_skip_arc`, `add_tensor_volume_bar`, `add_contrastive_matrix_grid`, `add_moe_routing_fan`, `add_colorbar_legend`, `add_boundary_frame` + `get_academic_print_style` + `estimate_text_box_fit` + `recommended_box_size` + medium-adaptive 4-tier `recommend_typography`), genre-aware `18`-gate auditor & 0-raster PDF exporter**: [scripts/drawio_toolkit.py](./scripts/drawio_toolkit.py)
+- **Pure-vector Draw.io builder (`78` `add_*` methods incl. `add_trapezoid_encoder`, `add_vector_rail`, `add_fork_fan_edges`, `add_stacked_card_deck`, `add_unet_paired_stage`, `add_isometric_plane_stack`, `add_isometric_hierarchy_pyramid`, `add_transformer_block`, `add_sine_pe_node`, `add_math_op_node`, `add_skip_arc`, `add_tensor_volume_bar`, `add_contrastive_matrix_grid`, `add_moe_routing_fan`, `add_colorbar_legend`, `add_boundary_frame` + `get_academic_print_style` + `estimate_text_box_fit` + `recommended_box_size` + medium-adaptive 4-tier `recommend_typography`), genre-aware `18`-gate + `visual_craft_metrics` auditor & 0-raster PDF exporter**: [scripts/drawio_toolkit.py](./scripts/drawio_toolkit.py)
 - **NEW (v17) Pure-vector multi-panel hybrid composer & `390 px` mobile / talk projector readability auditor (`PanelSpec`, `compose_hybrid_vector_figure`, `mpl_figure_to_vector_svg`, `drawio_to_vector_svg`, `verify_zero_raster_pdf`, `audit_mobile_and_talk_readability`)**: [scripts/composite_figure_toolkit.py](./scripts/composite_figure_toolkit.py)
 - **Multi-engine Diagram-as-Code CLI (`doctor`, `emit-theme` for 10 engines, programmatic `build_excalidraw_json`, `audit-svg`, local CLI + optional Kroki API + Chrome `0`-raster PDF/2×PNG + density & harmony audit)**: [scripts/multi_engine_toolkit.py](./scripts/multi_engine_toolkit.py)
 - **Unified Matplotlib experimental & scientific plot toolkit (`EXP_PALETTE`, `SERIES_CYCLE`, `plot_raincloud_or_dot_box`, `plot_paired_slopegraph`, `plot_embedding_manifold_grid`, `plot_similarity_matrix`, `plot_cortical_or_functional_map`, `encode_bubble_area`, `apply_medium_style`, `apply_tight_academic_layout`, `tighten_ylim`, `audit_figure_density`, 0-raster auditor)**: [scripts/exp_plot_toolkit.py](./scripts/exp_plot_toolkit.py)

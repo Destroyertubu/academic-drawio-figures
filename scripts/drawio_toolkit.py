@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """
-drawio_toolkit.py (v12) — Reusable Pure-Vector Draw.io Builder ("Strict 2-Hue
-Harmony, Prose-to-Figure Explanatory Archetypes & Anti-Box-itis") with 111
+drawio_toolkit.py (v18) — Reusable Pure-Vector Draw.io Builder ("Strict 2-Hue
+Harmony, Prose-to-Figure Explanatory Archetypes, Anti-Box-itis & Publication-Grade
+AI Architecture / Isometric Scientific Primitives") with 111
 Handcrafted Morandi Duotone Systems/DB/AI/Multimodal Icons, Empirically Calibrated
 Container-to-Text Proportions (21 SIGMOD/VLDB papers, n=577 boxes + 30 OSDI/SOSP/
 NSDI/SIGMOD/VLDB/FAST/ASPLOS systems-paper prose-to-figure corpus), 13-Gate
@@ -67,7 +68,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Optional, Sequence, Tuple
 from xml.dom import minidom
 
 try:
@@ -590,6 +591,60 @@ def _blend_hex(hx: str, target_hx: str, alpha: float) -> str:
     g = int(round((1.0 - a) * int(s[3:5], 16) + a * int(t[3:5], 16)))
     b = int(round((1.0 - a) * int(s[5:7], 16) + a * int(t[5:7], 16)))
     return f"#{r:02X}{g:02X}{b:02X}"
+
+
+def _normalize_html_label(label: str) -> str:
+    """Convert raw newlines in user labels to HTML `<br/>` for consistent Draw.io + SVG rendering."""
+    if not label:
+        return ""
+    return str(label).replace("\r\n", "<br/>").replace("\n", "<br/>")
+
+
+def _xml_escape_text(text: str) -> str:
+    return (
+        text.replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace('"', "&quot;")
+    )
+
+
+def _html_to_svg_tspans(html_str: str) -> str:
+    """Convert inline HTML (`<sub>`, `<sup>`, `<b>`, `<i>`) into valid pure-SVG `<tspan>` markup."""
+    if not html_str:
+        return ""
+    s = re.sub(r"<br\s*/?>", " ", html_str, flags=re.IGNORECASE)
+    tokens = re.split(r"(</?(?:sub|sup|b|i)\b[^>]*>)", s, flags=re.IGNORECASE)
+    out: List[str] = []
+    stack: List[str] = []
+    for tok in tokens:
+        if not tok:
+            continue
+        m_open = re.fullmatch(r"<(sub|sup|b|i)\b[^>]*>", tok, flags=re.IGNORECASE)
+        m_close = re.fullmatch(r"</(sub|sup|b|i)\s*>", tok, flags=re.IGNORECASE)
+        if m_open:
+            tag = m_open.group(1).lower()
+            stack.append(tag)
+            if tag == "sub":
+                out.append('<tspan baseline-shift="sub" font-size="72%">')
+            elif tag == "sup":
+                out.append('<tspan baseline-shift="super" font-size="72%">')
+            elif tag == "b":
+                out.append('<tspan font-weight="700">')
+            elif tag == "i":
+                out.append('<tspan font-style="italic">')
+        elif m_close:
+            tag = m_close.group(1).lower()
+            if stack and stack[-1] == tag:
+                stack.pop()
+                out.append("</tspan>")
+        else:
+            plain = _decode_html_entities(re.sub(r"<[^>]+>", "", tok))
+            out.append(_xml_escape_text(plain))
+    while stack:
+        stack.pop()
+        out.append("</tspan>")
+    return "".join(out)
 
 
 # ==============================================================================
@@ -5883,6 +5938,1278 @@ class DrawioBuilder:
                 )
         return cid
 
+    # --------------------------------------------------------------------------
+    # 7. v18 Publication-Grade AI Architecture & Isometric Scientific Primitives
+    # --------------------------------------------------------------------------
+    def add_trapezoid_encoder(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        label: str = "",
+        direction: str = "right",
+        taper: float = 0.22,
+        fill: str = "#E1D5E7",
+        stroke: str = "#6B5B7B",
+        stroke_width: float = 0.95,
+        font_size: float = 10.0,
+        font_color: str = "#111111",
+        bold: bool = False,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        role: str = "",
+    ) -> str:
+        """
+        v18 Iconic CLIP / ViT / Autoencoder Funnel Trapezoid Encoder:
+        Native Draw.io `shape=trapezoid` tapering symmetrically inward along `direction`
+        (`"right"`, `"left"`, `"up"`, `"down"`) by `taper * span` on both opposing sides,
+        with matching exact perimeter anchors and `<polygon>` rendering in `toolkit_svg`.
+        """
+        dir_norm = (direction or "right").strip().lower()
+        if dir_norm not in ("right", "left", "up", "down"):
+            raise ValueError(
+                f"Unsupported trapezoid direction {direction!r}; expected 'right', 'left', 'up', or 'down'"
+            )
+        cid = cid or self._next_id("tenc")
+        eff_taper = max(0.02, min(0.44, float(taper)))
+        drawio_dir = {"right": "south", "left": "north", "down": "west", "up": "east"}[dir_norm]
+        size_px = round(eff_taper * (float(h) if dir_norm in ("right", "left") else float(w)), 2)
+        html_lbl = _normalize_html_label(label)
+        st = [
+            "shape=trapezoid",
+            "perimeter=trapezoidPerimeter",
+            "fixedSize=1",
+            f"size={size_px:g}",
+            f"direction={drawio_dir}",
+            f"trapDir={dir_norm}",
+            f"trapezoidDir={dir_norm}",
+            f"trapezoidTaper={eff_taper:g}",
+            "semanticKind=trapezoid_encoder",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width:g}",
+            *self._text_style_tokens(font_color, font_size, bold, "center", "middle", 3),
+        ]
+        if role:
+            st.append(f"role={role}")
+        return self._emit_vertex(cid, html_lbl, st, x, y, w, h, parent)
+
+    def add_vector_rail(
+        self,
+        x: float,
+        y: float,
+        labels: Sequence[str],
+        orientation: str = "horizontal",
+        cell_w: float = 26,
+        cell_h: float = 24,
+        fill: str = "#E1D5E7",
+        stroke: str = "#6B5B7B",
+        stroke_width: float = 0.85,
+        font_size: float = 9.5,
+        font_color: str = "#111111",
+        highlight_indices: Optional[Sequence[int]] = None,
+        highlight_fill: str = "#D6E6F4",
+        highlight_stroke: str = "#2B5B84",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, Any]:
+        """
+        v18 Contiguous Symbolic Vector Slot Rail (`T_1..T_N`, `I_1..I_N`, `I_1·T_1..I_1·T_N`):
+        Emits a native editable borderless Draw.io group of flush adjacent cells with optional
+        highlighted cells rendered cleanly on top, tagged as symbolic micro-cells so Gate 16
+        never miscounts them as prose cards.
+        """
+        orient = (orientation or "horizontal").strip().lower()
+        if orient not in ("horizontal", "vertical"):
+            raise ValueError(f"Unsupported orientation {orientation!r}; expected 'horizontal' or 'vertical'")
+        cid = cid or self._next_id("vrail")
+        items = list(labels) if labels else ["T<sub>1</sub>", "T<sub>2</sub>", "T<sub>3</sub>"]
+        n = len(items)
+        cw, ch = float(cell_w), float(cell_h)
+        total_w = n * cw if orient == "horizontal" else cw
+        total_h = ch if orient == "horizontal" else n * ch
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, total_w, total_h, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+        self._emit_vertex(
+            cid,
+            "",
+            ["rounded=0", "fillColor=none", "strokeColor=none", "role=zone", "semanticKind=vector_rail"],
+            0.0, 0.0, total_w, total_h, group_id,
+        )
+
+        hi_set = {int(i) for i in (highlight_indices or ())}
+        eff_fs = float(font_size) if ch >= float(font_size) * 1.7 else max(7.2, ch * 0.45)
+        cell_ids = [f"{cid}_c{i}" for i in range(n)]
+
+        def _emit_slot(idx: int, is_hi: bool) -> None:
+            sx_rel = idx * cw if orient == "horizontal" else 0.0
+            sy_rel = 0.0 if orient == "horizontal" else idx * ch
+            s_fill = highlight_fill if is_hi else fill
+            s_stroke = highlight_stroke if is_hi else stroke
+            s_sw = max(1.15, float(stroke_width) + 0.30) if is_hi else float(stroke_width)
+            lbl = _normalize_html_label(str(items[idx]))
+            st = [
+                "rounded=0",
+                "semanticKind=vector_rail_cell",
+                "symbolicCell=1",
+                f"fillColor={s_fill}",
+                f"strokeColor={s_stroke}",
+                f"strokeWidth={s_sw:g}",
+                *self._text_style_tokens(font_color, eff_fs, is_hi, "center", "middle", 1),
+            ]
+            self._emit_vertex(cell_ids[idx], lbl, st, sx_rel, sy_rel, cw, ch, group_id)
+
+        for idx in range(n):
+            if idx not in hi_set:
+                _emit_slot(idx, False)
+        for idx in range(n):
+            if idx in hi_set:
+                _emit_slot(idx, True)
+
+        return {
+            "group_id": group_id,
+            "cell_ids": cell_ids,
+            "bbox": (float(x), float(y), float(total_w), float(total_h)),
+        }
+
+    def add_fork_fan_edges(
+        self,
+        src_id: str,
+        dst_ids: Sequence[str],
+        orientation: str = "horizontal_bus",
+        bus_offset: float = 18,
+        stroke: str = "#374151",
+        stroke_width: float = 0.90,
+        end_arrow: str = "block",
+        end_size: float = 4.2,
+        dashed: bool = False,
+        reverse: bool = False,
+        cid_prefix: Optional[str] = None,
+        parent: str = "1",
+    ) -> List[str]:
+        """
+        v18 Orthogonal Bus-Forking Fan Edges (1->N fan-out or N->1 fan-in with `reverse=True`):
+        Routes clean collision-free orthogonal bus trunks between one hub (`src_id`) and
+        `N` nodes (`dst_ids`) for CLIP encoder->token strips, prompt-template fan-in, or
+        Transformer 3-way `Q/K/V` forks. Returns list of created edge IDs.
+        """
+        if isinstance(src_id, (list, tuple)) and isinstance(dst_ids, str):
+            fan_ids = [str(s) for s in src_id]
+            hub_id = dst_ids
+            reverse = True
+        else:
+            hub_id = str(src_id)
+            fan_ids = [str(d) for d in dst_ids]
+        if not fan_ids:
+            return []
+
+        orient = (orientation or "horizontal_bus").strip().lower()
+        if orient not in ("horizontal_bus", "vertical_bus"):
+            raise ValueError(
+                f"Unsupported bus orientation {orientation!r}; expected 'horizontal_bus' or 'vertical_bus'"
+            )
+
+        sx, sy, sw, sh = self._resolve_bbox(hub_id)
+        scx, scy = sx + sw * 0.5, sy + sh * 0.5
+        dboxes = [self._resolve_bbox(d) for d in fan_ids]
+        dx0 = min(b[0] for b in dboxes)
+        dy0 = min(b[1] for b in dboxes)
+        dx1 = max(b[0] + b[2] for b in dboxes)
+        dy1 = max(b[1] + b[3] for b in dboxes)
+        dcx, dcy = 0.5 * (dx0 + dx1), 0.5 * (dy0 + dy1)
+
+        ox_par, oy_par = (0.0, 0.0)
+        if parent not in ("", "0", "1") and parent in self._cell_boxes:
+            px_p, py_p, _, _ = self._resolve_bbox(parent)
+            ox_par, oy_par = px_p, py_p
+
+        off = abs(float(bus_offset))
+        pref = cid_prefix or self._next_id("ffan")
+        edge_ids: List[str] = []
+        mid_idx = len(fan_ids) // 2
+
+        for idx, (d_id, (bx, by, bw, bh)) in enumerate(zip(fan_ids, dboxes)):
+            bcx, bcy = bx + bw * 0.5, by + bh * 0.5
+            abs_wps: List[Tuple[float, float]] = []
+
+            if orient == "horizontal_bus":
+                if sy + sh <= dy0 + 1.0:
+                    # Hub strictly ABOVE target row
+                    gap = max(2.0, dy0 - (sy + sh))
+                    bus_y = (sy + sh) + (min(off, gap * 0.65) if gap >= 8.0 else gap * 0.5)
+                    hub_port, fan_port = (0.5, 1.0), (0.5, 0.0)
+                    if abs(scx - bcx) >= 1.0:
+                        abs_wps = [(scx, bus_y), (bcx, bus_y)]
+                elif sy >= dy1 - 1.0:
+                    # Hub strictly BELOW target row
+                    gap = max(2.0, sy - dy1)
+                    bus_y = sy - (min(off, gap * 0.65) if gap >= 8.0 else gap * 0.5)
+                    hub_port, fan_port = (0.5, 0.0), (0.5, 1.0)
+                    if abs(scx - bcx) >= 1.0:
+                        abs_wps = [(scx, bus_y), (bcx, bus_y)]
+                else:
+                    # Hub sits to the LEFT or RIGHT of the horizontal row
+                    put_above = (float(bus_offset) >= 0.0) and (scy <= dcy + 6.0) and (dy0 - max(8.0, off) >= 4.0)
+                    if put_above:
+                        bus_y = max(4.0, dy0 - max(8.0, off))
+                        fan_port = (0.5, 0.0)
+                    else:
+                        bus_y = min(float(self.height) - 4.0, dy1 + max(8.0, off))
+                        fan_port = (0.5, 1.0)
+                    if scx <= dx0:
+                        hub_port = (1.0, 0.5)
+                        gap_x = dx0 - (sx + sw)
+                        turn_x = (sx + sw + dx0) * 0.5 if gap_x >= 6.0 else (sx + sw + 4.0)
+                    else:
+                        hub_port = (0.0, 0.5)
+                        gap_x = sx - dx1
+                        turn_x = (dx1 + sx) * 0.5 if gap_x >= 6.0 else (sx - 4.0)
+                    abs_wps = [(turn_x, scy), (turn_x, bus_y), (bcx, bus_y)]
+            else:
+                # vertical_bus
+                if sx + sw <= dx0 + 1.0:
+                    # Hub strictly LEFT of target column
+                    gap = max(2.0, dx0 - (sx + sw))
+                    bus_x = (sx + sw) + (min(off, gap * 0.65) if gap >= 8.0 else gap * 0.5)
+                    hub_port, fan_port = (1.0, 0.5), (0.0, 0.5)
+                    if abs(scy - bcy) >= 1.0:
+                        abs_wps = [(bus_x, scy), (bus_x, bcy)]
+                elif sx >= dx1 - 1.0:
+                    # Hub strictly RIGHT of target column
+                    gap = max(2.0, sx - dx1)
+                    bus_x = sx - (min(off, gap * 0.65) if gap >= 8.0 else gap * 0.5)
+                    hub_port, fan_port = (0.0, 0.5), (1.0, 0.5)
+                    if abs(scy - bcy) >= 1.0:
+                        abs_wps = [(bus_x, scy), (bus_x, bcy)]
+                else:
+                    # Hub sits ABOVE or BELOW vertical column
+                    put_left = (float(bus_offset) >= 0.0) and (scx <= dcx + 6.0) and (dx0 - max(8.0, off) >= 4.0)
+                    if put_left:
+                        bus_x = max(4.0, dx0 - max(8.0, off))
+                        fan_port = (0.0, 0.5)
+                    else:
+                        bus_x = min(float(self.width) - 4.0, dx1 + max(8.0, off))
+                        fan_port = (1.0, 0.5)
+                    if scy <= dy0:
+                        hub_port = (0.5, 1.0)
+                        gap_y = dy0 - (sy + sh)
+                        turn_y = (sy + sh + dy0) * 0.5 if gap_y >= 6.0 else (sy + sh + 4.0)
+                    else:
+                        hub_port = (0.5, 0.0)
+                        gap_y = sy - dy1
+                        turn_y = (dy1 + sy) * 0.5 if gap_y >= 6.0 else (sy - 4.0)
+                    abs_wps = [(scx, turn_y), (bus_x, turn_y), (bus_x, bcy)]
+
+            rel_wps = [(wx - ox_par, wy - oy_par) for (wx, wy) in abs_wps]
+            if not reverse:
+                eid = self.add_edge(
+                    hub_id,
+                    d_id,
+                    exit_xy=hub_port,
+                    entry_xy=fan_port,
+                    waypoints=rel_wps or None,
+                    stroke=stroke,
+                    stroke_width=stroke_width,
+                    dashed=dashed,
+                    end_arrow=end_arrow,
+                    end_size=end_size,
+                    rounded=True,
+                    cid=f"{pref}_{idx}",
+                    parent=parent,
+                )
+            else:
+                rev_wps = list(reversed(rel_wps))
+                eid = self.add_edge(
+                    d_id,
+                    hub_id,
+                    exit_xy=fan_port,
+                    entry_xy=hub_port,
+                    waypoints=rev_wps or None,
+                    stroke=stroke,
+                    stroke_width=stroke_width,
+                    dashed=dashed,
+                    end_arrow=end_arrow if idx == mid_idx else "none",
+                    end_size=end_size,
+                    rounded=True,
+                    cid=f"{pref}_{idx}",
+                    parent=parent,
+                )
+            self.cells[-1].attrib["style"] += "semanticKind=fork_fan_edge;"
+            edge_ids.append(eid)
+
+        return edge_ids
+
+    def add_stacked_card_deck(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        front_label: str = "",
+        n_cards: int = 3,
+        dx: float = 4,
+        dy: float = 4,
+        fill: str = "#FFFFFF",
+        back_fill: str = "#F3F4F6",
+        stroke: str = "#4B5563",
+        stroke_width: float = 0.85,
+        font_size: float = 9.5,
+        font_family: str = "Courier New",
+        font_color: str = "#111111",
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v18 Stacked Prompt / Response Card Deck (`CLIP` prompt deck / `NeuroCogMap` decks):
+        Renders `n_cards - 1` cleanly offset rear cards behind a crisp foreground card inside
+        a native borderless group strictly within `(x, y, w, h)` and returns front card `cid`
+        so outgoing/incoming edges attach cleanly.
+        """
+        cid = cid or self._next_id("deck")
+        n = max(2, min(6, int(n_cards)))
+        dx_f, dy_f = float(dx), float(dy)
+        span_x = abs(dx_f) * (n - 1)
+        span_y = abs(dy_f) * (n - 1)
+        fw = max(18.0, float(w) - span_x)
+        fh = max(16.0, float(h) - span_y)
+        fx = 0.0 if dx_f >= 0.0 else span_x
+        fy = 0.0 if dy_f >= 0.0 else span_y
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, fw + span_x, fh + span_y, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+
+        for k in range(n - 1, 0, -1):
+            bx = fx + k * dx_f
+            by = fy + k * dy_f
+            t_blend = 0.0 if n <= 2 else (1.0 - (k - 1) / float(n - 2)) * 0.35
+            bf = _blend_hex(back_fill, fill, t_blend)
+            bg_st = [
+                "rounded=1",
+                "arcSize=3",
+                f"fillColor={bf}",
+                f"strokeColor={stroke}",
+                f"strokeWidth={max(0.70, float(stroke_width) - 0.05):g}",
+                "role=decor",
+                "stackBg=1",
+                "shadow=0",
+            ]
+            self._emit_vertex(f"{cid}_bg{k}", "", bg_st, bx, by, fw, fh, group_id)
+
+        txt_toks = [
+            tok if not tok.startswith("fontFamily=") else f"fontFamily={font_family}"
+            for tok in self._text_style_tokens(font_color, font_size, False, "center", "middle", 3)
+        ]
+        front_st = [
+            "rounded=1",
+            "arcSize=3",
+            "semanticKind=stacked_card_deck",
+            f"stackDx={span_x if dx_f > 0 else 0.0:g}",
+            f"stackDy={span_y if dy_f > 0 else 0.0:g}",
+            f"stackDxNeg={span_x if dx_f < 0 else 0.0:g}",
+            f"stackDyNeg={span_y if dy_f < 0 else 0.0:g}",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            f"strokeWidth={stroke_width:g}",
+            *txt_toks,
+        ]
+        self._emit_vertex(cid, _normalize_html_label(front_label), front_st, fx, fy, fw, fh, group_id)
+        return cid
+
+    def add_unet_paired_stage(
+        self,
+        x: float,
+        y: float,
+        bar_w: float,
+        bar_h: float,
+        channels: Sequence[Any],
+        res_labels: Optional[Sequence[str]] = None,
+        mode: str = "encoder",
+        fill: str = "#6C9AC7",
+        concat_fill: str = "#FFFFFF",
+        stroke: str = "#2C4A6B",
+        stroke_width: float = 0.85,
+        gap: float = 14,
+        conv_arrow_color: str = "#1B3A7A",
+        has_crop_box: bool = False,
+        font_size: float = 8.5,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        *,
+        final_conv_1x1: Optional[bool] = None,
+        conv_1x1_color: str = "#246B65",
+    ) -> Dict[str, Any]:
+        """
+        v18 Authentic Ronneberger et al. U-Net Fig. 1 Feature-Map Stage:
+        - `mode="encoder"`: `len(channels)` blue slabs spaced by `gap` with `conv 3×3` arrows,
+          centered channel headers, rotated vertical resolution labels, and optional dashed
+          inner crop box (`has_crop_box=True`) on `last_id`.
+        - `mode="decoder"`: white copied skip slab (`concat_id`, `concat_fill`) glued flush
+          (`0 px` gap!) to the left of the blue up-conv slab (`first_id`), followed by `conv 3×3`
+          arrows to subsequent slabs (plus optional teal `conv 1×1` output arrow).
+        - `mode="bottleneck"`: horizontal paired bottleneck slabs.
+        """
+        mode_norm = (mode or "encoder").strip().lower()
+        if mode_norm not in ("encoder", "decoder", "bottleneck"):
+            raise ValueError(f"Unsupported U-Net stage mode {mode!r}; expected 'encoder', 'decoder', or 'bottleneck'")
+
+        cid = cid or self._next_id("unet")
+        ch_list = list(channels) if channels else [64, 64]
+        n_ch = len(ch_list)
+        bw, bh, g = float(bar_w), float(bar_h), float(gap)
+
+        if mode_norm == "decoder":
+            total_w = 2.0 * bw + max(0, n_ch - 1) * (g + bw)
+        else:
+            total_w = n_ch * bw + max(0, n_ch - 1) * g
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, total_w, bh, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+        self._emit_vertex(
+            cid,
+            "",
+            ["rounded=0", "fillColor=none", "strokeColor=none", "role=zone", "semanticKind=unet_stage"],
+            0.0, 0.0, total_w, bh, group_id,
+        )
+
+        slab_ids: List[str] = []
+        slab_xs: List[float] = []
+        concat_id: Optional[str] = None
+        crop_id: Optional[str] = None
+        upconv_id: Optional[str] = None
+
+        def _make_slab(sid: str, sx_rel: float, sfill: str) -> str:
+            st = [
+                "rounded=0",
+                "semanticKind=unet_slab",
+                f"fillColor={sfill}",
+                f"strokeColor={stroke}",
+                f"strokeWidth={stroke_width:g}",
+                "shadow=0",
+            ]
+            return self._emit_vertex(sid, "", st, sx_rel, 0.0, bw, bh, group_id)
+
+        if mode_norm == "decoder":
+            concat_id = _make_slab(f"{cid}_concat", 0.0, concat_fill)
+            for idx in range(n_ch):
+                sx_i = bw if idx == 0 else (2.0 * bw + idx * g + (idx - 1) * bw)
+                sid = _make_slab(f"{cid}_s{idx}", sx_i, fill)
+                slab_ids.append(sid)
+                slab_xs.append(sx_i)
+            upconv_id = slab_ids[0]
+            first_id = upconv_id
+            last_id = slab_ids[-1]
+        else:
+            for idx in range(n_ch):
+                sx_i = idx * (bw + g)
+                sid = _make_slab(f"{cid}_s{idx}", sx_i, fill)
+                slab_ids.append(sid)
+                slab_xs.append(sx_i)
+            first_id = slab_ids[0]
+            last_id = slab_ids[-1]
+
+        # Detect optional final conv 1x1 output arrow in decoder mode (e.g. [64, 64, 64, 2])
+        def _as_int_ch(v: Any) -> Optional[int]:
+            try:
+                return int(str(v).strip())
+            except (ValueError, TypeError):
+                return None
+
+        use_1x1 = False
+        if mode_norm == "decoder" and n_ch >= 2:
+            if final_conv_1x1 is True:
+                use_1x1 = True
+            elif final_conv_1x1 is None and n_ch >= 3:
+                c_last = _as_int_ch(ch_list[-1])
+                c_prev = _as_int_ch(ch_list[-2])
+                if c_last is not None and c_prev is not None and c_last <= 4 and c_prev >= 16:
+                    use_1x1 = True
+
+        # Conv 3x3 (and optional trailing 1x1) arrows between slabs
+        for idx in range(len(slab_ids) - 1):
+            is_last_1x1 = use_1x1 and (idx == len(slab_ids) - 2)
+            acol = conv_1x1_color if is_last_1x1 else conv_arrow_color
+            self.add_edge(
+                slab_ids[idx],
+                slab_ids[idx + 1],
+                exit_xy=(1.0, 0.5),
+                entry_xy=(0.0, 0.5),
+                stroke=acol,
+                stroke_width=1.15,
+                end_arrow="block",
+                end_size=3.8,
+                rounded=False,
+                cid=f"{cid}_conv_{idx}",
+                parent=group_id,
+            )
+
+        # Optional dashed inner crop rectangle on rightmost encoder slab (parented to last_id so skip edges never cross!)
+        if has_crop_box and mode_norm == "encoder":
+            ix = max(1.5, min(3.0, bw * 0.18))
+            iy = max(4.0, min(12.0, bh * 0.14))
+            cw_in = max(3.0, bw - 2.0 * ix)
+            ch_in = max(6.0, bh - 2.0 * iy)
+            fcl = _hex_chroma_lum(fill)
+            crop_stroke = stroke if (fcl is not None and fcl[1] > 0.68) else "#FFFFFF"
+            crop_id = f"{cid}_crop"
+            cst = [
+                "rounded=0",
+                "fillColor=none",
+                f"strokeColor={crop_stroke}",
+                "strokeWidth=0.95",
+                "dashed=1",
+                "dashPattern=3 2",
+                "role=decor",
+                "shadow=0",
+            ]
+            self._emit_vertex(crop_id, "", cst, ix, iy, cw_in, ch_in, last_id)
+
+        # Channel count labels cleanly centered ABOVE each slab
+        ch_fs = float(font_size)
+        ch_h = max(12.0, ch_fs + 3.5)
+        ch_y_rel = max(-float(y) + 1.0, -ch_h - 1.0)
+        for idx, ch_val in enumerate(ch_list):
+            if mode_norm == "decoder" and idx == 0:
+                if isinstance(ch_val, (tuple, list)) and len(ch_val) >= 2:
+                    for sub_i, sub_v in enumerate(ch_val[:2]):
+                        txt_s = str(sub_v)
+                        ew_s = float(estimate_text_box_fit(txt_s, 400.0, ch_h, font_size=ch_fs, wrap=False)["est_w"])
+                        lw_s = max(bw + 4.0, ew_s + 4.0)
+                        cx_s = (sub_i * bw) + bw * 0.5
+                        self.add_text(
+                            cx_s - lw_s * 0.5, ch_y_rel, lw_s, ch_h, txt_s,
+                            cid=f"{cid}_ch_0_{sub_i}", parent=group_id, font_color="#111111",
+                            font_size=ch_fs, bold=False, align="center", valign="bottom", role="decor",
+                        )
+                    continue
+                txt_s = str(ch_val)
+                ew_s = float(estimate_text_box_fit(txt_s, 400.0, ch_h, font_size=ch_fs, wrap=False)["est_w"])
+                lw_s = max(2.0 * bw + 6.0, ew_s + 6.0)
+                cx_s = bw  # center over flush [white | blue] pair
+            else:
+                txt_s = str(ch_val)
+                ew_s = float(estimate_text_box_fit(txt_s, 400.0, ch_h, font_size=ch_fs, wrap=False)["est_w"])
+                lw_s = max(bw + 8.0, ew_s + 6.0)
+                cx_s = slab_xs[idx] + bw * 0.5
+            lx_s = max(-float(x) + 1.0, min(float(self.width) - float(x) - lw_s - 1.0, cx_s - lw_s * 0.5))
+            self.add_text(
+                lx_s, ch_y_rel, lw_s, ch_h, txt_s,
+                cid=f"{cid}_ch_{idx}", parent=group_id, font_color="#111111",
+                font_size=ch_fs, bold=False, align="center", valign="bottom", role="decor",
+            )
+
+        # Rotated vertical spatial resolution labels aligned cleanly at bottom-left of slabs
+        if res_labels:
+            # Uniform crisp resolution font size across all stages (prevents multi-tier font sprawl)
+            rfs = max(6.8, round(ch_fs - 1.7, 1))
+            rot_w = max(9.0, rfs + 2.0)
+            placed_bot_spans: List[Tuple[float, float]] = []
+            for idx, raw_res in enumerate(res_labels):
+                if idx >= len(slab_xs) or not raw_res:
+                    continue
+                res_txt = _normalize_html_label(str(raw_res))
+                est_len = float(estimate_text_box_fit(res_txt, 400.0, 20.0, font_size=rfs, wrap=False)["est_w"]) + 1.0
+                anchor_x = 0.0 if (mode_norm == "decoder" and idx == 0) else slab_xs[idx]
+
+                fits_lower_half = (est_len <= bh * 0.5 - 0.5)
+                can_vert_left = (idx == 0) and (float(x) - rot_w - 1.5 >= 1.0) and (
+                    (mode_norm != "decoder") or fits_lower_half
+                )
+                can_vert_gap = (idx >= 1) and (g >= rot_w + 2.0) and fits_lower_half
+
+                if can_vert_left:
+                    rx_rel = -rot_w - 1.5
+                    if bh >= est_len:
+                        ry_rel = bh - est_len
+                        va_rot = "bottom"
+                    else:
+                        ry_rel = max(-float(y) + 1.0, (bh - est_len) * 0.5)
+                        va_rot = "middle"
+                    st_rot = [
+                        "text",
+                        "horizontal=0",
+                        "fillColor=none",
+                        "strokeColor=none",
+                        "role=decor",
+                        *self._text_style_tokens("#374151", rfs, False, "center", va_rot, 0),
+                    ]
+                    self._emit_vertex(f"{cid}_res_{idx}", res_txt, st_rot, rx_rel, ry_rel, rot_w, est_len, group_id)
+                elif can_vert_gap:
+                    rx_rel = anchor_x - rot_w - 1.5
+                    ry_rel = bh - est_len
+                    st_rot = [
+                        "text",
+                        "horizontal=0",
+                        "fillColor=none",
+                        "strokeColor=none",
+                        "role=decor",
+                        *self._text_style_tokens("#374151", rfs, False, "center", "bottom", 0),
+                    ]
+                    self._emit_vertex(f"{cid}_res_{idx}", res_txt, st_rot, rx_rel, ry_rel, rot_w, est_len, group_id)
+                else:
+                    # Very short slab fallback: clean horizontal label below slab (skip if overlapping previous below label)
+                    lw_b = max(bw + 10.0, est_len + 4.0)
+                    lh_b = max(11.0, rfs + 3.0)
+                    cx_b = bw if (mode_norm == "decoder" and idx == 0) else (slab_xs[idx] + bw * 0.5)
+                    bx0 = max(-float(x) + 1.0, min(float(self.width) - float(x) - lw_b - 1.0, cx_b - lw_b * 0.5))
+                    bx1 = bx0 + lw_b
+                    if any(not (bx1 + 1.5 <= s0 or bx0 - 1.5 >= s1) for (s0, s1) in placed_bot_spans):
+                        continue
+                    by_b = min(float(self.height) - float(y) - lh_b - 1.0, bh + 1.5)
+                    self.add_text(
+                        bx0, by_b, lw_b, lh_b, res_txt,
+                        cid=f"{cid}_res_{idx}", parent=group_id, font_color="#374151",
+                        font_size=rfs, bold=False, align="center", valign="top", role="decor",
+                    )
+                    placed_bot_spans.append((bx0, bx1))
+
+        return {
+            "group_id": group_id,
+            "anchor_id": cid,
+            "first_id": first_id,
+            "last_id": last_id,
+            "crop_id": crop_id,
+            "concat_id": concat_id,
+            "upconv_id": upconv_id,
+            "slab_ids": slab_ids,
+            "bbox": (float(x), float(y), float(total_w), float(bh)),
+        }
+
+    def add_isometric_plane_stack(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        n_planes: int = 5,
+        skew_x: float = 16,
+        dy: float = 9,
+        fills: Optional[Sequence[str]] = None,
+        stroke: str = "#4B5563",
+        stroke_width: float = 0.85,
+        side_label: str = "LLM Layers",
+        font_size: float = 9.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        *,
+        label_pos: str = "bottom",
+    ) -> str:
+        """
+        v18 Tilted Isometric Stacked Parallelogram Layers (`NeuroCogMap Fig. 1c / 3a`):
+        Replaces flat boxes for Transformer / LLM layer stacks with `n_planes` native Draw.io
+        parallelogram planes rendered with crisp 3D rim thickness in `toolkit_svg`. Returns anchor `cid`.
+        """
+        cid = cid or self._next_id("isostk")
+        n = max(2, min(12, int(n_planes)))
+        wf, hf = float(w), float(h)
+        rim = 2.2
+        max_dy = max(3.5, (hf - rim - 12.0) / float(n - 1))
+        eff_dy = min(float(dy), max_dy)
+        plane_h = max(12.0, hf - rim - (n - 1) * eff_dy)
+        eff_skew = min(float(skew_x), wf * 0.42)
+
+        default_fills = ("#E5E7EB", "#E9EEF4", "#E2ECF6", "#D8E6F4", "#CEE0F2")
+        pal = list(fills) if fills else list(default_fills)
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, wf, hf, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+        self._emit_vertex(
+            cid,
+            "",
+            ["rounded=0", "fillColor=none", "strokeColor=none", "semanticKind=isometric_plane_stack"],
+            0.0, 0.0, wf, hf, group_id,
+        )
+
+        # Emit bottom-to-top so upper isometric planes cleanly overlay lower planes
+        for i in range(n):
+            py_rel = (n - 1 - i) * eff_dy
+            f_idx = int(round(i * (len(pal) - 1) / float(max(1, n - 1)))) if len(pal) > 1 else 0
+            pfill = str(pal[min(f_idx, len(pal) - 1)])
+            pst = [
+                "shape=parallelogram",
+                "perimeter=parallelogramPerimeter",
+                "fixedSize=1",
+                f"size={eff_skew:g}",
+                "semanticKind=isometric_plane",
+                f"isoRim={rim:g}",
+                f"fillColor={pfill}",
+                f"strokeColor={stroke}",
+                f"strokeWidth={stroke_width:g}",
+                "role=decor",
+                "shadow=0",
+            ]
+            self._emit_vertex(f"{cid}_p{i}", "", pst, 0.0, py_rel, wf, plane_h, group_id)
+
+        if side_label:
+            lbl_html = _normalize_html_label(side_label)
+            fit_l = estimate_text_box_fit(lbl_html, 400.0, 40.0, font_size=font_size, wrap=False)
+            lw = max(wf * 0.85, float(fit_l["est_w"]) + 10.0)
+            lh = max(13.0, float(fit_l["est_h"]) + 3.0)
+            lpos = (label_pos or "bottom").strip().lower()
+            if lpos == "top" or (lpos == "bottom" and float(y) + hf + lh + 2.5 > float(self.height) - 1.0):
+                lx = max(-float(x) + 1.0, min(float(self.width) - float(x) - lw - 1.0, (wf - lw) * 0.5))
+                ly = max(-float(y) + 1.0, -lh - 2.0)
+                al, va = "center", "bottom"
+            elif lpos == "left":
+                lw_s = float(fit_l["est_w"]) + 8.0
+                lx = max(-float(x) + 1.0, -lw_s - 4.0)
+                ly = (hf - lh) * 0.5
+                lw, al, va = lw_s, "right", "middle"
+            elif lpos == "right":
+                lw_s = float(fit_l["est_w"]) + 8.0
+                lx = min(float(self.width) - float(x) - lw_s - 1.0, wf + 4.0)
+                ly = (hf - lh) * 0.5
+                lw, al, va = lw_s, "left", "middle"
+            else:  # "bottom"
+                lx = max(-float(x) + 1.0, min(float(self.width) - float(x) - lw - 1.0, (wf - lw) * 0.5))
+                ly = hf + 2.5
+                al, va = "center", "top"
+            self.add_text(
+                lx, ly, lw, lh, lbl_html,
+                cid=f"{cid}_lbl", parent=group_id, font_color="#111111",
+                font_size=font_size, bold=False, align=al, valign=va, role="decor",
+            )
+        return cid
+
+    def add_isometric_hierarchy_pyramid(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        tiers: Sequence[Dict[str, Any]],
+        stroke: str = "#374151",
+        stroke_width: float = 0.90,
+        font_size: float = 9.2,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        *,
+        label_mode: str = "auto",
+    ) -> Dict[str, Any]:
+        """
+        v18 Tilted 3D Isometric Cognitive Hierarchy Pyramid (`NeuroCogMap Fig. 1c / 3a`):
+        Stacks `len(tiers)` tapered 3D diamond/rhombus strata bottom-to-top with shaded bevel
+        rims and clean right-aligned leader labels (or centered on-plane labels in compact widths).
+        """
+        cid = cid or self._next_id("isopyr")
+        t_list = list(tiers) if tiers else [
+            {"label": "Perception Layer", "fill": "#B5D5B8"},
+            {"label": "Representation Layer", "fill": "#EDE3B9"},
+            {"label": "Abstraction Layer", "fill": "#E6BFC9"},
+            {"label": "Application Layer", "fill": "#B8D6D8"},
+        ]
+        n = len(t_list)
+        wf, hf = float(w), float(h)
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, wf, hf, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+        self._emit_vertex(
+            cid,
+            "",
+            ["rounded=0", "fillColor=none", "strokeColor=none", "semanticKind=isometric_pyramid"],
+            0.0, 0.0, wf, hf, group_id,
+        )
+
+        max_lbl_w = max(
+            (
+                float(estimate_text_box_fit(_normalize_html_label(str(t.get("label", ""))), 500.0, 30.0, font_size=font_size, wrap=False)["est_w"])
+                for t in t_list
+            ),
+            default=0.0,
+        )
+        lmode = (label_mode or "auto").strip().lower()
+        use_right_labels = (lmode == "right") or (lmode == "auto" and wf >= max_lbl_w + 86.0)
+
+        if use_right_labels:
+            leader_gap = 14.0
+            lbl_col_w = min(wf * 0.54, max(62.0, max_lbl_w + 10.0))
+            pyr_w = max(62.0, wf - lbl_col_w - leader_gap)
+            pyr_cx = pyr_w * 0.5
+            lbl_x = pyr_w + leader_gap
+            lbl_w = max(40.0, wf - lbl_x)
+        else:
+            pyr_w = wf
+            pyr_cx = wf * 0.5
+            lbl_x, lbl_w = 0.0, wf
+
+        rim = max(3.5, min(6.0, hf * 0.045))
+        fracs = [1.0 - 0.42 * (i / float(max(1, n - 1))) for i in range(n)]
+        dws = [pyr_w * fr for fr in fracs]
+        dhs = [min(dw * 0.38, hf * 0.34) for dw in dws]
+
+        cy_bot = hf - 2.0 - rim - dhs[0] * 0.5
+        cy_top = 2.0 + dhs[-1] * 0.5
+        if cy_bot < cy_top:
+            cy_bot = cy_top = hf * 0.5
+
+        tier_ids: List[str] = []
+        label_ids: List[str] = []
+
+        # Emit bottom-to-top so upper tiers naturally layer above lower tiers
+        for i, t_item in enumerate(t_list):
+            t_lbl = _normalize_html_label(str(t_item.get("label", f"Tier {i + 1}")))
+            t_fill = str(t_item.get("fill", "#DCE6F2"))
+            dw_i, dh_i = dws[i], dhs[i]
+            cy_i = cy_bot if n == 1 else (cy_bot - (cy_bot - cy_top) * (i / float(n - 1)))
+            tx_i = pyr_cx - dw_i * 0.5
+            ty_i = cy_i - dh_i * 0.5
+            tid = f"{cid}_t{i}"
+
+            tst = [
+                "rhombus",
+                "semanticKind=isometric_tier",
+                f"isoRim={rim:g}",
+                f"fillColor={t_fill}",
+                f"strokeColor={stroke}",
+                f"strokeWidth={stroke_width:g}",
+                "role=decor",
+                "shadow=0",
+            ]
+            if not use_right_labels:
+                on_fs = min(font_size, max(7.2, dh_i * 0.42))
+                tst.extend(self._text_style_tokens("#111111", on_fs, False, "center", "middle", 1))
+                self._emit_vertex(tid, t_lbl, tst, tx_i, ty_i, dw_i, dh_i, group_id)
+                tier_ids.append(tid)
+                label_ids.append(tid)
+            else:
+                self._emit_vertex(tid, "", tst, tx_i, ty_i, dw_i, dh_i, group_id)
+                tier_ids.append(tid)
+                # Crisp hairline leader from right diamond vertex to aligned right label
+                tip_x = pyr_cx + dw_i * 0.5
+                self.add_free_edge(
+                    (tip_x + 1.0, cy_i),
+                    (lbl_x - 3.0, cy_i),
+                    stroke="#6B7280",
+                    stroke_width=0.75,
+                    end_arrow="none",
+                    rounded=False,
+                    role="decor",
+                    cid=f"{cid}_ldr_{i}",
+                    parent=group_id,
+                )
+                self._emit_vertex(
+                    f"{cid}_dot_{i}",
+                    "",
+                    ["ellipse", "aspect=fixed", f"fillColor={stroke}", "strokeColor=none", "role=decor", "shadow=0"],
+                    tip_x - 1.5, cy_i - 1.5, 3.0, 3.0, group_id,
+                )
+                lh_i = max(14.0, font_size + 5.0)
+                lid = self.add_text(
+                    lbl_x,
+                    max(0.0, min(hf - lh_i, cy_i - lh_i * 0.5)),
+                    lbl_w,
+                    lh_i,
+                    t_lbl,
+                    cid=f"{cid}_lbl_{i}",
+                    parent=group_id,
+                    font_color="#111111",
+                    font_size=font_size,
+                    bold=False,
+                    align="left",
+                    valign="middle",
+                    role="decor",
+                )
+                label_ids.append(lid)
+
+        return {
+            "group_id": group_id,
+            "anchor_id": cid,
+            "tier_ids": tier_ids,
+            "label_ids": label_ids,
+            "bbox": (float(x), float(y), float(wf), float(hf)),
+        }
+
+    def add_transformer_block(
+        self,
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        role: str = "encoder",
+        nx_label: str = "N×",
+        font_size: float = 9.5,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> Dict[str, Any]:
+        """
+        v18 Authentic Vaswani et al. Transformer Fig. 1 `N×` Encoder / Decoder Block:
+        Builds a bottom-to-top Transformer block inside a soft light-gray frame (`#F3F4F6`)
+        with pastel semantic fills (`#FCE5CD` Attention, `#FFF2CC` Add & Norm, `#D9EAF7` FFN),
+        3-way `Q/K/V` input forks, rounded residual skip wires (left on Encoder, right on Decoder),
+        and addressable anchors (`in_id`, `out_id`, `cross_k_id`, `cross_v_id`, `frame_id`).
+        """
+        role_norm = (role or "encoder").strip().lower()
+        if role_norm not in ("encoder", "decoder"):
+            raise ValueError(f"Unsupported Transformer role {role!r}; expected 'encoder' or 'decoder'")
+
+        cid = cid or self._next_id(f"xfmr_{role_norm[:3]}")
+        wf, hf = float(w), float(h)
+        is_enc = (role_norm == "encoder")
+
+        group_id = f"{cid}_group"
+        self._emit_vertex(
+            group_id, "", ["group", "fillColor=none", "strokeColor=none", "role=decor"],
+            x, y, wf, hf, parent,
+        )
+        self.cells[-1].set("connectable", "0")
+
+        nx_gutter = 20.0 if nx_label else 0.0
+        fx = nx_gutter if is_enc else 0.0
+        fw = max(90.0, wf - nx_gutter)
+        frame_id = f"{cid}_frame"
+        fst = [
+            "rounded=1",
+            "arcSize=4",
+            "role=zone",
+            "semanticKind=transformer_block",
+            "fillColor=#F3F4F6",
+            "strokeColor=#9CA3AF",
+            "strokeWidth=0.95",
+            "shadow=0",
+        ]
+        self._emit_vertex(frame_id, "", fst, fx, 0.0, fw, hf, group_id)
+
+        if nx_label:
+            nxl_x = 0.0 if is_enc else (fw + 2.0)
+            self.add_text(
+                nxl_x, hf * 0.5 - 10.0, max(16.0, nx_gutter - 2.0), 20.0,
+                _normalize_html_label(nx_label),
+                cid=f"{cid}_nx", parent=group_id, font_color="#374151",
+                font_size=max(9.0, font_size + 0.5), bold=False,
+                align="right" if is_enc else "left", valign="middle", role="decor",
+            )
+
+        skip_gutter = max(15.0, min(24.0, fw * 0.14))
+        side_pad = max(7.0, min(11.0, fw * 0.065))
+        bx = fx + (skip_gutter if is_enc else side_pad)
+        bw = max(68.0, fw - skip_gutter - side_pad)
+        bcx = bx + bw * 0.5
+        skip_x = (fx + skip_gutter * 0.44) if is_enc else (bx + bw + skip_gutter * 0.56)
+        an_skip_port = (0.0, 0.5) if is_enc else (1.0, 0.5)
+
+        wire_col = "#374151"
+        box_stroke = "#374151"
+        fill_attn = "#FCE5CD"
+        fill_norm = "#FFF2CC"
+        fill_ffn = "#D9EAF7"
+
+        # Adaptive font sizing so sublayer labels fit crisply inside `bw` with zero crowding
+        sub_fs = float(font_size)
+        longest_lbl = "Masked Multi-Head<br/>Attention" if not is_enc else "Multi-Head<br/>Attention"
+        for _ in range(6):
+            fit_t = estimate_text_box_fit(longest_lbl, bw, 36.0, font_size=sub_fs, wrap=False)
+            if float(fit_t["h_fill"]) <= 0.78 or sub_fs <= 7.6:
+                break
+            sub_fs = round(sub_fs - 0.35, 2)
+
+        def _emit_sublayer(sid: str, sy_top: float, sh_box: float, lbl: str, sfill: str) -> str:
+            st = [
+                "rounded=1",
+                "arcSize=3",
+                "semanticKind=transformer_sublayer",
+                f"fillColor={sfill}",
+                f"strokeColor={box_stroke}",
+                "strokeWidth=0.85",
+                "shadow=0",
+                *self._text_style_tokens("#111111", sub_fs, False, "center", "middle", 2),
+            ]
+            return self._emit_vertex(sid, lbl, st, bx, sy_top, bw, sh_box, group_id)
+
+        def _emit_pin(pid: str, px_c: float, py_c: float, visible: bool = False) -> str:
+            r_p = 1.6 if visible else 1.5
+            pst = [
+                "ellipse",
+                "aspect=fixed",
+                f"fillColor={wire_col if visible else 'none'}",
+                "strokeColor=none",
+                "role=decor",
+                "shadow=0",
+            ]
+            return self._emit_vertex(pid, "", pst, px_c - r_p, py_c - r_p, 2.0 * r_p, 2.0 * r_p, group_id)
+
+        def _draw_qkv_fork(src_pin: str, attn_id: str, split_y: float) -> None:
+            for j_i, port_x in enumerate((0.22, 0.50, 0.78)):
+                tx_p = bx + bw * port_x
+                is_mid = abs(tx_p - bcx) < 1.0
+                wps = None if is_mid else [(tx_p, split_y)]
+                ex_pt = (0.5, 0.0) if is_mid else ((0.0, 0.5) if port_x < 0.5 else (1.0, 0.5))
+                self.add_edge(
+                    src_pin,
+                    attn_id,
+                    exit_xy=ex_pt,
+                    entry_xy=(port_x, 1.0),
+                    waypoints=wps,
+                    stroke=wire_col,
+                    stroke_width=0.90,
+                    end_arrow="block",
+                    end_size=3.8,
+                    rounded=True,
+                    cid=f"{cid}_qkv_{src_pin}_{j_i}",
+                    parent=group_id,
+                )
+                self.cells[-1].attrib["style"] += "semanticKind=fork_fan_edge;"
+
+        def _draw_residual_skip(src_pin: str, an_id: str, split_y: float, an_cy: float, tag: str) -> None:
+            self.add_edge(
+                src_pin,
+                an_id,
+                exit_xy=(0.0, 0.5) if is_enc else (1.0, 0.5),
+                entry_xy=an_skip_port,
+                waypoints=[(skip_x, split_y), (skip_x, an_cy)],
+                stroke=wire_col,
+                stroke_width=0.90,
+                end_arrow="block",
+                end_size=3.8,
+                rounded=True,
+                cid=f"{cid}_skip_{tag}",
+                parent=group_id,
+            )
+            self.cells[-1].attrib["style"] += "semanticKind=skip_arc;"
+
+        sublayer_ids: List[str] = []
+        cross_k_id: Optional[str] = None
+        cross_v_id: Optional[str] = None
+
+        if is_enc:
+            # 2 sublayers bottom-to-top: [MHA -> AN1] -> [FFN -> AN2]
+            top_pad = max(8.0, hf * 0.045)
+            bot_cor = max(18.0, hf * 0.11)
+            mid_cor = max(18.0, hf * 0.11)
+            tight_g = max(8.0, hf * 0.055)
+            avail_h = max(84.0, hf - top_pad - bot_cor - mid_cor - 2.0 * tight_g)
+            h_an = max(18.0, min(25.0, avail_h * 0.21))
+            h_sub = max(28.0, min(38.0, (avail_h - 2.0 * h_an) * 0.5))
+            used_h = top_pad + bot_cor + mid_cor + 2.0 * tight_g + 2.0 * h_an + 2.0 * h_sub
+            extra = max(0.0, hf - used_h)
+            mid_cor += extra * 0.50
+            bot_cor += extra * 0.30
+            top_pad += extra * 0.20
+
+            y_an2 = top_pad
+            y_ffn = y_an2 + h_an + tight_g
+            y_an1 = y_ffn + h_sub + mid_cor
+            y_mha = y_an1 + h_an + tight_g
+
+            id_mha = _emit_sublayer(f"{cid}_mha", y_mha, h_sub, "Multi-Head<br/>Attention", fill_attn)
+            id_an1 = _emit_sublayer(f"{cid}_an1", y_an1, h_an, "Add &amp; Norm", fill_norm)
+            id_ffn = _emit_sublayer(f"{cid}_ffn", y_ffn, h_sub, "Feed<br/>Forward", fill_ffn)
+            id_an2 = _emit_sublayer(f"{cid}_an2", y_an2, h_an, "Add &amp; Norm", fill_norm)
+            sublayer_ids = [id_mha, id_an1, id_ffn, id_an2]
+
+            split_y1 = min(hf - 5.0, y_mha + h_sub + bot_cor * 0.58)
+            split_y2 = y_ffn + h_sub + mid_cor * 0.50
+            in_id = _emit_pin(f"{cid}_in", bcx, split_y1, visible=True)
+            mid_pin = _emit_pin(f"{cid}_mid", bcx, split_y2, visible=True)
+
+            _draw_qkv_fork(in_id, id_mha, split_y1)
+            _draw_residual_skip(in_id, id_an1, split_y1, y_an1 + h_an * 0.5, "1")
+            self.add_edge(
+                id_mha, id_an1, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_mha_an1", parent=group_id,
+            )
+            self.add_edge(
+                id_an1, mid_pin, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_arrow="none", rounded=False,
+                cid=f"{cid}_e_an1_mid", parent=group_id,
+            )
+            self.add_edge(
+                mid_pin, id_ffn, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_mid_ffn", parent=group_id,
+            )
+            _draw_residual_skip(mid_pin, id_an2, split_y2, y_an2 + h_an * 0.5, "2")
+            self.add_edge(
+                id_ffn, id_an2, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_ffn_an2", parent=group_id,
+            )
+            out_id = id_an2
+        else:
+            # 3 sublayers bottom-to-top: [Masked MHA -> AN1] -> [Cross MHA -> AN2] -> [FFN -> AN3]
+            top_pad = max(7.0, hf * 0.032)
+            bot_cor = max(16.0, hf * 0.08)
+            mid_cor = max(16.0, hf * 0.08)
+            tight_g = max(7.0, hf * 0.038)
+            avail_h = max(126.0, hf - top_pad - bot_cor - 2.0 * mid_cor - 3.0 * tight_g)
+            h_an = max(17.0, min(23.0, avail_h * 0.145))
+            h_sub = max(26.0, min(35.0, (avail_h - 3.0 * h_an) / 3.0))
+            used_h = top_pad + bot_cor + 2.0 * mid_cor + 3.0 * tight_g + 3.0 * h_an + 3.0 * h_sub
+            extra = max(0.0, hf - used_h)
+            mid_cor += extra * 0.34
+            bot_cor += extra * 0.20
+            top_pad += extra * 0.12
+
+            y_an3 = top_pad
+            y_ffn = y_an3 + h_an + tight_g
+            y_an2 = y_ffn + h_sub + mid_cor
+            y_xmha = y_an2 + h_an + tight_g
+            y_an1 = y_xmha + h_sub + mid_cor
+            y_mmha = y_an1 + h_an + tight_g
+
+            id_mmha = _emit_sublayer(f"{cid}_mmha", y_mmha, h_sub, "Masked Multi-Head<br/>Attention", fill_attn)
+            id_an1 = _emit_sublayer(f"{cid}_an1", y_an1, h_an, "Add &amp; Norm", fill_norm)
+            id_xmha = _emit_sublayer(f"{cid}_xmha", y_xmha, h_sub, "Multi-Head<br/>Attention", fill_attn)
+            id_an2 = _emit_sublayer(f"{cid}_an2", y_an2, h_an, "Add &amp; Norm", fill_norm)
+            id_ffn = _emit_sublayer(f"{cid}_ffn", y_ffn, h_sub, "Feed<br/>Forward", fill_ffn)
+            id_an3 = _emit_sublayer(f"{cid}_an3", y_an3, h_an, "Add &amp; Norm", fill_norm)
+            sublayer_ids = [id_mmha, id_an1, id_xmha, id_an2, id_ffn, id_an3]
+
+            split_y1 = min(hf - 5.0, y_mmha + h_sub + bot_cor * 0.58)
+            # Route Add&Norm1 -> Query(0.78) low in the corridor so upper-left stays 100% open for Encoder K,V!
+            split_y2 = y_an1 - max(5.5, min(9.0, mid_cor * 0.28))
+            split_y3 = y_ffn + h_sub + mid_cor * 0.50
+            in_id = _emit_pin(f"{cid}_in", bcx, split_y1, visible=True)
+            mid1_pin = _emit_pin(f"{cid}_mid1", bcx, split_y2, visible=True)
+            mid2_pin = _emit_pin(f"{cid}_mid2", bcx, split_y3, visible=True)
+
+            # Addressable K and V cross-attention bottom ports kissing Cross-MHA bottom (zero crossings!)
+            cross_k_id = self._emit_vertex(
+                f"{cid}_cross_k", "",
+                ["ellipse", "aspect=fixed", "fillColor=none", "strokeColor=none", "role=decor", "shadow=0"],
+                bx + bw * 0.22 - 1.0, y_xmha + h_sub + 0.5, 2.0, 1.0, group_id,
+            )
+            cross_v_id = self._emit_vertex(
+                f"{cid}_cross_v", "",
+                ["ellipse", "aspect=fixed", "fillColor=none", "strokeColor=none", "role=decor", "shadow=0"],
+                bx + bw * 0.50 - 1.0, y_xmha + h_sub + 0.5, 2.0, 1.0, group_id,
+            )
+
+            _draw_qkv_fork(in_id, id_mmha, split_y1)
+            _draw_residual_skip(in_id, id_an1, split_y1, y_an1 + h_an * 0.5, "1")
+            self.add_edge(
+                id_mmha, id_an1, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_mmha_an1", parent=group_id,
+            )
+            self.add_edge(
+                id_an1, mid1_pin, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_arrow="none", rounded=False,
+                cid=f"{cid}_e_an1_m1", parent=group_id,
+            )
+            # Decoder self-attn output enters right Query (Q) port of Cross-Attention at 0.78
+            self.add_edge(
+                mid1_pin, id_xmha, (1.0, 0.5), (0.78, 1.0),
+                waypoints=[(bx + bw * 0.78, split_y2)],
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=True,
+                cid=f"{cid}_e_m1_xmha_q", parent=group_id,
+            )
+            _draw_residual_skip(mid1_pin, id_an2, split_y2, y_an2 + h_an * 0.5, "2")
+            self.add_edge(
+                id_xmha, id_an2, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_xmha_an2", parent=group_id,
+            )
+            self.add_edge(
+                id_an2, mid2_pin, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_arrow="none", rounded=False,
+                cid=f"{cid}_e_an2_m2", parent=group_id,
+            )
+            self.add_edge(
+                mid2_pin, id_ffn, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_m2_ffn", parent=group_id,
+            )
+            _draw_residual_skip(mid2_pin, id_an3, split_y3, y_an3 + h_an * 0.5, "3")
+            self.add_edge(
+                id_ffn, id_an3, (0.5, 0.0), (0.5, 1.0),
+                stroke=wire_col, stroke_width=0.90, end_size=3.8, rounded=False,
+                cid=f"{cid}_e_ffn_an3", parent=group_id,
+            )
+            out_id = id_an3
+
+        return {
+            "group_id": group_id,
+            "frame_id": frame_id,
+            "in_id": in_id,
+            "out_id": out_id,
+            "cross_k_id": cross_k_id,
+            "cross_v_id": cross_v_id,
+            "sublayer_ids": sublayer_ids,
+            "bbox": (float(x), float(y), float(wf), float(hf)),
+        }
+
+    def add_sine_pe_node(
+        self,
+        x: float,
+        y: float,
+        size: float = 22,
+        stroke: str = "#1F2937",
+        fill: str = "#FFFFFF",
+        label: str = "Positional\nEncoding",
+        label_side: str = "left",
+        font_size: float = 9.0,
+        cid: Optional[str] = None,
+        parent: str = "1",
+    ) -> str:
+        """
+        v18 Iconic Transformer Circular Sine-Wave Positional Encoding Node (`∿`):
+        Native Draw.io `ellipse` cell rendered with a crisp cubic-Bezier full-period sine
+        wave inside the circle in `toolkit_svg` plus cleanly aligned label on `label_side`.
+        Returns the circle node `cid`.
+        """
+        cid = cid or self._next_id("sinepe")
+        sz = float(size)
+        st = [
+            "ellipse",
+            "aspect=fixed",
+            "semanticKind=sine_pe_node",
+            f"fillColor={fill}",
+            f"strokeColor={stroke}",
+            "strokeWidth=1.0",
+            "shadow=0",
+            *self._text_style_tokens(stroke, max(10.0, sz * 0.56), False, "center", "middle", 0),
+        ]
+        self._emit_vertex(cid, "∿", st, x, y, sz, sz, parent)
+
+        if label:
+            lbl_html = _normalize_html_label(label)
+            fit_l = estimate_text_box_fit(lbl_html, 400.0, 60.0, font_size=font_size, wrap=False)
+            lw = max(36.0, float(fit_l["est_w"]) + 8.0)
+            lh = max(14.0, float(fit_l["est_h"]) + 4.0)
+            side = (label_side or "left").strip().lower()
+            ox_par, oy_par = (0.0, 0.0)
+            if parent not in ("", "0", "1") and parent in self._cell_boxes:
+                px_p, py_p, _, _ = self._resolve_bbox(parent)
+                ox_par, oy_par = px_p, py_p
+            if side == "right":
+                lx, ly, al, va = float(x) + sz + 4.0, float(y) + (sz - lh) * 0.5, "left", "middle"
+            elif side == "top":
+                lx, ly, al, va = float(x) + (sz - lw) * 0.5, float(y) - lh - 3.0, "center", "bottom"
+            elif side == "bottom":
+                lx, ly, al, va = float(x) + (sz - lw) * 0.5, float(y) + sz + 3.0, "center", "top"
+            else:  # "left"
+                lx, ly, al, va = float(x) - lw - 4.0, float(y) + (sz - lh) * 0.5, "right", "middle"
+            lx = max(1.0 - ox_par, min(float(self.width) - ox_par - lw - 1.0, lx))
+            ly = max(1.0 - oy_par, min(float(self.height) - oy_par - lh - 1.0, ly))
+            self.add_text(
+                lx, ly, lw, lh, lbl_html,
+                cid=f"{cid}_lbl", parent=parent, font_color="#111111",
+                font_size=font_size, bold=False, align=al, valign=va, role="decor",
+            )
+        return cid
+
     def to_xml_string(self) -> str:
         mxfile = ET.Element("mxfile", {"host": "app.diagrams.net", "type": "device", "compressed": "false"})
         diag = ET.SubElement(mxfile, "diagram", {"id": self.diagram_id, "name": self.name})
@@ -6022,13 +7349,17 @@ def classify_shape(c: ParsedCell) -> str:
     sem = c.style.get("semanticKind", "")
     if sem == "bridge_banner":
         return "bridge_banner"
-    if sem == "stacked_module":
+    if sem in ("stacked_module", "stacked_card_deck"):
         return "stacked"
     if sem == "tensor_volume":
         return "tensor_volume"
-    if sem in ("operator_node", "operator"):
+    if sem == "trapezoid_encoder":
+        return "trapezoid_encoder"
+    if sem in ("operator_node", "operator", "sine_pe_node"):
         return "operator_node"
-    if sem in ("matrix_cell", "moe_slot"):
+    if sem in ("isometric_plane_stack", "isometric_pyramid", "transformer_sublayer"):
+        return sem
+    if sem in ("matrix_cell", "moe_slot", "vector_rail_cell", "unet_slab"):
         return "micro_cell"
     role = c.style.get("role", "")
     if role in ("decor", "badge", "zone", "subcaption") or c.style.get("overlay") == "1" or "text" in c.style:
@@ -6219,6 +7550,12 @@ def audit_academic_quality(
     contrastive_matrix_count = 0
     moe_routing_fan_count = 0
     colorbar_count = 0
+    vector_rail_count = 0
+    unet_stage_count = 0
+    isometric_plane_stack_count = 0
+    isometric_pyramid_count = 0
+    transformer_block_count = 0
+    skip_or_fork_edge_count = 0
     overloaded_code_snippets: List[Tuple[str, int]] = []
 
     printed_fonts: List[float] = []
@@ -6273,13 +7610,19 @@ def audit_academic_quality(
             hsv = hex_hsv(sc)
             if hsv is not None:
                 _, sat, val = hsv
-                if sat > 0.72 and val > 0.35 and sc.upper() not in seen_strokes:
+                max_stroke_sat = (
+                    0.82 if (figure_genre in ("ai_mechanism", "cognitive_composite") and val <= 0.52) else 0.72
+                )
+                if sat > max_stroke_sat and val > 0.35 and sc.upper() not in seen_strokes:
                     seen_strokes.add(sc.upper())
                     vivid_strokes.append((c.cid, sc, round(sat, 2)))
 
         if c.is_edge:
             if c.style.get("curved") == "1":
                 curved_edge_count += 1
+            e_sem = c.style.get("semanticKind", "")
+            if e_sem in ("skip_arc", "fork_fan_edge") or c.cid.startswith("skip_"):
+                skip_or_fork_edge_count += 1
             if c.value and c.style.get("role") not in ("badge", "decor"):
                 e_plain = re.sub(r"<br\s*/?>", " ", c.value, flags=re.I)
                 e_plain = re.sub(r"<[^>]+>", "", e_plain)
@@ -6291,12 +7634,17 @@ def audit_academic_quality(
         if not c.is_vertex:
             continue
         sem = c.style.get("semanticKind", "")
+        if sem == "isometric_plane_stack":
+            isometric_plane_stack_count += 1
+        elif sem == "isometric_pyramid":
+            isometric_pyramid_count += 1
         if c.style.get("role") == "badge":
             step_badge_count += 1
         if c.style.get("role") == "zone" or c.style.get("shape") == "titledGroup":
             if c.style.get("stackBg") != "1" and sem not in (
                 "sequence_diagram", "timeline_lanes", "tree_dag", "state_machine",
                 "zoom_callout", "contrastive_matrix", "moe_routing_fan", "colorbar_legend",
+                "vector_rail", "unet_stage", "transformer_block",
             ):
                 nested_groups += 1
             if sem == "split_stage":
@@ -6323,6 +7671,12 @@ def audit_academic_quality(
                 moe_routing_fan_count += 1
             elif sem == "colorbar_legend":
                 colorbar_count += 1
+            elif sem == "vector_rail":
+                vector_rail_count += 1
+            elif sem == "unet_stage":
+                unet_stage_count += 1
+            elif sem == "transformer_block":
+                transformer_block_count += 1
 
         if sem == "slot_rail":
             slot_rail_count += 1
@@ -6445,16 +7799,18 @@ def audit_academic_quality(
         "icon_tile", "actor_node", "slot_queue", "bridge_banner",
         "cloud", "multi_doc", "chevron_flow", "cylinder", "cube", "document",
         "stacked", "miniature", "accent_callout",
-        # v11 + v17 rich explanatory & AI mechanism kinds
+        # v11 + v17 + v18 rich explanatory & AI mechanism kinds
         "seq_actor", "slot_rail", "code_snippet", "tree_node", "state_node",
         "ring_buffer", "dimension_bar", "status_badge",
         "tensor_volume", "operator_node", "contrastive_matrix", "moe_routing_fan",
+        "trapezoid_encoder", "isometric_plane_stack", "isometric_pyramid", "transformer_sublayer",
     )
     v11_mechanism_count = (
         sequence_count + timeline_count + (1 if contrast_pair_count > 0 else 0)
         + slot_rail_count + code_snippet_count + tree_dag_count
         + state_machine_count + zoom_callout_count
         + contrastive_matrix_count + moe_routing_fan_count
+        + vector_rail_count + unet_stage_count + transformer_block_count
     )
     rich_shape_count = (
         sum(counts.get(k, 0) for k in rich_kinds)
@@ -6468,6 +7824,9 @@ def audit_academic_quality(
         + contrastive_matrix_count
         + moe_routing_fan_count
         + colorbar_count
+        + vector_rail_count
+        + unet_stage_count
+        + transformer_block_count
     )
     distinct_visual_kinds = (
         len(counts)
@@ -6482,6 +7841,9 @@ def audit_academic_quality(
         + (1 if contrastive_matrix_count > 0 else 0)
         + (1 if moe_routing_fan_count > 0 else 0)
         + (1 if colorbar_count > 0 else 0)
+        + (1 if vector_rail_count > 0 else 0)
+        + (1 if unet_stage_count > 0 else 0)
+        + (1 if transformer_block_count > 0 else 0)
     )
     box_monotony_warn = bool(
         total >= 6
@@ -6517,6 +7879,7 @@ def audit_academic_quality(
         if sem in (
             "sequence_diagram", "timeline_lanes", "tree_dag", "state_machine",
             "zoom_callout", "contrastive_matrix", "moe_routing_fan", "colorbar_legend",
+            "vector_rail", "unet_stage", "isometric_plane_stack", "isometric_pyramid",
         ):
             ws_fg_cells.append(c)
             continue
@@ -6715,7 +8078,7 @@ def audit_academic_quality(
         role = c.style.get("role", "")
         if sh in ("image", "curlyBracket", "mxgraph.arrows2.arrow", "mxgraph.arrows2.twoWayArrow", "accentCallout"):
             continue
-        if sem in ("status_badge", "block_arrow", "dimension_bar", "phase_strip", "slot_rail", "code_snippet", "sequence_diagram", "timeline_lanes", "timeline_lane", "tree_dag", "state_machine", "zoom_callout", "contrastive_matrix", "moe_routing_fan", "colorbar_legend") or re.search(r"_rail\d+$", c.cid):
+        if sem in ("status_badge", "block_arrow", "dimension_bar", "phase_strip", "slot_rail", "code_snippet", "sequence_diagram", "timeline_lanes", "timeline_lane", "tree_dag", "state_machine", "zoom_callout", "contrastive_matrix", "moe_routing_fan", "colorbar_legend", "vector_rail", "vector_rail_cell", "unet_stage", "unet_slab", "isometric_plane_stack", "isometric_pyramid", "transformer_block") or re.search(r"_rail\d+$", c.cid):
             continue
         vis_border = _has_visible_border(c)
         is_zone_cont = (
@@ -6915,6 +8278,8 @@ def audit_academic_quality(
         if (
             not is_thin_bar
             and role not in ("badge", "decor", "subcaption", "divider")
+            and sem not in ("unet_slab", "vector_rail_cell")
+            and c.style.get("symbolicCell") != "1"
             and _has_visible_border(c)
         ):
             c3_stroked_total += 1
@@ -6926,8 +8291,13 @@ def audit_academic_quality(
             except ValueError:
                 pass
 
-        # C4 & C5(bold): chromatic body text share + bold ratio (excluding symbolic matrix_cell indices)
-        if c.value and role not in ("badge", "decor", "subcaption", "divider") and sem != "matrix_cell":
+        # C4 & C5(bold): chromatic body text share + bold ratio (excluding symbolic matrix/rail indices)
+        if (
+            c.value
+            and role not in ("badge", "decor", "subcaption", "divider")
+            and sem not in ("matrix_cell", "vector_rail_cell", "sine_pe_node")
+            and c.style.get("symbolicCell") != "1"
+        ):
             plain_t = re.sub(r"<[^>]+>", "", c.value).strip()
             if plain_t:
                 c4_text_total += 1
@@ -7059,6 +8429,9 @@ def audit_academic_quality(
         role_c = c.style.get("role", "")
         if role_c == "subcaption":
             continue
+        sem_c = c.style.get("semanticKind", "")
+        if sem_c == "sine_pe_node":
+            continue
         base_fs_c = float(c.style.get("fontSize", "10.0"))
         bold_c = (int(c.style.get("fontStyle", "0")) & 1) == 1
         fit_raw = estimate_text_box_fit(c.value, c.w, c.h, font_size=base_fs_c, bold=bold_c, wrap=False)
@@ -7073,7 +8446,6 @@ def audit_academic_quality(
 
         # Determine if `c` is a bordered/filled leaf box subject to Gate 17 crowding check
         sh_c = c.style.get("shape", "")
-        sem_c = c.style.get("semanticKind", "")
         fc_c = c.style.get("fillColor", "none")
         sc_c = c.style.get("strokeColor", "none")
         if fc_c in ("none", "") and sc_c in ("none", ""):
@@ -7085,8 +8457,10 @@ def audit_academic_quality(
         if sem_c in (
             "status_badge", "block_arrow", "dimension_bar", "phase_strip",
             "code_snippet", "sequence_diagram", "timeline_lanes", "zoom_callout",
-            "operator_node", "tensor_volume", "contrastive_matrix", "moe_routing_fan", "colorbar_legend",
-        ):
+            "operator_node", "sine_pe_node", "tensor_volume", "contrastive_matrix",
+            "moe_routing_fan", "colorbar_legend", "vector_rail", "vector_rail_cell",
+            "unet_stage", "unet_slab", "isometric_plane_stack", "isometric_pyramid",
+        ) or c.style.get("symbolicCell") == "1":
             continue
         if sem_c == "matrix_cell" and c.w <= 34.0 and c.h <= 34.0:
             continue
@@ -7277,6 +8651,54 @@ def audit_academic_quality(
         )
     information_overload_warn = len(overload_reasons) > 0
 
+    # v18 Positive Visual Craft Check (non-breaking diagnostic field)
+    isometric_or_trapezoid_count = (
+        counts.get("trapezoid_encoder", 0)
+        + counts.get("trapezoid", 0)
+        + counts.get("tensor_volume", 0)
+        + counts.get("cube", 0)
+        + counts.get("cylinder", 0)
+        + counts.get("stacked", 0)
+        + counts.get("parallelogram", 0)
+        + isometric_plane_stack_count
+        + isometric_pyramid_count
+        + unet_stage_count
+    )
+    operator_or_skip_count = (
+        counts.get("operator_node", 0)
+        + skip_or_fork_edge_count
+        + curved_edge_count
+        + transformer_block_count
+    )
+    rich_structural_idiom_count = (
+        isometric_or_trapezoid_count
+        + operator_or_skip_count
+        + contrastive_matrix_count
+        + moe_routing_fan_count
+        + vector_rail_count
+        + colorbar_count
+    )
+    box_only_monotony_risk = bool(
+        total >= 4
+        and isometric_or_trapezoid_count == 0
+        and operator_or_skip_count == 0
+        and rich_structural_idiom_count == 0
+        and (plain_rect_ratio >= 0.65 or box_like_ratio >= 0.70)
+    )
+    if rich_structural_idiom_count >= 3 or (isometric_or_trapezoid_count >= 2 and operator_or_skip_count >= 1):
+        craft_tier = "high"
+    elif rich_structural_idiom_count >= 1:
+        craft_tier = "moderate"
+    else:
+        craft_tier = "flat_boxes"
+    visual_craft_metrics: Dict[str, object] = {
+        "isometric_or_trapezoid_count": isometric_or_trapezoid_count,
+        "operator_or_skip_count": operator_or_skip_count,
+        "box_only_monotony_risk": box_only_monotony_risk,
+        "rich_structural_idiom_count": rich_structural_idiom_count,
+        "craft_tier": craft_tier,
+    }
+
     return {
         "actor_count": total,
         "nested_groups": nested_groups,
@@ -7393,6 +8815,7 @@ def audit_academic_quality(
         "cartoon_look_warning": cartoon_look_warn,
         "text_crowding_warning": text_crowding_warn,
         "information_overload_warning": information_overload_warn,
+        "visual_craft_metrics": visual_craft_metrics,
     }
 
 
@@ -7413,12 +8836,22 @@ def audit_shape_diversity(path: Path, figure_genre: str = "systems_arch") -> Dic
 def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]:
     x, y, w, h = cell.abs_x, cell.abs_y, cell.w, cell.h
     sh = cell.style.get("shape", "")
+    sem = cell.style.get("semanticKind", "")
     px, py = x + fx * w, y + fy * h
-    if cell.style.get("semanticKind") in ("stacked", "stacked_module") and abs(fx - 1.0) < 1e-6:
+    if sem in ("stacked", "stacked_module") and abs(fx - 1.0) < 1e-6:
         px += float(cell.style.get("stackDx", "0"))
-    if cell.style.get("semanticKind") == "stacked_module" and abs(fy) < 1e-6:
+    if sem == "stacked_module" and abs(fy) < 1e-6:
         py -= float(cell.style.get("stackDy", "0"))
-    elif cell.style.get("semanticKind") == "tensor_volume":
+    elif sem == "stacked_card_deck":
+        if abs(fx - 1.0) < 1e-6:
+            px += float(cell.style.get("stackDx", "0"))
+        elif abs(fx) < 1e-6:
+            px -= float(cell.style.get("stackDxNeg", "0"))
+        if abs(fy - 1.0) < 1e-6:
+            py += float(cell.style.get("stackDy", "0"))
+        elif abs(fy) < 1e-6:
+            py -= float(cell.style.get("stackDyNeg", "0"))
+    elif sem == "tensor_volume":
         vdx = float(cell.style.get("volDx", "0"))
         vdy = float(cell.style.get("volDy", "0"))
         if abs(fx - 1.0) < 1e-6 and vdx > 0.0:
@@ -7430,28 +8863,50 @@ def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]
         elif abs(fy - 1.0) < 1e-6 and vdy > 0.0:
             py += vdy
     elif sh == "parallelogram":
-        sk = min(float(cell.style.get("size", "10")), w * 0.25)
+        max_sk = w * 0.42 if sem == "isometric_plane" else w * 0.25
+        sk = min(float(cell.style.get("size", "10")), max_sk)
         if abs(fx) < 1e-6:
             px = x + sk * (1.0 - fy)
         elif abs(fx - 1.0) < 1e-6:
             px = x + w - sk * fy
     elif sh == "trapezoid":
-        tdir = cell.style.get("trapDir", "")
+        tdir = cell.style.get("trapezoidDir", cell.style.get("trapDir", ""))
         if not tdir:
             tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(cell.style.get("direction", "south"), "right")
+        taper_s = cell.style.get("trapezoidTaper")
         ins = float(cell.style.get("size", "10"))
-        if tdir == "right" and abs(fy) < 1e-6:
-            py = y + min(ins, h * 0.28) * fx
-        elif tdir == "right" and abs(fy - 1.0) < 1e-6:
-            py = y + h - min(ins, h * 0.28) * fx
-        elif tdir == "left" and abs(fy) < 1e-6:
-            py = y + min(ins, h * 0.28) * (1.0 - fx)
-        elif tdir == "left" and abs(fy - 1.0) < 1e-6:
-            py = y + h - min(ins, h * 0.28) * (1.0 - fx)
-        elif tdir == "down" and abs(fx) < 1e-6:
-            px = x + min(ins, w * 0.25) * fy
-        elif tdir == "down" and abs(fx - 1.0) < 1e-6:
-            px = x + w - min(ins, w * 0.25) * fy
+        if tdir in ("right", "left"):
+            dy = max(0.0, min(0.45, float(taper_s))) * h if taper_s is not None else min(ins, h * 0.28)
+            if tdir == "right":
+                if abs(fy) < 1e-6:
+                    py = y + dy * fx
+                elif abs(fy - 1.0) < 1e-6:
+                    py = y + h - dy * fx
+                elif abs(fx - 1.0) < 1e-6:
+                    py = y + dy + fy * (h - 2.0 * dy)
+            else:
+                if abs(fy) < 1e-6:
+                    py = y + dy * (1.0 - fx)
+                elif abs(fy - 1.0) < 1e-6:
+                    py = y + h - dy * (1.0 - fx)
+                elif abs(fx) < 1e-6:
+                    py = y + dy + fy * (h - 2.0 * dy)
+        else:
+            dx = max(0.0, min(0.45, float(taper_s))) * w if taper_s is not None else min(ins, w * 0.25)
+            if tdir == "down":
+                if abs(fx) < 1e-6:
+                    px = x + dx * fy
+                elif abs(fx - 1.0) < 1e-6:
+                    px = x + w - dx * fy
+                elif abs(fy - 1.0) < 1e-6:
+                    px = x + dx + fx * (w - 2.0 * dx)
+            else:  # "up"
+                if abs(fx) < 1e-6:
+                    px = x + dx * (1.0 - fy)
+                elif abs(fx - 1.0) < 1e-6:
+                    px = x + w - dx * (1.0 - fy)
+                elif abs(fy) < 1e-6:
+                    px = x + dx + fx * (w - 2.0 * dx)
     return (px, py)
 
 
@@ -7941,26 +9396,25 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             ty, th = y + cap * 0.9, h - cap * 1.1
 
         elif sh == "trapezoid":
-            tdir = c.style.get("trapDir", "")
+            tdir = c.style.get("trapezoidDir", c.style.get("trapDir", ""))
             if not tdir:
                 tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(c.style.get("direction", "south"), "right")
+            taper_s = c.style.get("trapezoidTaper")
             ins = float(c.style.get("size", "10"))
-            if tdir == "right":
-                dy = min(ins, h * 0.28)
-                pts = [(x, y), (x + w, y + dy), (x + w, y + h - dy), (x, y + h)]
-                tx, tw = x + 3, w - 6
-            elif tdir == "left":
-                dy = min(ins, h * 0.28)
-                pts = [(x, y + dy), (x + w, y), (x + w, y + h), (x, y + h - dy)]
-                tx, tw = x + 3, w - 6
-            elif tdir == "down":
-                dx = min(ins, w * 0.25)
-                pts = [(x, y), (x + w, y), (x + w - dx, y + h), (x + dx, y + h)]
-                tx, tw = x + dx * 0.5, w - dx
+            if tdir in ("right", "left"):
+                dy = max(0.0, min(0.45, float(taper_s))) * h if taper_s is not None else min(ins, h * 0.28)
+                if tdir == "right":
+                    pts = [(x, y), (x + w, y + dy), (x + w, y + h - dy), (x, y + h)]
+                else:
+                    pts = [(x, y + dy), (x + w, y), (x + w, y + h), (x, y + h - dy)]
+                tx, tw = x + 3.0, max(1.0, w - 6.0)
             else:
-                dx = min(ins, w * 0.25)
-                pts = [(x + dx, y), (x + w - dx, y), (x + w, y + h), (x, y + h)]
-                tx, tw = x + dx * 0.5, w - dx
+                dx = max(0.0, min(0.45, float(taper_s))) * w if taper_s is not None else min(ins, w * 0.25)
+                if tdir == "down":
+                    pts = [(x, y), (x + w, y), (x + w - dx, y + h), (x + dx, y + h)]
+                else:
+                    pts = [(x + dx, y), (x + w - dx, y), (x + w, y + h), (x, y + h)]
+                tx, tw = x + dx * 0.5, max(1.0, w - dx)
             parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
 
         elif sh == "hexagon":
@@ -7973,15 +9427,35 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             tx, tw = x + ins * 0.7, w - ins * 1.4
 
         elif "rhombus" in c.style:
-            pts = [(x + w / 2.0, y), (x + w, y + h / 2.0), (x + w / 2.0, y + h), (x, y + h / 2.0)]
+            cx_r, cy_r = x + w / 2.0, y + h / 2.0
+            if c.style.get("semanticKind") == "isometric_tier":
+                rim = max(0.0, float(c.style.get("isoRim", "4.5")))
+                if rim > 0.2:
+                    left_bevel = [(x, cy_r), (cx_r, y + h), (cx_r, y + h + rim), (x, cy_r + rim)]
+                    right_bevel = [(cx_r, y + h), (x + w, cy_r), (x + w, cy_r + rim), (cx_r, y + h + rim)]
+                    lf = _blend_hex(fill, "#1F2937", 0.14) if fill != "none" else "none"
+                    rf = _blend_hex(fill, "#1F2937", 0.25) if fill != "none" else "none"
+                    parts.append(f'<polygon points="{_poly_str(left_bevel)}" fill="{lf}" stroke="{stroke}" stroke-width="{max(0.70, sw - 0.05):.2f}" stroke-linejoin="round"/>')
+                    parts.append(f'<polygon points="{_poly_str(right_bevel)}" fill="{rf}" stroke="{stroke}" stroke-width="{max(0.70, sw - 0.05):.2f}" stroke-linejoin="round"/>')
+            pts = [(cx_r, y), (x + w, cy_r), (cx_r, y + h), (x, cy_r)]
             parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
             tx, tw = x + w * 0.14, w * 0.72
 
         elif sh == "parallelogram":
-            sk = min(float(c.style.get("size", "10")), w * 0.25)
+            is_iso = c.style.get("semanticKind") == "isometric_plane"
+            sk = min(float(c.style.get("size", "10")), w * (0.42 if is_iso else 0.25))
+            if is_iso:
+                rim = max(0.0, float(c.style.get("isoRim", "2.2")))
+                if rim > 0.2:
+                    front_rim = [(x, y + h), (x + w - sk, y + h), (x + w - sk, y + h + rim), (x, y + h + rim)]
+                    right_rim = [(x + w - sk, y + h), (x + w, y), (x + w, y + rim), (x + w - sk, y + h + rim)]
+                    ff = _blend_hex(fill, "#1F2937", 0.14) if fill != "none" else "none"
+                    rf = _blend_hex(fill, "#1F2937", 0.24) if fill != "none" else "none"
+                    parts.append(f'<polygon points="{_poly_str(front_rim)}" fill="{ff}" stroke="{stroke}" stroke-width="{max(0.65, sw - 0.10):.2f}" stroke-linejoin="round"/>')
+                    parts.append(f'<polygon points="{_poly_str(right_rim)}" fill="{rf}" stroke="{stroke}" stroke-width="{max(0.65, sw - 0.10):.2f}" stroke-linejoin="round"/>')
             pts = [(x + sk, y), (x + w, y), (x + w - sk, y + h), (x, y + h)]
             parts.append(f'<polygon points="{_poly_str(pts)}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}" stroke-linejoin="round"{dash_attr}/>')
-            tx, tw = x + sk * 0.65, w - sk * 1.3
+            tx, tw = x + sk * 0.65, max(1.0, w - sk * 1.3)
 
         elif sh == "cube":
             d = min(float(c.style.get("size", "8.5")), min(w, h) * 0.28)
@@ -8285,7 +9759,22 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
 
         elif "ellipse" in c.style:
             cx, cy = x + w / 2.0, y + h / 2.0
-            parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{w/2.0:.1f}" ry="{h/2.0:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+            rx_e, ry_e = w / 2.0, h / 2.0
+            parts.append(f'<ellipse cx="{cx:.1f}" cy="{cy:.1f}" rx="{rx_e:.1f}" ry="{ry_e:.1f}" fill="{fill}" stroke="{stroke}" stroke-width="{sw:.2f}"{dash_attr}/>')
+            if c.style.get("semanticKind") == "sine_pe_node":
+                r_min = min(rx_e, ry_e)
+                amp = r_min * 0.58
+                span = r_min * 0.64
+                wave_d = (
+                    f"M {cx - span:.2f} {cy:.2f} "
+                    f"C {cx - span * 0.68:.2f} {cy - amp:.2f}, {cx - span * 0.32:.2f} {cy - amp:.2f}, {cx:.2f} {cy:.2f} "
+                    f"C {cx + span * 0.32:.2f} {cy + amp:.2f}, {cx + span * 0.68:.2f} {cy + amp:.2f}, {cx + span:.2f} {cy:.2f}"
+                )
+                parts.append(
+                    f'<path d="{wave_d}" fill="none" stroke="{stroke}" '
+                    f'stroke-width="{max(1.05, sw * 1.15):.2f}" stroke-linecap="round"/>'
+                )
+                return "\n".join(parts)
 
         elif c.style.get("semanticKind") == "tensor_volume":
             vdx = float(c.style.get("volDx", "5"))
@@ -8367,20 +9856,45 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             fi = "italic" if (fst & 2) else "normal"
             align = c.style.get("align", "center")
             valign = c.style.get("verticalAlign", "middle")
-            just = {"left": "flex-start", "right": "flex-end"}.get(align, "center")
-            aitem = {"top": "flex-start", "bottom": "flex-end"}.get(valign, "center")
-            # Preserve the renderer's existing base inset (1px vertical, spacing
-            # horizontal). Side insets above are additional and applied only once.
-            sp = float(c.style.get("spacing", "2"))
-            parts.append(
-                f'<foreignObject x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th:.1f}">'
-                f'<div xmlns="http://www.w3.org/1999/xhtml" '
-                f'style="width:100%;height:100%;box-sizing:border-box;display:flex;'
-                f'align-items:{aitem};justify-content:{just};text-align:{align};'
-                f'padding:1px {sp:.0f}px;font-family:{FONT_STACK};font-size:{fs:.1f}px;'
-                f'font-weight:{fw};font-style:{fi};color:{fc};line-height:1.18;overflow:hidden;">'
-                f'<div style="width:100%;">{c.value}</div></div></foreignObject>'
-            )
+            ff_raw = c.style.get("fontFamily", "").strip()
+            if not ff_raw or ff_raw.lower() in ("helvetica", "helvetica neue", "arial", "sans-serif"):
+                ff_css = FONT_STACK
+            elif ff_raw.lower() in ("courier new", "courier", "menlo", "consolas", "monospace"):
+                ff_css = f"'{ff_raw}', Menlo, Consolas, 'Courier New', monospace"
+            else:
+                ff_css = f"'{ff_raw}', {FONT_STACK}"
+
+            if c.style.get("horizontal") == "0":
+                # Pure-SVG rotated -90 deg text (zero foreignObject rasterization in Chrome PDF!)
+                rcx = tx + tw * 0.5
+                if valign == "bottom":
+                    rcy, r_anc = ty + th, "start"
+                elif valign == "top":
+                    rcy, r_anc = ty, "end"
+                else:
+                    rcy, r_anc = ty + th * 0.5, "middle"
+                svg_txt = _html_to_svg_tspans(c.value)
+                parts.append(
+                    f'<text x="{rcx:.1f}" y="{rcy:.1f}" transform="rotate(-90 {rcx:.1f} {rcy:.1f})" '
+                    f'text-anchor="{r_anc}" dominant-baseline="central" '
+                    f'font-family="{ff_css}" font-size="{fs:.1f}" font-weight="{fw}" font-style="{fi}" '
+                    f'fill="{fc}">{svg_txt}</text>'
+                )
+            else:
+                just = {"left": "flex-start", "right": "flex-end"}.get(align, "center")
+                aitem = {"top": "flex-start", "bottom": "flex-end"}.get(valign, "center")
+                # Preserve the renderer's existing base inset (1px vertical, spacing
+                # horizontal). Side insets above are additional and applied only once.
+                sp = float(c.style.get("spacing", "2"))
+                parts.append(
+                    f'<foreignObject x="{tx:.1f}" y="{ty:.1f}" width="{tw:.1f}" height="{th:.1f}">'
+                    f'<div xmlns="http://www.w3.org/1999/xhtml" '
+                    f'style="width:100%;height:100%;box-sizing:border-box;display:flex;'
+                    f'align-items:{aitem};justify-content:{just};text-align:{align};'
+                    f'padding:1px {sp:.0f}px;font-family:{ff_css};font-size:{fs:.1f}px;'
+                    f'font-weight:{fw};font-style:{fi};color:{fc};line-height:1.18;overflow:hidden;">'
+                    f'<div style="width:100%;">{c.value}</div></div></foreignObject>'
+                )
         return "\n".join(parts)
 
     edge_label_boxes: List[Tuple[float, float, float, float]] = []
