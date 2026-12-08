@@ -973,12 +973,14 @@ def plot_radial_polar_grouped_bars(
                     color="#1F2937", lw=0.55, zorder=4,
                 )
         ax_p.text(
-            center_th, r_inner + 1.15, bname,
+            center_th, r_inner + 1.16, bname,
             ha="center", va="center", fontsize=font_size - 0.2, fontweight="bold",
-            color=EXP_PALETTE["ink"], zorder=6,
+            color=EXP_PALETTE["ink"],
+            bbox=dict(boxstyle="round,pad=0.08", fc="#FFFFFF", ec="none", alpha=0.95),
+            zorder=6,
         )
 
-    ax_p.set_ylim(0.0, r_inner + 1.28)
+    ax_p.set_ylim(0.0, r_inner + 1.36)
     ax_p.set_xticks([])
     ax_p.set_yticks([])
     ax_p.spines["polar"].set_linewidth(0.75)
@@ -1137,8 +1139,12 @@ def plot_mirrored_correspondence_bars(
             y_br = max(t_v, b_v) + 0.048
             ax.plot([x[i] - 0.5 * bw, x[i] - 0.5 * bw, x[i] + 0.5 * bw, x[i] + 0.5 * bw],
                     [y_br - 0.012, y_br, y_br, y_br - 0.012], color="#374151", lw=0.55, zorder=4)
-            ax.text(x[i], y_br + 0.006, sig_stars[i], ha="center", va="bottom",
-                    fontsize=font_size - 0.6, fontweight="bold", color="#1F2937", zorder=5)
+            ax.text(
+                x[i], y_br + 0.006, sig_stars[i], ha="center", va="bottom",
+                fontsize=font_size - 0.6, fontweight="bold", color="#1F2937",
+                bbox=dict(boxstyle="round,pad=0.04", fc="#FFFFFF", ec="none", alpha=0.94),
+                zorder=5,
+            )
 
         # Lower inverted stacked bar (None-match near 0, Partial-match below it)
         j_tot = float(judge_scores[i])
@@ -1162,7 +1168,7 @@ def plot_mirrored_correspondence_bars(
         )
 
     ax.set_xlim(-0.62, n - 0.38)
-    ax.set_ylim(-0.58, 0.56)
+    ax.set_ylim(-0.58, 0.65)
     ax.set_xticks([])
     yticks = [-0.45, -0.30, -0.15, 0.0, 0.15, 0.30, 0.45]
     ax.set_yticks(yticks)
@@ -1236,6 +1242,8 @@ def plot_split_lower_triangle_rsa_pair(
                         bx - 0.22, 0.5 * (i0 + i1 + 1.0), blbl,
                         ha="right", va="center", fontsize=font_size - 0.5,
                         color=EXP_PALETTE["ink"], clip_on=False,
+                        bbox=dict(boxstyle="round,pad=0.05", fc="#FFFFFF", ec="none", alpha=0.95),
+                        zorder=6,
                     )
 
             if row_idx == 0:
@@ -1462,7 +1470,9 @@ def plot_dense_3arm_tsne(
     ))
     ax.text(
         -0.56, -0.84, "OVERLAP", ha="center", va="center",
-        fontsize=font_size + 0.8, fontweight="bold", color="#7C1D2E", zorder=5,
+        fontsize=font_size + 0.8, fontweight="bold", color="#7C1D2E",
+        bbox=dict(boxstyle="round,pad=0.08", fc="#FFFFFF", ec="none", alpha=0.95),
+        zorder=6,
     )
     ax.annotate(
         "", xy=(b_cx - 0.34, b_cy - 0.04), xytext=(-0.44, -0.76),
@@ -2148,7 +2158,7 @@ def plot_moe_routing_dynamics(
     ax_train.annotate("", xy=(275, 0.00108), xytext=(155, 0.00195),
                       arrowprops=dict(arrowstyle="-|>", color="#2B4C6F", lw=1.85, mutation_scale=10), zorder=6)
     ax_train.text(
-        118, 0.00105, "Routing Variance\nGrowth vs. Collapse", ha="center", va="center",
+        378, 0.00188, "Routing Variance\nGrowth vs. Collapse", ha="center", va="center",
         fontsize=font_size - 0.3, fontweight="bold", fontstyle="italic", color=EXP_PALETTE["ink"],
         bbox=dict(boxstyle="round,pad=0.16", fc="#FAF6EE", ec="#D8C9A8", lw=0.55, alpha=0.94), zorder=7,
     )

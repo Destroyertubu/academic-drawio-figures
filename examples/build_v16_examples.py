@@ -255,7 +255,7 @@ def build_v16_adaptive_framing_showcase() -> DrawioBuilder:
         strokes=[S] * 5, dimmed_indices=[3, 4],
         stroke_width=SW, font_size=T4, title_size=T3, cid="h_quota",
     )
-    b.add_edge(h_roi, h_comp, (0.20, 1.0), (0.14, 0.0), stroke=S, stroke_width=EW, dashed=True, end_size=ASZ, rounded=False, cid="e_rc")
+    b.add_orthogonal_edge(h_roi, h_comp, stroke=S, stroke_width=EW, dashed=True, end_size=ASZ, rounded=False, cid="e_rc")
 
     # =========================================================================
     # 3. RIGHT PHYSICAL BOUNDARY (F2 Solid Hairline, top_left_inset): NVMe Storage

@@ -164,7 +164,12 @@ def build_theme_gallery() -> None:
                 xg + (bi - 2.5) * bw, bv, width=bw * 0.92,
                 color=ramps[bfam]["bar"], edgecolor=neut["stroke"], lw=0.45, hatch=htc, zorder=3,
             )
-        ax_b.text(1 + 2.5 * bw, 0.96, "2.8×", ha="center", va="bottom", fontsize=5.8, fontweight="bold", color=ramps["blue"]["dk"])
+        ax_b.text(
+            1 + 2.5 * bw, 0.96, "2.8×", ha="center", va="bottom",
+            fontsize=5.8, fontweight="bold", color=ramps["blue"]["dk"],
+            bbox=dict(boxstyle="round,pad=0.08", fc="#FFFFFF", ec="none", alpha=0.95),
+            zorder=5,
+        )
         ax_b.set_xticks(xg)
         ax_b.set_xticklabels(["W1", "W2"], fontsize=6.0)
         ax_b.set_ylim(0, 1.15)

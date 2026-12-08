@@ -940,14 +940,15 @@ def plot_paired_slopegraph(
 
     if labels is not None:
         lbl_list = [str(x) for x in labels]
-        y_relaxed = _relax_1d_positions(a_arr.tolist(), min_gap=0.068 * (y_hi - y_lo))
-        x_txt = 1.15 if show_summary else 1.06
+        y_relaxed = _relax_1d_positions(a_arr.tolist(), min_gap=0.072 * (y_hi - y_lo))
+        x_txt = 1.165 if show_summary else 1.085
         for i, txt in enumerate(lbl_list[:n]):
             ax.text(
                 x_txt, y_relaxed[i], txt,
                 ha="left", va="center", fontsize=5.8, color=line_colors[i], fontweight="bold",
+                bbox=clean_mask(fc="#FFFFFF", pad=0.08, alpha=0.95), zorder=9,
             )
-        ax.set_xlim(-0.24, 1.56)
+        ax.set_xlim(-0.24, 1.58)
     else:
         ax.set_xlim(-0.24, 1.24)
 
@@ -963,7 +964,7 @@ def plot_paired_slopegraph(
             f"{n_improved}/{n} {dir_word} (Δ={sign_ch}{mean_delta:.2f})",
             transform=ax.transAxes, ha="left", va="top",
             fontsize=5.9, fontweight="bold", color=EXP_PALETTE["ink"],
-            bbox=clean_mask(pad=0.12, alpha=0.88), zorder=9,
+            bbox=clean_mask(fc="#FFFFFF", pad=0.12, alpha=0.95), zorder=10,
         )
 
     return {
@@ -2280,6 +2281,1224 @@ def audit_spatial_balance(
     }
 
 
+# ==============================================================================
+# v19 LAW 24: UNIVERSAL COMPILED-PDF ZERO-OVERLAP AUDITOR & LABEL SOLVER
+# ==============================================================================
+
+def _seg_hits_aabb_pt(
+    p0: Tuple[float, float],
+    p1: Tuple[float, float],
+    rx0: float,
+    ry0: float,
+    rx1: float,
+    ry1: float,
+) -> Optional[Tuple[float, float]]:
+    """Liang-Barsky segment-AABB clip; returns midpoint `(mx, my)` of clipped segment if hit."""
+    if rx1 <= rx0 or ry1 <= ry0:
+        return None
+    x0, y0 = p0
+    x1, y1 = p1
+    dx, dy = x1 - x0, y1 - y0
+    t0, t1 = 0.0, 1.0
+    for p, q in ((-dx, x0 - rx0), (dx, rx1 - x0), (-dy, y0 - ry0), (dy, ry1 - y0)):
+        if abs(p) < 1e-9:
+            if q < 0.0:
+                return None
+        else:
+            t = q / p
+            if p < 0.0:
+                if t > t1:
+                    return None
+                if t > t0:
+                    t0 = t
+            else:
+                if t < t0:
+                    return None
+                if t < t1:
+                    t1 = t
+    if t0 >= t1 - 1e-6:
+        return None
+    tm = 0.5 * (t0 + t1)
+    return (x0 + tm * dx, y0 + tm * dy)
+
+
+def _point_in_poly_2d(px: float, py: float, poly: Sequence[Tuple[float, float]]) -> bool:
+    inside = False
+    n = len(poly)
+    if n < 3:
+        return False
+    j = n - 1
+    for i in range(n):
+        xi, yi = poly[i]
+        xj, yj = poly[j]
+        if ((yi > py) != (yj > py)) and (px < (xj - xi) * (py - yi) / ((yj - yi) or 1e-12) + xi):
+            inside = not inside
+        j = i
+    return inside
+
+
+def _extract_drawing_segments_and_poly(
+    d: Mapping[str, Any],
+) -> Tuple[List[Tuple[Tuple[float, float], Tuple[float, float]]], Optional[List[Tuple[float, float]]], bool]:
+    """Unpack PyMuPDF drawing `items` into polyline segments + optional closed fill polygon + is_rect_like."""
+    segs: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
+    poly_pts: List[Tuple[float, float]] = []
+    has_rect_item = False
+    has_curve_item = False
+    for it in d.get("items", ()):
+        kind = it[0]
+        if kind == "l":
+            p1, p2 = (float(it[1].x), float(it[1].y)), (float(it[2].x), float(it[2].y))
+            segs.append((p1, p2))
+            if not poly_pts:
+                poly_pts.append(p1)
+            poly_pts.append(p2)
+        elif kind == "re":
+            has_rect_item = True
+            r = it[1]
+            x0, y0, x1, y1 = float(r.x0), float(r.y0), float(r.x1), float(r.y1)
+            corners = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)]
+            for k in range(4):
+                segs.append((corners[k], corners[(k + 1) % 4]))
+            poly_pts.extend(corners)
+        elif kind == "qu":
+            has_rect_item = True
+            q = it[1]
+            corners = [
+                (float(q.ul.x), float(q.ul.y)),
+                (float(q.ur.x), float(q.ur.y)),
+                (float(q.lr.x), float(q.lr.y)),
+                (float(q.ll.x), float(q.ll.y)),
+            ]
+            for k in range(4):
+                segs.append((corners[k], corners[(k + 1) % 4]))
+            poly_pts.extend(corners)
+        elif kind == "c":
+            has_curve_item = True
+            p1 = (float(it[1].x), float(it[1].y))
+            p2 = (float(it[2].x), float(it[2].y))
+            p3 = (float(it[3].x), float(it[3].y))
+            p4 = (float(it[4].x), float(it[4].y))
+            if not poly_pts:
+                poly_pts.append(p1)
+            prev = p1
+            n_sub = 6
+            for s in range(1, n_sub + 1):
+                t = s / float(n_sub)
+                mt = 1.0 - t
+                cur = (
+                    mt ** 3 * p1[0] + 3 * mt ** 2 * t * p2[0] + 3 * mt * t ** 2 * p3[0] + t ** 3 * p4[0],
+                    mt ** 3 * p1[1] + 3 * mt ** 2 * t * p2[1] + 3 * mt * t ** 2 * p3[1] + t ** 3 * p4[1],
+                )
+                segs.append((prev, cur))
+                poly_pts.append(cur)
+                prev = cur
+
+    dr = d.get("rect")
+    is_rect_like = has_rect_item
+    if not is_rect_like and dr is not None and len(poly_pts) >= 4:
+        rw = max(1e-3, float(dr.x1 - dr.x0))
+        rh = max(1e-3, float(dr.y1 - dr.y0))
+        # Rounded-rect pills (`clean_mask`, `<rect rx="3">`) have vertices hugging all 4 sides of `rect`
+        near_l = any(abs(px - dr.x0) <= 0.18 * rw + 1.0 for px, _ in poly_pts)
+        near_r = any(abs(px - dr.x1) <= 0.18 * rw + 1.0 for px, _ in poly_pts)
+        near_t = any(abs(py - dr.y0) <= 0.18 * rh + 1.0 for _, py in poly_pts)
+        near_b = any(abs(py - dr.y1) <= 0.18 * rh + 1.0 for _, py in poly_pts)
+        axis_segs = sum(
+            1 for (a, b) in segs
+            if (abs(a[0] - b[0]) <= 0.4 and abs(a[1] - b[1]) >= 0.35 * rh)
+            or (abs(a[1] - b[1]) <= 0.4 and abs(a[0] - b[0]) >= 0.35 * rw)
+        )
+        if near_l and near_r and near_t and near_b and (axis_segs >= 2 or has_curve_item):
+            is_rect_like = True
+
+    return segs, (poly_pts if len(poly_pts) >= 3 else None), is_rect_like
+
+
+def _obb_overlap_exceeds_tol(
+    sa: Mapping[str, Any], sb: Mapping[str, Any], tol_pt: float,
+) -> Optional[Tuple[float, float]]:
+    """
+    Exact glyph-level & oriented-bounding-box overlap check between two logical text spans.
+    Returns `(ov_x, ov_y)` if true glyph overlap exceeds `tol_pt` on all separating axes, else `None`.
+    """
+    ax0, ay0, ax1, ay1 = sa["bbox"]
+    bx0, by0, bx1, by1 = sb["bbox"]
+    ov_x = min(ax1, bx1) - max(ax0, bx0)
+    ov_y = min(ay1, by1) - max(ay0, by0)
+    if ov_x <= tol_pt or ov_y <= tol_pt:
+        return None
+
+    # Character-level glyph verification (eliminates false AABB overlap on rotated text & L-shaped lines)
+    chars_a = sa.get("char_boxes", ())
+    chars_b = sb.get("char_boxes", ())
+    if chars_a and chars_b:
+        best_cx, best_cy = 0.0, 0.0
+        hit_char = False
+        for (cax0, cay0, cax1, cay1) in chars_a:
+            for (cbx0, cby0, cbx1, cby1) in chars_b:
+                cx = min(cax1, cbx1) - max(cax0, cbx0)
+                cy = min(cay1, cby1) - max(cay0, cby0)
+                if cx > tol_pt and cy > tol_pt:
+                    hit_char = True
+                    if cx * cy > best_cx * best_cy:
+                        best_cx, best_cy = cx, cy
+        if not hit_char:
+            return None
+        ov_x, ov_y = best_cx, best_cy
+
+    # If either span is diagonally rotated, test Separating Axis Theorem using true rotated glyph OBBs
+    best_rot_ov: Optional[Tuple[float, float]] = None
+    has_diag = False
+    for sp_dir in (sa.get("dir", (1.0, 0.0)), sb.get("dir", (1.0, 0.0))):
+        ux, uy = float(sp_dir[0]), float(sp_dir[1])
+        lu = float(np.hypot(ux, uy))
+        if lu < 1e-6:
+            continue
+        ux, uy = ux / lu, uy / lu
+        if abs(ux) > 0.08 and abs(uy) > 0.08 and sa.get("pts_2d") and sb.get("pts_2d"):
+            has_diag = True
+            ov_along = 0.0
+            ov_perp = 0.0
+            for ax_i, (vx, vy) in enumerate(((ux, uy), (-uy, ux))):
+                pa = [px * vx + py * vy for (px, py) in sa["pts_2d"]]
+                pb = [px * vx + py * vy for (px, py) in sb["pts_2d"]]
+                proj_ov = min(max(pa), max(pb)) - max(min(pa), min(pb))
+                if proj_ov <= tol_pt:
+                    return None
+                if ax_i == 0:
+                    ov_along = proj_ov
+                else:
+                    ov_perp = proj_ov
+            best_rot_ov = (ov_along, ov_perp)
+
+    if has_diag and best_rot_ov is not None:
+        ov_x, ov_y = best_rot_ov
+
+    return (round(ov_x, 2), round(ov_y, 2))
+
+
+def audit_pdf_zero_overlap(
+    pdf_path: Union[str, Path],
+    *,
+    tol_pt: float = 0.6,
+    check_text_vs_lines: bool = True,
+) -> Dict[str, Any]:
+    """
+    v19 Law 24 Universal Compiled-PDF Zero-Overlap Auditor (PyMuPDF Z-Ordered Vector & Text Engine).
+
+    Extracts exact glyph-level `page.get_texttrace()` spans + z-ordered `page.get_drawings()` vector
+    paths across every page of `pdf_path`, accurately respecting opaque background halos (`clean_mask`,
+    `labelBackgroundColor="#FFFFFF"`, pill headers) drawn *after* lines/gridlines/lifelines (`stroke.seqno
+    < halo.seqno < text.seqno`), and detecting:
+      1. `text_text_overlaps`: two distinct text spans overlapping by `> tol_pt`,
+      2. `text_stroke_overlaps`: an un-occluded data curve, bar border, spine, tick, arrow shaft,
+         lifeline, or dashed reference line slicing through the interior core of a text span, OR an
+         opaque white/light text halo (`clean_mask`) occluding/clipping an earlier compact foreground
+         data marker (`●, ■, ▲, ◆, ★, ✕`, also reported in `marker_halo_overlaps`),
+      3. `clipped_elements`: text spans touching or exceeding page crop bounds.
+    """
+    p = Path(pdf_path)
+    doc = fitz.open(str(p))
+    text_text_overlaps: List[Dict[str, Any]] = []
+    text_stroke_overlaps: List[Dict[str, Any]] = []
+    marker_halo_overlaps: List[Dict[str, Any]] = []
+    clipped_elements: List[Dict[str, Any]] = []
+    total_spans = 0
+    total_drawings = 0
+    total_images = 0
+
+    try:
+        n_pages = len(doc)
+        for page_idx in range(n_pages):
+            pg = doc[page_idx]
+            cr = pg.cropbox
+            total_images += len(pg.get_images())
+            raw_tt = pg.get_texttrace()
+            ext_drawings = pg.get_drawings(extended=True)
+            drawing_seqs = {
+                int(d.get("seqno"))
+                for d in ext_drawings
+                if d.get("type") not in ("clip", "group") and d.get("seqno") is not None
+            }
+
+            # 1. Extract and merge consecutive same-line word fragments into clean logical spans
+            atomic_spans: List[Dict[str, Any]] = []
+            pending_ws = False
+            for t_idx, t in enumerate(raw_tt):
+                # ISO 32000 PDF Text Rendering Mode `Tr == 3` is invisible accessibility/copy-paste text
+                if int(t.get("type", 0) or 0) == 3 or float(t.get("opacity", 1.0) or 0.0) <= 0.02:
+                    continue
+                chars_raw = t.get("chars", ())
+                if not chars_raw:
+                    continue
+                full_txt = "".join(chr(c[0]) for c in chars_raw)
+                if not full_txt.strip():
+                    pending_ws = True
+                    continue
+                t_dir = tuple(float(v) for v in t.get("dir", (1.0, 0.0)))
+                t_sz = float(t.get("size", 7.0))
+                lu_d = float(np.hypot(t_dir[0], t_dir[1]))
+                ux_d, uy_d = (t_dir[0] / lu_d, t_dir[1] / lu_d) if lu_d > 1e-6 else (1.0, 0.0)
+                is_diag_t = abs(ux_d) > 0.08 and abs(uy_d) > 0.08
+                vis_chars = [c for c in chars_raw if chr(c[0]).strip()]
+                if not vis_chars:
+                    pending_ws = True
+                    continue
+                c_boxes: List[Tuple[float, float, float, float]] = []
+                pts_2d: List[Tuple[float, float]] = []
+                for ci, c in enumerate(vis_chars):
+                    ch_s = chr(c[0])
+                    cb = c[3]
+                    cb_t = (float(cb[0]), float(cb[1]), float(cb[2]), float(cb[3]))
+                    c_boxes.append(cb_t)
+                    if is_diag_t and len(c) >= 3 and isinstance(c[2], (tuple, list)) and len(c[2]) >= 2:
+                        ox, oy = float(c[2][0]), float(c[2][1])
+                        if ci + 1 < len(vis_chars) and isinstance(vis_chars[ci + 1][2], (tuple, list)):
+                            nx_o, ny_o = float(vis_chars[ci + 1][2][0]), float(vis_chars[ci + 1][2][1])
+                            adv = max(0.32 * t_sz, min(1.15 * t_sz, (nx_o - ox) * ux_d + (ny_o - oy) * uy_d))
+                        else:
+                            adv = 0.56 * t_sz
+                        # Upward glyph normal in PDF page coords (+y down): `n_up = (uy_d, -ux_d)`
+                        nup_x, nup_y = uy_d, -ux_d
+                        asc = 0.76 * t_sz
+                        dsc = (0.18 if ch_s in "gjpqyQ,;()[]{}" else 0.05) * t_sz
+                        pts_2d.extend([
+                            (ox - dsc * nup_x, oy - dsc * nup_y),
+                            (ox + adv * ux_d - dsc * nup_x, oy + adv * uy_d - dsc * nup_y),
+                            (ox + adv * ux_d + asc * nup_x, oy + adv * uy_d + asc * nup_y),
+                            (ox + asc * nup_x, oy + asc * nup_y),
+                        ])
+                    else:
+                        pts_2d.extend([(cb_t[0], cb_t[1]), (cb_t[2], cb_t[1]), (cb_t[2], cb_t[3]), (cb_t[0], cb_t[3])])
+                bx0 = min(b[0] for b in c_boxes)
+                by0 = min(b[1] for b in c_boxes)
+                bx1 = max(b[2] for b in c_boxes)
+                by1 = max(b[3] for b in c_boxes)
+                atomic_spans.append({
+                    "text": full_txt.strip(),
+                    "bbox": (bx0, by0, bx1, by1),
+                    "seqno": int(t.get("seqno", 0)),
+                    "seq_hi": int(t.get("seqno", 0)),
+                    "size": t_sz,
+                    "dir": t_dir,
+                    "char_boxes": c_boxes,
+                    "char_traces": [t_idx] * len(c_boxes),
+                    "pts_2d": pts_2d,
+                    "color": t.get("color"),
+                    "ws_before": pending_ws,
+                    "leading_ws": bool(full_txt and full_txt[0].isspace()),
+                    "trailing_ws": bool(full_txt and full_txt[-1].isspace()),
+                    "has_explicit_ws": (" " in full_txt.strip()),
+                })
+                pending_ws = False
+
+            logical_spans: List[Dict[str, Any]] = []
+            for sp in atomic_spans:
+                if logical_spans:
+                    prev = logical_spans[-1]
+                    same_dir = (
+                        abs(prev["dir"][0] - sp["dir"][0]) < 0.03
+                        and abs(prev["dir"][1] - sp["dir"][1]) < 0.03
+                    )
+                    is_horiz = abs(sp["dir"][0]) >= 0.95 and abs(sp["dir"][1]) <= 0.05
+                    is_vert = abs(sp["dir"][1]) >= 0.95 and abs(sp["dir"][0]) <= 0.05
+                    max_sz = max(prev["size"], sp["size"])
+                    min_sz = min(prev["size"], sp["size"])
+                    seq_diff = sp["seqno"] - prev["seq_hi"]
+                    seq_close = 0 <= seq_diff <= 3
+                    has_intervening_drawing = (
+                        seq_diff > 1
+                        and any((prev["seq_hi"] + k_s) in drawing_seqs for k_s in range(1, seq_diff))
+                    )
+                    explicit_ws = bool(prev.get("trailing_ws") or sp.get("leading_ws") or sp.get("ws_before"))
+                    if same_dir and seq_close and not has_intervening_drawing and is_horiz:
+                        px0, py0, px1, py1 = prev["bbox"]
+                        sx0, sy0, sx1, sy1 = sp["bbox"]
+                        gap_x = sx0 - px1
+                        same_line = abs(0.5 * (py0 + py1) - 0.5 * (sy0 + sy1)) <= 0.42 * max_sz
+                        is_sub_sup = (min_sz < 0.86 * max_sz) and (min(py1, sy1) - max(py0, sy0) >= -0.25 * max_sz)
+                        can_join_gap = explicit_ws or is_sub_sup or (gap_x <= 0.28 * min_sz)
+                        if (same_line or is_sub_sup) and can_join_gap and (-0.38 * min_sz <= gap_x <= 0.95 * max_sz):
+                            sep = " " if (explicit_ws or gap_x > 0.16 * min_sz) else ""
+                            prev["text"] = f"{prev['text']}{sep}{sp['text']}"
+                            prev["bbox"] = (min(px0, sx0), min(py0, sy0), max(px1, sx1), max(py1, sy1))
+                            prev["seq_hi"] = max(prev["seq_hi"], sp["seqno"])
+                            prev["size"] = max_sz
+                            prev["char_boxes"].extend(sp["char_boxes"])
+                            prev["char_traces"].extend(sp["char_traces"])
+                            prev["pts_2d"].extend(sp["pts_2d"])
+                            prev["trailing_ws"] = sp.get("trailing_ws", False)
+                            prev["has_explicit_ws"] = bool(prev.get("has_explicit_ws") or sp.get("has_explicit_ws") or sep == " ")
+                            continue
+                    elif same_dir and seq_close and not has_intervening_drawing and is_vert:
+                        px0, py0, px1, py1 = prev["bbox"]
+                        sx0, sy0, sx1, sy1 = sp["bbox"]
+                        same_col = abs(0.5 * (px0 + px1) - 0.5 * (sx0 + sx1)) <= 0.42 * max_sz
+                        # Upward (-90 deg) or downward (+90 deg) continuation
+                        gap_v = (py0 - sy1) if sp["dir"][1] < 0 else (sy0 - py1)
+                        can_join_v = explicit_ws or (gap_v <= 0.28 * min_sz)
+                        if same_col and can_join_v and (-0.38 * min_sz <= gap_v <= 0.95 * max_sz):
+                            sep = " " if (explicit_ws or gap_v > 0.16 * min_sz) else ""
+                            prev["text"] = f"{prev['text']}{sep}{sp['text']}"
+                            prev["bbox"] = (min(px0, sx0), min(py0, sy0), max(px1, sx1), max(py1, sy1))
+                            prev["seq_hi"] = max(prev["seq_hi"], sp["seqno"])
+                            prev["size"] = max_sz
+                            prev["char_boxes"].extend(sp["char_boxes"])
+                            prev["char_traces"].extend(sp["char_traces"])
+                            prev["pts_2d"].extend(sp["pts_2d"])
+                            prev["trailing_ws"] = sp.get("trailing_ws", False)
+                            prev["has_explicit_ws"] = bool(prev.get("has_explicit_ws") or sp.get("has_explicit_ws") or sep == " ")
+                            continue
+                logical_spans.append(sp)
+
+            total_spans += len(logical_spans)
+
+            # 2. Check Clipped Elements against page cropbox
+            for sp in logical_spans:
+                x0, y0, x1, y1 = sp["bbox"]
+                sides_clipped: List[str] = []
+                if x0 < cr.x0 - 0.15:
+                    sides_clipped.append("left")
+                if y0 < cr.y0 - 0.15:
+                    sides_clipped.append("top")
+                if x1 > cr.x1 + 0.15:
+                    sides_clipped.append("right")
+                if y1 > cr.y1 + 0.15:
+                    sides_clipped.append("bottom")
+                if sides_clipped:
+                    clipped_elements.append({
+                        "page": page_idx + 1,
+                        "text": sp["text"][:48],
+                        "bbox": (round(x0, 2), round(y0, 2), round(x1, 2), round(y1, 2)),
+                        "page_rect": (round(cr.x0, 2), round(cr.y0, 2), round(cr.x1, 2), round(cr.y1, 2)),
+                        "sides": sides_clipped,
+                    })
+
+            # 3. Check Text-vs-Text Overlaps
+            for i in range(len(logical_spans)):
+                sa = logical_spans[i]
+                for j in range(i + 1, len(logical_spans)):
+                    sb = logical_spans[j]
+                    # Skip sub/superscripts emitted inside the exact same PDF BT..ET math object
+                    if sa["seqno"] == sb["seqno"] or (
+                        abs(sa["seqno"] - sb["seqno"]) <= 2
+                        and min(sa["size"], sb["size"]) < 0.85 * max(sa["size"], sb["size"])
+                    ):
+                        # Still catch two full-size unrelated strings if they accidentally share seqno and collide heavily
+                        if min(sa["size"], sb["size"]) < 0.86 * max(sa["size"], sb["size"]) or sa["seqno"] == sb["seqno"]:
+                            ax0, ay0, ax1, ay1 = sa["bbox"]
+                            bx0, by0, bx1, by1 = sb["bbox"]
+                            # Stacked sub + sup on same base x (`x_i^2`) or math accent (`\hat{x}`)
+                            if sa["seqno"] == sb["seqno"] and (
+                                len(sa["text"]) <= 3 or len(sb["text"]) <= 3
+                            ):
+                                continue
+                    ov = _obb_overlap_exceeds_tol(sa, sb, tol_pt)
+                    if ov is not None:
+                        text_text_overlaps.append({
+                            "page": page_idx + 1,
+                            "text_a": sa["text"][:48],
+                            "text_b": sb["text"][:48],
+                            "bbox_a": tuple(round(v, 2) for v in sa["bbox"]),
+                            "bbox_b": tuple(round(v, 2) for v in sb["bbox"]),
+                            "overlap_pt": ov,
+                        })
+
+            if not check_text_vs_lines or not logical_spans or not ext_drawings:
+                continue
+
+            # 4. Z-Ordered Vector Halo, Compact-Marker & Stroke Extraction with PDF Clip-Stack (`scissor`) Tracking!
+            all_tx0 = min(sp["bbox"][0] for sp in logical_spans) - 12.0
+            all_ty0 = min(sp["bbox"][1] for sp in logical_spans) - 10.0
+            all_tx1 = max(sp["bbox"][2] for sp in logical_spans) + 12.0
+            all_ty1 = max(sp["bbox"][3] for sp in logical_spans) + 10.0
+
+            glyph_char_boxes: List[Tuple[float, float, float, float, int]] = []
+            for sp in logical_spans:
+                sp_s0, sp_s1 = sp["seqno"], sp["seq_hi"]
+                for (cb0, cb1, cb2, cb3) in sp.get("char_boxes", ()):
+                    glyph_char_boxes.append((cb0, cb1, cb2, cb3, sp_s0))
+                    if sp_s1 != sp_s0:
+                        glyph_char_boxes.append((cb0, cb1, cb2, cb3, sp_s1))
+
+            halos: List[Dict[str, Any]] = []
+            cand_strokes: List[Dict[str, Any]] = []
+            raw_cand_markers: List[Dict[str, Any]] = []
+            tiny_marker_cloud_counts: Dict[Tuple[Any, ...], int] = {}
+            clip_stack: Dict[int, Tuple[float, float, float, float]] = {}
+
+            for d_idx, d in enumerate(ext_drawings):
+                dtype = d.get("type", "")
+                lvl = int(d.get("level", 0) or 0)
+                if dtype == "clip":
+                    for k_lvl in [k for k in clip_stack if k >= lvl]:
+                        del clip_stack[k_lvl]
+                    sc_r = d.get("scissor")
+                    if sc_r is not None:
+                        clip_stack[lvl] = (float(sc_r.x0), float(sc_r.y0), float(sc_r.x1), float(sc_r.y1))
+                    continue
+                for k_lvl in [k for k in clip_stack if k >= lvl]:
+                    del clip_stack[k_lvl]
+                if dtype == "group":
+                    continue
+                total_drawings += 1
+
+                dr = d.get("rect")
+                if dr is None:
+                    continue
+                dx0, dy0, dx1, dy1 = float(dr.x0), float(dr.y0), float(dr.x1), float(dr.y1)
+                raw_w, raw_h = dx1 - dx0, dy1 - dy0
+                # Intersect active clip stack with page cropbox
+                ac_x0, ac_y0, ac_x1, ac_y1 = float(cr.x0), float(cr.y0), float(cr.x1), float(cr.y1)
+                for k_lvl, (cx_l0, cy_l0, cx_l1, cy_l1) in clip_stack.items():
+                    if k_lvl < lvl:
+                        ac_x0 = max(ac_x0, cx_l0)
+                        ac_y0 = max(ac_y0, cy_l0)
+                        ac_x1 = min(ac_x1, cx_l1)
+                        ac_y1 = min(ac_y1, cy_l1)
+                if ac_x1 <= ac_x0 or ac_y1 <= ac_y0:
+                    continue
+                vis_x0, vis_y0 = max(dx0, ac_x0), max(dy0, ac_y0)
+                vis_x1, vis_y1 = min(dx1, ac_x1), min(dy1, ac_y1)
+                if vis_x1 < vis_x0 - 0.1 or vis_y1 < vis_y0 - 0.1:
+                    continue
+                active_clip = (ac_x0, ac_y0, ac_x1, ac_y1)
+                # Count tiny (< 2.45 pt) scatter point-cloud dust across the page before span proximity filtering
+                if 0.6 <= raw_w < 2.45 and 0.6 <= raw_h < 2.45 and max(raw_w, raw_h) / max(0.25, min(raw_w, raw_h)) <= 2.5:
+                    cloud_key = (round(raw_w, 1), round(raw_h, 1))
+                    tiny_marker_cloud_counts[cloud_key] = tiny_marker_cloud_counts.get(cloud_key, 0) + 1
+
+                if vis_x1 < all_tx0 or vis_x0 > all_tx1 or vis_y1 < all_ty0 or vis_y0 > all_ty1:
+                    continue
+                hits_any_span = False
+                for sp in logical_spans:
+                    sx0, sy0, sx1, sy1 = sp["bbox"]
+                    if vis_x1 >= sx0 - 11.0 and vis_x0 <= sx1 + 11.0 and vis_y1 >= sy0 - 9.0 and vis_y0 <= sy1 + 9.0:
+                        hits_any_span = True
+                        break
+                if not hits_any_span:
+                    continue
+
+                d_seq = int(d.get("seqno") if d.get("seqno") is not None else d_idx)
+                fill_col = d.get("fill")
+                fill_op = 1.0 if d.get("fill_opacity") is None else float(d["fill_opacity"])
+                stroke_col = d.get("color")
+                stroke_op = 1.0 if d.get("stroke_opacity") is None else float(d["stroke_opacity"])
+                stroke_w = float(d.get("width") or 0.0)
+
+                segs, poly_pts, is_rect_like = _extract_drawing_segments_and_poly(d)
+
+                if fill_col is not None and fill_op >= 0.74 and (vis_x1 - vis_x0) >= 2.0 and (vis_y1 - vis_y0) >= 2.0:
+                    halos.append({
+                        "seqno": d_seq,
+                        "rect": (vis_x0, vis_y0, vis_x1, vis_y1),
+                        "raw_rect": (dx0, dy0, dx1, dy1),
+                        "clip": active_clip,
+                        "fill": tuple(float(c) for c in fill_col[:3]) if len(fill_col) >= 3 else (1.0, 1.0, 1.0),
+                        "poly": poly_pts,
+                        "is_rect_like": is_rect_like,
+                    })
+
+                # Detect compact foreground data markers (`●, ■, ▲, ◆, ★, ✕, +`) that must never be sliced by a white text halo
+                mw_vis, mh_vis = vis_x1 - vis_x0, vis_y1 - vis_y0
+                if (
+                    0.8 <= raw_w <= 11.5
+                    and 0.8 <= raw_h <= 11.5
+                    and 0.8 <= mw_vis <= 11.5
+                    and 0.8 <= mh_vis <= 11.5
+                    and (max(raw_w, raw_h) / max(0.25, min(raw_w, raw_h))) <= 3.2
+                    and segs
+                ):
+                    has_fg_fill = bool(
+                        fill_col is not None
+                        and len(fill_col) >= 3
+                        and fill_op >= 0.55
+                        and not (min(fill_col[:3]) >= 0.90 and (max(fill_col[:3]) - min(fill_col[:3])) <= 0.09)
+                    )
+                    has_fg_stroke = bool(
+                        stroke_col is not None
+                        and len(stroke_col) >= 3
+                        and stroke_op >= 0.55
+                        and stroke_w >= 0.25
+                        and not (min(stroke_col[:3]) >= 0.90 and (max(stroke_col[:3]) - min(stroke_col[:3])) <= 0.09)
+                    )
+                    if has_fg_fill or has_fg_stroke:
+                        # Exclude Type-3 / outlined font glyph paths sitting directly inside a traced character box
+                        is_outlined_glyph = False
+                        if stroke_col is None and len(d.get("items", ())) >= 4:
+                            for (gb0, gb1, gb2, gb3, gseq) in glyph_char_boxes:
+                                if (
+                                    abs(d_seq - gseq) <= 4
+                                    and dx0 >= gb0 - 0.8
+                                    and dy0 >= gb1 - 0.8
+                                    and dx1 <= gb2 + 0.8
+                                    and dy1 <= gb3 + 0.8
+                                ):
+                                    is_outlined_glyph = True
+                                    break
+                        if not is_outlined_glyph:
+                            mk_rgb = (
+                                tuple(float(c) for c in fill_col[:3])
+                                if has_fg_fill and fill_col is not None
+                                else tuple(float(c) for c in stroke_col[:3])
+                            )
+                            raw_cand_markers.append({
+                                "seqno": d_seq,
+                                "rect": (vis_x0, vis_y0, vis_x1, vis_y1),
+                                "raw_size": (raw_w, raw_h),
+                                "clip": active_clip,
+                                "rgb": mk_rgb,
+                                "segs": segs,
+                                "poly": poly_pts,
+                            })
+
+                if stroke_col is not None and stroke_w > 0.04 and stroke_op >= 0.14 and segs:
+                    sc_rgb = tuple(float(c) for c in stroke_col[:3]) if len(stroke_col) >= 3 else (0.0, 0.0, 0.0)
+                    cand_strokes.append({
+                        "seqno": d_seq,
+                        "rect": (vis_x0, vis_y0, vis_x1, vis_y1),
+                        "clip": active_clip,
+                        "rgb": sc_rgb,
+                        "width": stroke_w,
+                        "dashed": bool(d.get("dashes") and str(d.get("dashes")).strip() not in ("[] 0", "")),
+                        "segs": segs,
+                        "is_fill_edge": False,
+                    })
+                elif (
+                    stroke_col is None
+                    and fill_col is not None
+                    and fill_op >= 0.30
+                    and segs
+                    and len(fill_col) >= 3
+                ):
+                    raw_w, raw_h = dx1 - dx0, dy1 - dy0
+                    # Exclude tiny outlined font fallback glyphs (e.g. Chrome SVG->PDF U+2099 subscript paths)
+                    if raw_w <= 6.5 and raw_h <= 6.5 and len(d.get("items", ())) >= 5:
+                        continue
+                    fc_rgb = (float(fill_col[0]), float(fill_col[1]), float(fill_col[2]))
+                    is_pale_bg = (min(fc_rgb) >= 0.91 and (max(fc_rgb) - min(fc_rgb)) <= 0.09)
+                    if not is_pale_bg:
+                        cand_strokes.append({
+                            "seqno": d_seq,
+                            "rect": (vis_x0, vis_y0, vis_x1, vis_y1),
+                            "clip": active_clip,
+                            "rgb": fc_rgb,
+                            "width": min(raw_w, raw_h),
+                            "raw_h": raw_h,
+                            "dashed": False,
+                            "segs": segs,
+                            "is_fill_edge": True,
+                            "poly": poly_pts,
+                            "is_rect_like": is_rect_like,
+                        })
+
+            cand_markers: List[Dict[str, Any]] = []
+            for mk in raw_cand_markers:
+                rw_m, rh_m = mk["raw_size"]
+                if rw_m < 2.45 and rh_m < 2.45:
+                    ck = (round(rw_m, 1), round(rh_m, 1))
+                    if tiny_marker_cloud_counts.get(ck, 0) >= 24:
+                        continue
+                cand_markers.append(mk)
+
+            def _halo_covers_pt(h: Mapping[str, Any], px: float, py: float) -> bool:
+                hx0, hy0, hx1, hy1 = h["rect"]
+                if not (hx0 - 0.35 <= px <= hx1 + 0.35 and hy0 - 0.35 <= py <= hy1 + 0.35):
+                    return False
+                if h["is_rect_like"] or h["poly"] is None:
+                    return True
+                return _point_in_poly_2d(px, py, h["poly"])
+
+            # 5. Check each Logical Text Span against Z-Ordered Strokes
+            for sp in logical_spans:
+                sx0, sy0, sx1, sy1 = sp["bbox"]
+                sw_pt, sh_pt = sx1 - sx0, sy1 - sy0
+                if sw_pt <= 1.2 or sh_pt <= 1.2:
+                    continue
+                ix = min(0.95, 0.16 * sw_pt)
+                iy = min(1.30, 0.24 * sh_pt)
+                cx0, cy0, cx1, cy1 = sx0 + ix, sy0 + iy, sx1 - ix, sy1 - iy
+                if cx1 <= cx0 or cy1 <= cy0:
+                    continue
+                sp_seq = sp["seqno"]
+                sp_seq_hi = sp["seq_hi"]
+                mid_x, mid_y = 0.5 * (cx0 + cx1), 0.5 * (cy0 + cy1)
+
+                # Determine effective background RGB immediately behind this text span
+                bg_rgb = (1.0, 1.0, 1.0)
+                best_bg_seq = -1
+                for h in halos:
+                    if h["seqno"] < sp_seq and h["seqno"] > best_bg_seq and _halo_covers_pt(h, mid_x, mid_y):
+                        best_bg_seq = h["seqno"]
+                        bg_rgb = h["fill"]
+
+                # Build tight character-level + same-baseline inter-word core boxes
+                # (avoids false positives on math fraction bars between stacked numerator & denominator!)
+                core_boxes: List[Tuple[float, float, float, float]] = []
+                c_list = sp.get("char_boxes", ())
+                if c_list:
+                    for idx_cb, (cb0, cb1, cb2, cb3) in enumerate(c_list):
+                        cw_i, ch_i = cb2 - cb0, cb3 - cb1
+                        if cw_i > 0.7 and ch_i > 0.7:
+                            ix_c = min(0.65, 0.16 * cw_i)
+                            iy_c = min(1.05, 0.24 * ch_i)
+                            if cb2 - cb0 > 2 * ix_c and cb3 - cb1 > 2 * iy_c:
+                                core_boxes.append((cb0 + ix_c, cb1 + iy_c, cb2 - ix_c, cb3 - iy_c))
+                        # Bridge inter-word space on the SAME horizontal baseline (within same trace or explicit-space phrase) so vertical lifelines slicing between words are caught!
+                        c_tr = sp.get("char_traces", ())
+                        if idx_cb + 1 < len(c_list) and abs(sp["dir"][0]) >= 0.95:
+                            same_tr_or_ws = (
+                                (len(c_tr) == len(c_list) and c_tr[idx_cb] == c_tr[idx_cb + 1])
+                                or bool(sp.get("has_explicit_ws"))
+                            )
+                            if same_tr_or_ws:
+                                nb0, nb1, nb2, nb3 = c_list[idx_cb + 1]
+                                if 0.1 <= (nb0 - cb2) <= 0.85 * sp["size"] and abs(0.5 * (cb1 + cb3) - 0.5 * (nb1 + nb3)) <= 0.22 * sp["size"]:
+                                    gy_lo = max(cb1, nb1) + 0.24 * min(ch_i, nb3 - nb1)
+                                    gy_hi = min(cb3, nb3) - 0.24 * min(ch_i, nb3 - nb1)
+                                    if gy_hi > gy_lo and nb0 > cb2:
+                                        core_boxes.append((cb2, gy_lo, nb0, gy_hi))
+                if not core_boxes:
+                    core_boxes = [(cx0, cy0, cx1, cy1)]
+
+                for st in cand_strokes:
+                    dr0, dr1, dr2, dr3 = st["rect"]
+                    if dr2 < cx0 or dr0 > cx1 or dr3 < cy0 or dr1 > cy1:
+                        continue
+                    s_rgb = st["rgb"]
+                    if max(abs(s_rgb[0] - bg_rgb[0]), abs(s_rgb[1] - bg_rgb[1]), abs(s_rgb[2] - bg_rgb[2])) < 0.075:
+                        continue
+                    st_seq = st["seqno"]
+                    if st["is_fill_edge"]:
+                        # Skip mathtext fraction bars / vincula / overlines emitted right alongside the text object
+                        if st.get("raw_h", 99.0) <= 1.25 and 0 <= (st_seq - sp_seq_hi) <= 4:
+                            continue
+                        if dr0 <= sx0 + 0.6 and dr1 <= sy0 + 0.6 and dr2 >= sx1 - 0.6 and dr3 >= sy1 - 0.6:
+                            if st.get("is_rect_like") or (st.get("poly") and _point_in_poly_2d(mid_x, mid_y, st["poly"])):
+                                continue
+                        if abs(s_rgb[0] - bg_rgb[0]) + abs(s_rgb[1] - bg_rgb[1]) + abs(s_rgb[2] - bg_rgb[2]) < 0.16:
+                            continue
+
+                    if abs(st_seq - sp_seq) <= 2 and (dr3 - dr1) <= 1.1 and len(st["segs"]) <= 4:
+                        if dr1 <= sy0 + 0.22 * sh_pt or dr3 >= sy1 - 0.18 * sh_pt:
+                            continue
+
+                    cl_x0, cl_y0, cl_x1, cl_y1 = st["clip"]
+                    hit_pt: Optional[Tuple[float, float]] = None
+                    for (seg_a, seg_b) in st["segs"]:
+                        for (kb0, kb1, kb2, kb3) in core_boxes:
+                            eb0, eb1 = max(kb0, cl_x0), max(kb1, cl_y0)
+                            eb2, eb3 = min(kb2, cl_x1), min(kb3, cl_y1)
+                            if eb2 <= eb0 or eb3 <= eb1:
+                                continue
+                            hp = _seg_hits_aabb_pt(seg_a, seg_b, eb0, eb1, eb2, eb3)
+                            if hp is not None:
+                                occluded = False
+                                if st_seq < sp_seq_hi:
+                                    for h in halos:
+                                        if st_seq < h["seqno"] <= sp_seq_hi and _halo_covers_pt(h, hp[0], hp[1]):
+                                            occluded = True
+                                            break
+                                if not occluded:
+                                    hit_pt = hp
+                                    break
+                        if hit_pt is not None:
+                            break
+
+                    if hit_pt is not None:
+                        text_stroke_overlaps.append({
+                            "page": page_idx + 1,
+                            "text": sp["text"][:48],
+                            "text_bbox": (round(sx0, 2), round(sy0, 2), round(sx1, 2), round(sy1, 2)),
+                            "hit_pt": (round(hit_pt[0], 2), round(hit_pt[1], 2)),
+                            "stroke_seqno": st_seq,
+                            "text_seqno": sp_seq,
+                            "stroke_kind": "fill_boundary" if st["is_fill_edge"] else ("dashed_stroke" if st["dashed"] else "solid_stroke"),
+                        })
+                        break
+
+                # 5b. Check if this span's tight opaque white/light text halo (`clean_mask`) occludes/clips an earlier compact marker!
+                if cand_markers:
+                    tight_halo: Optional[Dict[str, Any]] = None
+                    best_th_seq = -1
+                    for h in halos:
+                        if h["seqno"] < sp_seq and h["seqno"] > best_th_seq:
+                            h_fc = h["fill"]
+                            if min(h_fc) < 0.88 or (max(h_fc) - min(h_fc)) > 0.10:
+                                continue
+                            hx0, hy0, hx1, hy1 = h["rect"]
+                            if (
+                                hx0 >= sx0 - 9.5
+                                and hx1 <= sx1 + 9.5
+                                and hy0 >= sy0 - 7.5
+                                and hy1 <= sy1 + 7.5
+                                and _halo_covers_pt(h, mid_x, mid_y)
+                            ):
+                                best_th_seq = h["seqno"]
+                                tight_halo = h
+
+                    if tight_halo is not None:
+                        hx0, hy0, hx1, hy1 = tight_halo["rect"]
+                        h_fc = tight_halo["fill"]
+                        th_seq = tight_halo["seqno"]
+                        ov_min = max(0.45, 0.70 * tol_pt)
+                        ihx0, ihy0 = hx0 + min(0.25, 0.1 * (hx1 - hx0)), hy0 + min(0.25, 0.1 * (hy1 - hy0))
+                        ihx1, ihy1 = hx1 - min(0.25, 0.1 * (hx1 - hx0)), hy1 - min(0.25, 0.1 * (hy1 - hy0))
+                        for mk in cand_markers:
+                            mk_seq = mk["seqno"]
+                            if mk_seq >= th_seq:
+                                continue
+                            mx0, my0, mx1, my1 = mk["rect"]
+                            ov_mx = min(hx1, mx1) - max(hx0, mx0)
+                            ov_my = min(hy1, my1) - max(hy0, my0)
+                            if ov_mx <= ov_min or ov_my <= ov_min:
+                                continue
+                            mk_rgb = mk["rgb"]
+                            if max(abs(mk_rgb[0] - h_fc[0]), abs(mk_rgb[1] - h_fc[1]), abs(mk_rgb[2] - h_fc[2])) < 0.10:
+                                continue
+                            # Ensure marker wasn't already completely hidden by an even earlier container background before `mk`
+                            mk_hit_pt: Optional[Tuple[float, float]] = None
+                            mcx, mcy = 0.5 * (mx0 + mx1), 0.5 * (my0 + my1)
+                            if ihx0 <= mcx <= ihx1 and ihy0 <= mcy <= ihy1 and _halo_covers_pt(tight_halo, mcx, mcy):
+                                mk_hit_pt = (mcx, mcy)
+                            elif ihx1 > ihx0 and ihy1 > ihy0:
+                                for (msa, msb) in mk["segs"]:
+                                    hp_m = _seg_hits_aabb_pt(msa, msb, ihx0, ihy0, ihx1, ihy1)
+                                    if hp_m is not None:
+                                        mk_hit_pt = hp_m
+                                        break
+                            if mk_hit_pt is not None:
+                                rec_mh = {
+                                    "page": page_idx + 1,
+                                    "text": sp["text"][:48],
+                                    "text_bbox": (round(sx0, 2), round(sy0, 2), round(sx1, 2), round(sy1, 2)),
+                                    "halo_bbox": (round(hx0, 2), round(hy0, 2), round(hx1, 2), round(hy1, 2)),
+                                    "marker_bbox": (round(mx0, 2), round(my0, 2), round(mx1, 2), round(my1, 2)),
+                                    "hit_pt": (round(mk_hit_pt[0], 2), round(mk_hit_pt[1], 2)),
+                                    "overlap_pt": (round(ov_mx, 2), round(ov_my, 2)),
+                                    "marker_seqno": mk_seq,
+                                    "halo_seqno": th_seq,
+                                    "text_seqno": sp_seq,
+                                }
+                                marker_halo_overlaps.append(rec_mh)
+                                text_stroke_overlaps.append({
+                                    "page": page_idx + 1,
+                                    "text": sp["text"][:48],
+                                    "text_bbox": (round(sx0, 2), round(sy0, 2), round(sx1, 2), round(sy1, 2)),
+                                    "hit_pt": (round(mk_hit_pt[0], 2), round(mk_hit_pt[1], 2)),
+                                    "stroke_seqno": mk_seq,
+                                    "halo_seqno": th_seq,
+                                    "text_seqno": sp_seq,
+                                    "stroke_kind": "marker_occluded_by_halo",
+                                })
+                                break
+    finally:
+        doc.close()
+
+    total_ov = len(text_text_overlaps) + len(text_stroke_overlaps) + len(clipped_elements)
+    passed = (total_ov == 0)
+    return {
+        "file": p.name,
+        "path": str(p),
+        "pages": n_pages,
+        "passed": passed,
+        "zero_overlap_ok": passed,
+        "status": "PASS" if passed else "FAIL",
+        "total_overlaps": total_ov,
+        "text_text_overlap_count": len(text_text_overlaps),
+        "text_stroke_overlap_count": len(text_stroke_overlaps),
+        "marker_halo_overlap_count": len(marker_halo_overlaps),
+        "clipped_element_count": len(clipped_elements),
+        "text_text_overlaps": text_text_overlaps,
+        "text_stroke_overlaps": text_stroke_overlaps,
+        "marker_halo_overlaps": marker_halo_overlaps,
+        "clipped_elements": clipped_elements,
+        "span_count": total_spans,
+        "drawing_count": total_drawings,
+        "pdf_images": total_images,
+    }
+
+
+def place_non_overlapping_labels(
+    ax,
+    points_xy: Sequence[Tuple[float, float]],
+    labels: Sequence[str],
+    *,
+    obstacles_xy: Optional[Sequence[Tuple[float, float]]] = None,
+    fontsize: float = 7.0,
+    leader_lw: float = 0.65,
+    colors: Optional[Sequence[str]] = None,
+    color: Optional[str] = None,
+    fontweight: Union[str, Sequence[str]] = "bold",
+    bbox_kw: Optional[Dict[str, Any]] = None,
+    leader_color: Optional[str] = None,
+    leader_style: str = "orthogonal",
+    show_leaders: bool = True,
+    min_leader_dist_pt: float = 8.5,
+    pad_spine_pt: float = 3.5,
+    min_gap_pt: float = 2.5,
+    marker_radius_pt: float = 4.0,
+    preferred_side: str = "auto",
+    avoid_ax_artists: bool = True,
+    zorder: float = 9.0,
+) -> List[Dict[str, Any]]:
+    """
+    v19 Law 24 Deterministic Zero-Overlap Label & 90-Degree Leader Solver for Matplotlib.
+
+    Solves label placement in exact rendered Axes-point (`pt`) coordinates (100% log-scale /
+    semilogx / semilogy / linear safe!) guaranteeing:
+      - Zero Text-vs-Text bounding-box overlap (`>= min_gap_pt` separation),
+      - Zero Text-vs-Marker, Text-vs-Curve/Bar, and Text-vs-Spine overlap (`>= pad_spine_pt` inset),
+      - Crisp pure straight horizontal/vertical or strict 90° Manhattan L-elbow leader lines
+        (ZERO diagonal/crooked leader lines when `leader_style="orthogonal"`!),
+      - Opaque white `clean_mask` halo behind every label so background gridlines never slice text.
+    """
+    pts_list = [(float(p[0]), float(p[1])) for p in points_xy]
+    lbl_list = [str(s) for s in labels]
+    if len(pts_list) != len(lbl_list):
+        raise ValueError(f"points_xy ({len(pts_list)}) and labels ({len(lbl_list)}) must have identical length.")
+    if not pts_list:
+        return []
+
+    fig = ax.figure
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    px_per_pt = float(fig.dpi) / 72.0
+    ax_bb = ax.get_window_extent(renderer)
+    ax_x0_px, ax_y0_px = float(ax_bb.x0), float(ax_bb.y0)
+    ax_w_pt = max(24.0, float(ax_bb.width) / px_per_pt)
+    ax_h_pt = max(24.0, float(ax_bb.height) / px_per_pt)
+
+    def _data_to_ax_pt(dx_v: float, dy_v: float) -> Tuple[float, float]:
+        disp_x, disp_y = ax.transData.transform((dx_v, dy_v))
+        return ((float(disp_x) - ax_x0_px) / px_per_pt, (float(disp_y) - ax_y0_px) / px_per_pt)
+
+    def _pt_to_axes_frac(px_pt: float, py_pt: float) -> Tuple[float, float]:
+        return (px_pt / ax_w_pt, py_pt / ax_h_pt)
+
+    anchors_pt = [_data_to_ax_pt(px, py) for (px, py) in pts_list]
+
+    # Harvest obstacle points & segments in Axes-point space (note: +y is UP in Matplotlib display/Axes coords)
+    obs_pts_pt: List[Tuple[float, float, float]] = [
+        (ax_p, ay_p, float(marker_radius_pt)) for (ax_p, ay_p) in anchors_pt
+    ]
+    if obstacles_xy is not None:
+        for op in obstacles_xy:
+            ox_pt, oy_pt = _data_to_ax_pt(float(op[0]), float(op[1]))
+            obs_pts_pt.append((ox_pt, oy_pt, float(marker_radius_pt) * 0.85))
+
+    obs_segs_pt: List[Tuple[Tuple[float, float], Tuple[float, float]]] = []
+    obs_rects_pt: List[Tuple[float, float, float, float]] = []
+
+    if avoid_ax_artists:
+        for ln in ax.get_lines():
+            if not ln.get_visible():
+                continue
+            xd = np.asarray(ln.get_xdata(), dtype=float)
+            yd = np.asarray(ln.get_ydata(), dtype=float)
+            mask_f = np.isfinite(xd) & np.isfinite(yd)
+            xd, yd = xd[mask_f], yd[mask_f]
+            if len(xd) == 0:
+                continue
+            disp_xy = ax.transData.transform(np.column_stack([xd, yd]))
+            pts_ln = [
+                ((float(p[0]) - ax_x0_px) / px_per_pt, (float(p[1]) - ax_y0_px) / px_per_pt)
+                for p in disp_xy
+            ]
+            # Subsample overly dense 2000-point traces cleanly while preserving geometry
+            step_l = max(1, len(pts_ln) // 90)
+            pts_sub = pts_ln[::step_l]
+            if pts_sub[-1] != pts_ln[-1]:
+                pts_sub.append(pts_ln[-1])
+            ms_pt = float(ln.get_markersize() or 0.0) * 0.52
+            if ms_pt >= 1.0 and ln.get_marker() not in (None, "None", "none", "", " "):
+                for p_m in pts_sub:
+                    obs_pts_pt.append((p_m[0], p_m[1], ms_pt + 1.2))
+            for k in range(len(pts_sub) - 1):
+                obs_segs_pt.append((pts_sub[k], pts_sub[k + 1]))
+
+        for pch in ax.patches:
+            if not pch.get_visible():
+                continue
+            pbb = pch.get_window_extent(renderer)
+            rx0 = (float(pbb.x0) - ax_x0_px) / px_per_pt
+            ry0 = (float(pbb.y0) - ax_y0_px) / px_per_pt
+            rx1 = (float(pbb.x1) - ax_x0_px) / px_per_pt
+            ry1 = (float(pbb.y1) - ax_y0_px) / px_per_pt
+            if (rx1 - rx0) < 0.96 * ax_w_pt or (ry1 - ry0) < 0.96 * ax_h_pt:
+                obs_rects_pt.append((rx0, ry0, rx1, ry1))
+
+        for coll in ax.collections:
+            if not coll.get_visible() or not hasattr(coll, "get_offsets"):
+                continue
+            offs = np.asarray(coll.get_offsets(), dtype=float)
+            if offs.ndim == 2 and offs.shape[0] > 0 and offs.shape[1] >= 2:
+                otrf = coll.get_offset_transform()
+                disp_o = otrf.transform(offs[:, :2])
+                szs = np.asarray(coll.get_sizes(), dtype=float) if hasattr(coll, "get_sizes") else np.array([16.0])
+                step_c = max(1, len(disp_o) // 160)
+                for idx_c in range(0, len(disp_o), step_c):
+                    r_c = float(np.sqrt(szs[idx_c % len(szs)]) * 0.55) + 1.2 if szs.size else 3.5
+                    obs_pts_pt.append((
+                        (float(disp_o[idx_c, 0]) - ax_x0_px) / px_per_pt,
+                        (float(disp_o[idx_c, 1]) - ax_y0_px) / px_per_pt,
+                        r_c,
+                    ))
+
+        for ex_txt in ax.texts:
+            if not ex_txt.get_visible() or not ex_txt.get_text().strip():
+                continue
+            tbb = ex_txt.get_window_extent(renderer)
+            obs_rects_pt.append((
+                (float(tbb.x0) - ax_x0_px) / px_per_pt - 1.5,
+                (float(tbb.y0) - ax_y0_px) / px_per_pt - 1.5,
+                (float(tbb.x1) - ax_x0_px) / px_per_pt + 1.5,
+                (float(tbb.y1) - ax_y0_px) / px_per_pt + 1.5,
+            ))
+
+    eff_bbox_kw = dict(bbox_kw) if bbox_kw is not None else clean_mask(fc="#FFFFFF", ec="none", lw=0.0, pad=0.14, alpha=0.96)
+
+    # Measure exact rendered width & height (in `pt`) of every label
+    label_dims_pt: List[Tuple[float, float]] = []
+    for idx, lbl in enumerate(lbl_list):
+        fw_i = fontweight[idx] if isinstance(fontweight, (list, tuple)) else fontweight
+        probe = ax.text(
+            0.5, 0.5, lbl, transform=ax.transAxes, ha="center", va="center",
+            fontsize=fontsize, fontweight=fw_i, bbox=eff_bbox_kw,
+        )
+        tbb = probe.get_window_extent(renderer)
+        w_pt = max(8.0, float(tbb.width) / px_per_pt + 1.4)
+        h_pt = max(6.0, float(tbb.height) / px_per_pt + 1.2)
+        probe.remove()
+        label_dims_pt.append((w_pt, h_pt))
+
+    # Deterministic placement order: sort tightly clustered points by vertical then horizontal rank
+    order = sorted(range(len(pts_list)), key=lambda i: (round(anchors_pt[i][1], 1), round(anchors_pt[i][0], 1)))
+
+    pref = (preferred_side or "auto").strip().lower()
+    placed_boxes: Dict[int, Tuple[float, float, float, float]] = {}
+    placed_leaders: List[List[Tuple[float, float]]] = []
+
+    def _build_leader_pts(
+        anc: Tuple[float, float], box: Tuple[float, float, float, float],
+    ) -> List[Tuple[float, float]]:
+        ax_p, ay_p = anc
+        bx0, by0, bx1, by1 = box
+        bcx, bcy = 0.5 * (bx0 + bx1), 0.5 * (by0 + by1)
+        # Nearest point on box to anchor
+        nx_p = min(bx1, max(bx0, ax_p))
+        ny_p = min(by1, max(by0, ay_p))
+        if np.hypot(nx_p - ax_p, ny_p - ay_p) < float(min_leader_dist_pt):
+            return []
+        if leader_style == "none" or not show_leaders:
+            return []
+        if leader_style == "straight":
+            return [(ax_p, ay_p), (nx_p, ny_p)]
+        # Strict 90° Manhattan orthogonal leader:
+        # 1. Pure vertical straight leader if anchor X falls inside box X-span
+        if bx0 + 2.0 <= ax_p <= bx1 - 2.0:
+            ey = by0 if ay_p < bcy else by1
+            return [(ax_p, ay_p), (ax_p, ey)]
+        # 2. Pure horizontal straight leader if anchor Y falls inside box Y-span
+        if by0 + 1.5 <= ay_p <= by1 - 1.5:
+            ex = bx0 if ax_p < bcx else bx1
+            return [(ax_p, ay_p), (ex, ay_p)]
+        # 3. Crisp 90° L-elbow: vertical from anchor to box Y-center, then horizontal into facing box edge
+        ex = bx0 if ax_p < bcx else bx1
+        elbow_vh = [(ax_p, ay_p), (ax_p, bcy), (ex, bcy)]
+        ey = by0 if ay_p < bcy else by1
+        elbow_hv = [(ax_p, ay_p), (bcx, ay_p), (bcx, ey)]
+        # Pick elbow with fewer curve/box crossings
+        hits_vh = sum(
+            1 for k_s in range(2) for (_, ob) in placed_boxes.items()
+            if _seg_hits_aabb_pt(elbow_vh[k_s], elbow_vh[k_s + 1], ob[0] - 1.0, ob[1] - 1.0, ob[2] + 1.0, ob[3] + 1.0) is not None
+        )
+        hits_hv = sum(
+            1 for k_s in range(2) for (_, ob) in placed_boxes.items()
+            if _seg_hits_aabb_pt(elbow_hv[k_s], elbow_hv[k_s + 1], ob[0] - 1.0, ob[1] - 1.0, ob[2] + 1.0, ob[3] + 1.0) is not None
+        )
+        return elbow_vh if hits_vh <= hits_hv else elbow_hv
+
+    def _box_cost(
+        idx_i: int, cx: float, cy: float, w_pt: float, h_pt: float,
+    ) -> float:
+        bx0, by0 = cx - 0.5 * w_pt, cy - 0.5 * h_pt
+        bx1, by1 = cx + 0.5 * w_pt, cy + 0.5 * h_pt
+        cost = 0.0
+        # 1. Spine / viewport containment (HARD constraint)
+        over_l = max(0.0, pad_spine_pt - bx0)
+        over_r = max(0.0, bx1 - (ax_w_pt - pad_spine_pt))
+        over_b = max(0.0, pad_spine_pt - by0)
+        over_t = max(0.0, by1 - (ax_h_pt - pad_spine_pt))
+        over_tot = over_l + over_r + over_b + over_t
+        if over_tot > 0.0:
+            cost += 1e9 + 1e7 * over_tot
+
+        # 2. Already-placed labels (HARD constraint)
+        for j_id, (ox0, oy0, ox1, oy1) in placed_boxes.items():
+            if j_id == idx_i:
+                continue
+            ovx = min(bx1 + min_gap_pt, ox1) - max(bx0 - min_gap_pt, ox0)
+            ovy = min(by1 + min_gap_pt, oy1) - max(by0 - min_gap_pt, oy0)
+            if ovx > 0.0 and ovy > 0.0:
+                cost += 1e8 + 1e6 * (ovx * ovy)
+
+        # 3. Existing patches / pre-existing ax.texts
+        for (rx0, ry0, rx1, ry1) in obs_rects_pt:
+            ovx = min(bx1 + 1.2, rx1) - max(bx0 - 1.2, rx0)
+            ovy = min(by1 + 1.2, ry1) - max(by0 - 1.2, ry0)
+            if ovx > 0.0 and ovy > 0.0:
+                cost += 4e6 + 5e4 * (ovx * ovy)
+
+        # 4. Anchor markers & scatter obstacles
+        for (px_o, py_o, r_o) in obs_pts_pt:
+            if (bx0 - r_o) <= px_o <= (bx1 + r_o) and (by0 - r_o) <= py_o <= (by1 + r_o):
+                cost += 2.5e6
+
+        # 5. Curve / line segment crossings
+        curve_hits = 0
+        for (sa_l, sb_l) in obs_segs_pt:
+            if _seg_hits_aabb_pt(sa_l, sb_l, bx0 - 1.0, by0 - 1.0, bx1 + 1.0, by1 + 1.0) is not None:
+                curve_hits += 1
+        cost += curve_hits * 3.5e5
+
+        # 6. Leader line crossing already-placed label boxes
+        anc_i = anchors_pt[idx_i]
+        ldr = _build_leader_pts(anc_i, (bx0, by0, bx1, by1))
+        for k_s in range(len(ldr) - 1):
+            for j_id, ob in placed_boxes.items():
+                if j_id == idx_i:
+                    continue
+                if _seg_hits_aabb_pt(ldr[k_s], ldr[k_s + 1], ob[0] - 1.0, ob[1] - 1.0, ob[2] + 1.0, ob[3] + 1.0) is not None:
+                    cost += 2e5
+
+        # 7. Distance & cardinal-alignment aesthetic preference
+        dx_a, dy_a = cx - anc_i[0], cy - anc_i[1]
+        dist = float(np.hypot(dx_a, dy_a))
+        cost += dist * 2.2
+        if abs(dx_a) <= 1.0 or abs(dy_a) <= 1.0:
+            cost -= 4.0  # Slight bonus for pure straight horizontal or vertical leader!
+        if pref == "right" and dx_a < 0:
+            cost += 35.0
+        elif pref == "left" and dx_a > 0:
+            cost += 35.0
+        elif pref == "top" and dy_a < 0:
+            cost += 35.0
+        elif pref == "bottom" and dy_a > 0:
+            cost += 35.0
+        return cost
+
+    def _generate_candidates(ax_p: float, ay_p: float, w_pt: float, h_pt: float) -> List[Tuple[float, float]]:
+        cands: List[Tuple[float, float]] = []
+        hw, hh = 0.5 * w_pt, 0.5 * h_pt
+        # Cardinal pure-straight offsets (right, left, top, bottom)
+        for gap_d in (5.0, 10.0, 17.0, 26.0, 38.0, 52.0, 70.0):
+            cands.extend([
+                (ax_p + hw + gap_d, ay_p),
+                (ax_p - hw - gap_d, ay_p),
+                (ax_p, ay_p + hh + gap_d),
+                (ax_p, ay_p - hh - gap_d),
+            ])
+        # Diagonal quadrant offsets (routed via 90° L-elbows)
+        for gx in (4.0, 12.0, 24.0, 40.0, 60.0, 84.0):
+            for gy in (4.0, 11.0, 20.0, 32.0, 46.0, 64.0):
+                cands.extend([
+                    (ax_p + hw + gx, ay_p + hh + gy),
+                    (ax_p + hw + gx, ay_p - hh - gy),
+                    (ax_p - hw - gx, ay_p + hh + gy),
+                    (ax_p - hw - gx, ay_p - hh - gy),
+                ])
+        # Global Axes interior grid fallback (guarantees a zero-overlap slot even for 8+ stacked CDF curves!)
+        x_lo_g = pad_spine_pt + hw + 0.5
+        x_hi_g = max(x_lo_g, ax_w_pt - pad_spine_pt - hw - 0.5)
+        y_lo_g = pad_spine_pt + hh + 0.5
+        y_hi_g = max(y_lo_g, ax_h_pt - pad_spine_pt - hh - 0.5)
+        for fx in np.linspace(0.0, 1.0, 9):
+            for fy in np.linspace(0.0, 1.0, 11):
+                cands.append((float(x_lo_g + fx * (x_hi_g - x_lo_g)), float(y_lo_g + fy * (y_hi_g - y_lo_g))))
+        return cands
+
+    for idx_i in order:
+        ax_p, ay_p = anchors_pt[idx_i]
+        w_pt, h_pt = label_dims_pt[idx_i]
+        cands_i = _generate_candidates(ax_p, ay_p, w_pt, h_pt)
+        best_xy = min(cands_i, key=lambda xy: _box_cost(idx_i, xy[0], xy[1], w_pt, h_pt))
+        placed_boxes[idx_i] = (
+            best_xy[0] - 0.5 * w_pt, best_xy[1] - 0.5 * h_pt,
+            best_xy[0] + 0.5 * w_pt, best_xy[1] + 0.5 * h_pt,
+        )
+
+    # Second-pass coordinate polish in case an earlier greedy pick suffered avoidable leader/curve cost
+    for idx_i in order:
+        w_pt, h_pt = label_dims_pt[idx_i]
+        cur_box = placed_boxes[idx_i]
+        cur_cx, cur_cy = 0.5 * (cur_box[0] + cur_box[2]), 0.5 * (cur_box[1] + cur_box[3])
+        if _box_cost(idx_i, cur_cx, cur_cy, w_pt, h_pt) >= 1e5:
+            cands_i = _generate_candidates(anchors_pt[idx_i][0], anchors_pt[idx_i][1], w_pt, h_pt)
+            best_xy = min(cands_i, key=lambda xy: _box_cost(idx_i, xy[0], xy[1], w_pt, h_pt))
+            placed_boxes[idx_i] = (
+                best_xy[0] - 0.5 * w_pt, best_xy[1] - 0.5 * h_pt,
+                best_xy[0] + 0.5 * w_pt, best_xy[1] + 0.5 * h_pt,
+            )
+
+    results: List[Dict[str, Any]] = []
+    for idx_i in range(len(pts_list)):
+        lbl = lbl_list[idx_i]
+        box_i = placed_boxes[idx_i]
+        cx_i, cy_i = 0.5 * (box_i[0] + box_i[2]), 0.5 * (box_i[1] + box_i[3])
+        ax_fx, ax_fy = _pt_to_axes_frac(cx_i, cy_i)
+        col_i = (
+            str(colors[idx_i])
+            if (colors is not None and idx_i < len(colors) and colors[idx_i])
+            else (str(color) if color else EXP_PALETTE["ink"])
+        )
+        fw_i = fontweight[idx_i] if isinstance(fontweight, (list, tuple)) else fontweight
+        lcol_i = str(leader_color) if leader_color else col_i
+
+        ldr_pts = _build_leader_pts(anchors_pt[idx_i], box_i)
+        ldr_artist = None
+        if len(ldr_pts) >= 2:
+            placed_leaders.append(ldr_pts)
+            ldr_fracs = [_pt_to_axes_frac(p[0], p[1]) for p in ldr_pts]
+            xs_f = [p[0] for p in ldr_fracs]
+            ys_f = [p[1] for p in ldr_fracs]
+            (ldr_artist,) = ax.plot(
+                xs_f, ys_f,
+                transform=ax.transAxes,
+                color=lcol_i,
+                linewidth=leader_lw,
+                linestyle="-",
+                solid_capstyle="round",
+                solid_joinstyle="miter",
+                alpha=0.82,
+                zorder=zorder - 0.5,
+                clip_on=False,
+            )
+
+        txt_artist = ax.text(
+            ax_fx, ax_fy, lbl,
+            transform=ax.transAxes,
+            ha="center", va="center",
+            fontsize=fontsize,
+            fontweight=fw_i,
+            color=col_i,
+            bbox=eff_bbox_kw,
+            zorder=zorder,
+            clip_on=False,
+        )
+        results.append({
+            "label": lbl,
+            "point_xy": pts_list[idx_i],
+            "axes_xy": (round(ax_fx, 4), round(ax_fy, 4)),
+            "bbox_pt": tuple(round(v, 2) for v in box_i),
+            "text": txt_artist,
+            "leader": ldr_artist,
+        })
+
+    return results
+
+
 # Re-export v18 Nature / NeurIPS Oral Pure-Vector Scientific Idioms for single-import convenience
 from scientific_idioms import (  # noqa: E402,F401
     NATURE_NETWORK_7,
@@ -2306,19 +3525,62 @@ from scientific_idioms import (  # noqa: E402,F401
 
 
 if __name__ == "__main__":
-    ap = argparse.ArgumentParser(description="exp_plot_toolkit v13 CLI — Figure Density & Whitespace Auditor")
-    ap.add_argument("--audit-density", nargs="+", type=Path, required=True, help="PDF or PNG figure paths to audit.")
+    ap = argparse.ArgumentParser(
+        description="exp_plot_toolkit v19 CLI — Universal PDF Zero-Overlap, Spatial-Balance & Density Auditor"
+    )
+    ap.add_argument("--audit-overlap", nargs="+", type=Path, default=None, help="PDF figure/manuscript paths to run Law 24 zero-overlap audit on.")
+    ap.add_argument("--tol-pt", type=float, default=0.6, help="Overlap tolerance in points for --audit-overlap (default: 0.6 pt).")
+    ap.add_argument("--no-line-check", action="store_true", help="Disable text-vs-stroke checks in --audit-overlap.")
+    ap.add_argument("--audit-density", nargs="+", type=Path, default=None, help="PDF or PNG figure paths to run density audit on.")
+    ap.add_argument("--audit-balance", nargs="+", type=Path, default=None, help="PDF or PNG figure paths to run Law 22 Goldilocks spatial balance audit on.")
+    ap.add_argument("--genre", type=str, default="composite", help="Genre for --audit-balance ('composite'|'architecture'|'plot_grid').")
     args = ap.parse_args()
+
+    if not args.audit_overlap and not args.audit_density and not args.audit_balance:
+        ap.print_help()
+        raise SystemExit(1)
+
     any_warn = False
-    for fp in args.audit_density:
-        res = audit_figure_density(fp)
-        tag = "PASS" if not res["whitespace_bloat_warning"] else "WARN"
-        if res["whitespace_bloat_warning"]:
-            any_warn = True
-        print(
-            f"[{tag}] {res['file']:36s} | outer={res['outer_margin_frac']:.3f} | "
-            f"asym_top={res['top_asymmetry_frac']:.3f} | max_dead={res['max_dead_rect_frac']:.3f} | "
-            f"empty={res['empty_tile_frac']:.3f} | low={res['low_ink_tile_frac']:.3f} | "
-            f"warnings={res['warnings']}"
-        )
+    if args.audit_overlap:
+        for fp in args.audit_overlap:
+            res = audit_pdf_zero_overlap(fp, tol_pt=args.tol_pt, check_text_vs_lines=not args.no_line_check)
+            tag = "PASS" if res["passed"] else "FAIL"
+            if not res["passed"]:
+                any_warn = True
+            print(
+                f"[{tag}] {res['file']:40s} | pages={res['pages']} | spans={res['span_count']:4d} | "
+                f"text_text={res['text_text_overlap_count']} | text_stroke={res['text_stroke_overlap_count']} | "
+                f"marker_halo={res['marker_halo_overlap_count']} | clipped={res['clipped_element_count']} | images={res['pdf_images']}"
+            )
+            for ov in res["text_text_overlaps"][:8]:
+                print(f"    [TEXT-TEXT p.{ov['page']}] {ov['text_a']!r} <-> {ov['text_b']!r} ov={ov['overlap_pt']}pt @ {ov['bbox_a']}")
+            for sv in res["text_stroke_overlaps"][:8]:
+                print(f"    [TEXT-LINE p.{sv['page']}] {sv['text']!r} hit by {sv['stroke_kind']} (seq {sv['stroke_seqno']} vs {sv['text_seqno']}) @ {sv['hit_pt']}")
+            for cl in res["clipped_elements"][:8]:
+                print(f"    [CLIPPED   p.{cl['page']}] {cl['text']!r} sides={cl['sides']} bbox={cl['bbox']} vs page={cl['page_rect']}")
+
+    if args.audit_density:
+        for fp in args.audit_density:
+            res = audit_figure_density(fp)
+            tag = "PASS" if not res["whitespace_bloat_warning"] else "WARN"
+            if res["whitespace_bloat_warning"]:
+                any_warn = True
+            print(
+                f"[{tag}] {res['file']:36s} | outer={res['outer_margin_frac']:.3f} | "
+                f"asym_top={res['top_asymmetry_frac']:.3f} | max_dead={res['max_dead_rect_frac']:.3f} | "
+                f"empty={res['empty_tile_frac']:.3f} | low={res['low_ink_tile_frac']:.3f} | "
+                f"warnings={res['warnings']}"
+            )
+
+    if args.audit_balance:
+        for fp in args.audit_balance:
+            res = audit_spatial_balance(fp, genre=args.genre)
+            tag = "PASS" if res["balanced"] else "WARN"
+            if not res["balanced"]:
+                any_warn = True
+            print(
+                f"[{tag}] {res['file']:36s} | status={res['status']:15s} | occ={res['occ']:.3f} | "
+                f"ink={res['ink']:.3f} | dead={res['dead']:.3f} | sparse={res['sparse_issues']} | cramped={res['cramped_issues']}"
+            )
+
     raise SystemExit(1 if any_warn else 0)

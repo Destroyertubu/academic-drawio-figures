@@ -1,4 +1,4 @@
-# Top-Conference Visual Design Laws, `信·达·雅` Scientific Figure Pillars, Authentic Academic Print (Anti-Cartoon), Adaptive Framing (`F0–F3`), 4-Tier Medium-Adaptive Typography & Genre-Aware 18-Gate Auditor (v17)
+# Top-Conference Visual Design Laws, `信·达·雅` Scientific Figure Pillars, Authentic Academic Print (Anti-Cartoon), Adaptive Framing (`F0–F3`), 4-Tier Medium-Adaptive Typography, Strict Connector Geometry & Universal Zero-Overlap 20-Gate Auditor (v19)
 
 Empirically calibrated against six complementary published-paper datasets:
 1. **v17 AI, Cognitive Neuroscience & Scientific Visualization Benchmark Corpus (`xin-da-ya-corpus`)**: `NeuroCogMap` (Figs. 1, 3, 5), `NeurIPS 2025 Oral MoE` (`arXiv:2505.22323` Fig. 1), classic AI `达` exemplars (`ResNet` Figs. 1–2, `U-Net` Fig. 1, `Transformer` Figs. 1–2, `CLIP` Fig. 1, `Grad-CAM` Fig. 1), and methodological `信·达·雅` papers (`Weissgerber et al. PLOS Biology 2015`, `Wattenberg et al. Distill 2016`, `Rougier et al. PLOS Comp Biol 2014`, `Crameri et al. Nature Comms 2020`, `s-ink.org`, `Nature Figure Guide`) — establishing **Laws 18–20 (`信·达·雅`)**, `6` native AI/cognitive `DrawioBuilder` primitives (`69` `add_*` methods total), `12` Category 11 icons (`143` total), medium-adaptive `recommend_typography(..., medium=...)`, and genre-aware `audit_academic_quality(..., figure_genre=...)` ([xin-da-ya-methodology-and-ai-archetypes.md](./xin-da-ya-methodology-and-ai-archetypes.md)).
@@ -109,8 +109,8 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
 | **MoE Top-k Router & Specialization Fan (`U14`)** | `add_moe_routing_fan(x, y, w, h, tokens, router_label="Gating Router", experts=None, active_routes=None, primary_fill="#EBF1F6", accent_fill="#F5E6DF", stroke="#1F2937")` | `NeurIPS 2025 Oral MoE Fig. 1` (`arXiv:2505.22323`), [`v17_classic_ai_and_moe_da`](../examples/v17_classic_ai_and_moe_da.png) |
 | **Stepped Crameri Scientific Colorbar Strip (`U14/U15`)** | `add_colorbar_legend(x, y, w=110, h=10, stops=None, cmap_name="batlow", low_label="Low", high_label="High", mid_label=None, title=None, font_size=9.5)` *(syncs with `sample_scientific_cmap`)* | `Grad-CAM Fig. 1`, `NeuroCogMap Fig. 5`, `Crameri Nature Comms 2020` |
 
-#### Automated v15/v17 Genre-Aware **18-Gate** Academic Quality Auditor (`audit_academic_quality`)
-`audit_academic_quality(path, slot_pt=None, figure_genre="systems_arch")` enforces all **18 warning gates** with **v17 genre-aware hue & multi-panel calibration**:
+#### Automated v19 Genre-Aware **20-Gate** Academic Quality Auditor (`audit_academic_quality`)
+`audit_academic_quality(path, slot_pt=None, figure_genre="systems_arch")` enforces all **20 warning gates** with **v17–v19 genre-aware hue, multi-panel, strict connector-routing & 2D zero-overlap calibration**:
 - **`figure_genre="systems_arch"` (Default)**: keeps ALL 18 strict Systems/DB gates 100% unchanged (`<= 2` categorical hue sectors, `<= 18` actors, `<= 180` words 2-col).
 - **`figure_genre in ("ai_mechanism", "cognitive_composite", "talk_slide")`**: allows verified semantic multi-region / multi-operation palettes up to **`<= 4` CVD-safe hue sectors** (e.g., U-Net 4-operation arrow legend or NeuroCogMap 4-lobe cortical partition) without false-positive `hue_clutter_warning` (continuous 1D `add_colorbar_legend` step cells are excluded from categorical hue clutter across all genres), while **STILL strictly enforcing** `vivid_color_warning`, `cartoon_look_warning` (`C1` SaaS header bars, `C2` bubble corners, `C3/C4` chromatic border/text spam, `C6` cute Unicode), `text_crowding_warning`, `border_spam_warning`, `subcaption_position_warning`, and `bullet_list_warning`!
 1. `vivid_color_warning` (fills `HSV sat > 0.35`, strokes `> 0.72`)
@@ -139,6 +139,14 @@ Modeled directly from our `30`-paper systems corpus and demonstrated end-to-end 
     - `primary_box_overload`: `> 16` primary modules (`>= 70×26 px`, 2-col arch) / `> 8` (1-col arch),
     - `multiline_card_bloat`: `> 12.0%` leaf boxes with `>= 3` lines (when `n_leaf >= 10`),
     - `eval_metric_contamination`: `>= 2` strict §6 evaluation hits (`GB/s`, `TB/s`, `QPS`, `NIAH`, `PPL`, `cuBLAS`, `× speedup`, `% recall/drop`, etc.).
+19. **`crooked_or_nonuniform_edge_warning` (NEW in v19 — Law 23 Strict Connector Geometry Gate)**:
+    - **Zero Slanted / Crooked Segments (`oblique_edge_count`, `oblique_edges`)**: flags ANY non-curved polyline segment across all connectors, sequence arrows, DAG branches, and callout leaders with BOTH `|dx| > 2.0 px` and `|dy| > 2.0 px` (reporting exact `edge_id`, `source`, `target`, `p0`, `p1`, `dx`, `dy`).
+    - **Zero Inflection / S-Bend Curves (`nonuniform_curve_count`, `nonuniform_curves`)**: samples every `curved=1` edge and flags signed-curvature reversals (`curvature_sign_reversal`) or double-peak B-waist pinches (`non_unimodal_curvature_pinch`), ensuring every arc is a single circular arc (`SVG A R R`) or single symmetric quadratic Bezier (`Q`).
+20. **`element_overlap_warning` (NEW in v19 — Law 24 Universal 2D Zero-Overlap Gate)**: evaluates exact SVG painter's-algorithm z-order across all vertices, tight proportional-Helvetica text glyph bounding boxes, badges, container borders, lifelines, and sampled edge shafts:
+    - `text_overlap_count` (`text_overlaps`): Text-vs-Text glyph bbox intersection,
+    - `box_overlap_count` (`box_overlaps`): unintended sibling/cross-parent Box-vs-Box overlap (excluding valid parent containers, `add_stacked_module` / `add_stacked_card_deck` / 2.5D isometric slabs, and explicit `top_border_pill` / `bridge_banner` headers),
+    - `border_text_collision_count` (`border_text_collisions`): Text or un-haloed Badge sitting on a container/box border or lifeline/divider without an intervening post-border opaque fill halo (`B.z < H.z <= t.z`),
+    - `edge_pierce_count` (`edge_pierces`): Edge shaft piercing through an unrelated text box (without post-shaft opaque halo) or unrelated sibling module.
 
 #### Concrete Data-Structure / Mechanism Traceability Law & Anti-Whitespace Bloat (FastLanes Standard — Law 11)
 When drawing storage formats, wire headers, memory/page layouts, SIMD/Warp hardware mappings, or register-fused operator pipelines (`U3`/`U6`/`U10`), **NEVER draw hollow dashed boxes with tiny floating clipart icons**. Enforce the **4 FastLanes-Grade Concrete Anchors**:
@@ -320,3 +328,21 @@ Extending Laws 1–17 across AI mechanisms, cognitive neuroscience, statistical/
    - **Cyclic / Phase ($0^\circ \equiv 360^\circ$)** → `romao`.
    - **Discrete Categorical** → `<= 2` hues for `figure_genre="systems_arch"` (`get_figure_palette`), up to `<= 4` verified semantic CVD-safe hues (`okabe_ito` / `brewer_qual_calm` / active Morandi theme) for `figure_genre in ("ai_mechanism", "cognitive_composite", "talk_slide")`.
 3. **Programmatic CVD & Luminance Verification**: Validate every quantitative colormap and multi-hue palette with `audit_colormap_cvd_and_luminance(...)` and `simulate_cvd_hex(..., deficiency="deuteranopia"|"protanopia"|"tritanopia"|"grayscale")` so every distinction survives both colorblindness and black-and-white printing.
+
+---
+
+## 5. Laws 23–24 (v19): Strict Connector Routing Hierarchy & Universal Compiled-PDF Zero-Overlap Proof
+
+### Law 23 — Strict Straight / 90° Manhattan Orthogonal / Single Uniform-Curvature Connector Standard
+1. **Priority 1 — Pure Straight Axis-Aligned Line (`dy == 0` or `dx == 0`)**:
+   - `DrawioBuilder.add_orthogonal_edge(src_id, dst_id, label="", *, orientation="auto", channel_pos=None, ...)` checks whether `src_id` and `dst_id` share an unobstructed vertical coordinate band (`overlap_y >= 8 px`, horizontal flow) or horizontal coordinate band (`overlap_x >= 8 px`, vertical flow). When clear, it solves exact `_shape_anchor` port coordinates on both shapes (including trapezoids, parallelograms, and stacked modules) so the connector is **100% pure horizontal or pure vertical (`0.00 px` slant)**.
+2. **Priority 2 — Strict 90° Manhattan Polyline (`|dx| == 0` or `|dy| == 0` on every segment)**:
+   - Otherwise `add_orthogonal_edge` (and `orthogonal=True` / `orthogonalEdgeStyle` in `compute_edge_polyline`) synthesizes an obstacle-clearing 90° Z-, L-, or U-polyline (`orientation="auto"|"horizontal"|"vertical"|"hv"|"vh"|"u_top"|"u_bottom"|"u_left"|"u_right"`, optional `channel_pos`) and places `label` with an opaque `label_bg="#FFFFFF"` halo on the longest straight segment clear of corners and borders.
+3. **Priority 3 — Fallback Single Uniform-Curvature Curve (`0` Inflections)**:
+   - When an arc is semantically essential (e.g., FSM loop, residual skip), `DrawioBuilder.add_uniform_arc_edge(src_id, dst_id, label="", *, curvature=0.22, side="auto", ...)` (and `curved=True` with 1 control waypoint) emits a single circular arc (`SVG A R R ...`) or single symmetric quadratic Bezier (`Q`) with strictly constant signed-curvature sign across `[0, 1]` and places `label` cleanly outside the apex.
+
+### Law 24 — Universal Zero-Overlap Proof Across Draw.io + Matplotlib Compiled PDFs
+1. **Compiled-PDF Z-Ordered Vector & Glyph Auditor (`audit_pdf_zero_overlap`)**:
+   - `python3 scripts/exp_plot_toolkit.py --audit-overlap <pdf_paths...>` uses PyMuPDF `page.get_texttrace()` tight character bboxes + `page.get_drawings(extended=True)` z-ordered vector paths and PDF clip-scissor stacks (`type="clip"`), honoring opaque white background halos (`stroke.seqno < halo.seqno <= text.seqno`) while catching `text_text_overlaps` (`> tol_pt`), `text_stroke_overlaps` (un-occluded curves, bars, spines, ticks, arrow shafts, lifelines, or dashed reference lines slicing through glyph cores), and `clipped_elements` (touching/exceeding page cropbox).
+2. **Deterministic Zero-Overlap Matplotlib Label Solver (`place_non_overlapping_labels`)**:
+   - `place_non_overlapping_labels(ax, points_xy, labels, *, obstacles_xy=None, fontsize=7.0, leader_lw=0.65, colors=...)` solves label placement in rendered Axes-point (`pt`) coordinates (safe on linear, `semilogx`, `semilogy`, and `loglog` axes!), automatically avoiding all `ax` curves, markers, patches, existing texts, and spines with opaque `#FFFFFF` `clean_mask` halos and pure-straight or 90° Manhattan elbow leader lines.

@@ -1,12 +1,12 @@
-# `academic-drawio-figures` (v18 — Publication Visual Parity & 信 · 达 · 雅)
+# `academic-drawio-figures` (v19 — Strict Orthogonal/Uniform Connectors, Universal Zero-Overlap, Publication Visual Parity & 信 · 达 · 雅)
 
 > **Nature / Science / NeurIPS Oral Caliber Pure-Vector Scientific Composites, Full-Fidelity Editable Draw.io AI & Systems Architectures, and Distribution-Honest, CVD-Verified Matplotlib Plots**  
 > *(Nature · Nature Comms · NeurIPS · ICML · ICLR · CVPR · ICCV · SIGMOD · VLDB · ICDE · OSDI · SOSP · NSDI · FAST · ASPLOS · ISCA · EuroSys · SIGCOMM · MLSys)*
 
 An executable **Agent Skill** + pure-Python toolkit for generating **genuine publication-parity scientific figures (`0` raster `/Image` XObjects in PDF & SVG)**:
 - **`14` Nature / NeurIPS Pure-Vector Scientific Idioms** ([scripts/scientific_idioms.py](scripts/scientific_idioms.py)): 3D analytic-Phong sulcal-shaded inflated human cortical hemispheres (`~5,000+` pure-vector triangles), circular Bezier chord connectomes, multi-stage cubic-Bezier alluvial/Sankey ribbons, Layer×Parcel bubble matrices, radial polar grouped AUROC charts with center inset, half-plane 95% CI forest shifts, mirrored correspondence bars, paired lower-triangle bracketed RSA strips, paired human–LLM correspondence cards, isometric 3D layer stacks & 4-tier cognitive hierarchy pyramids, circular Venn repulsion + 2,400-pt 3-arm MoE t-SNE + 64-expert dynamics, authentic 210-trajectory Rougier Paper-vs-Talk dynamical redesign, and controlled Grad-CAM `Cat × Dog` attribution grids.
-- **`78` Native Editable Draw.io Primitives & `143` Pure-Vector Icons (`11` Categories)** ([scripts/drawio_toolkit.py](scripts/drawio_toolkit.py), [scripts/icon_library.py](scripts/icon_library.py)): full-fidelity CLIP trapezoid encoders & bus-forked vector rails, 5-level paired U-Net stages with dashed crop boxes & white|blue flush concatenation, Vaswani `N×` Transformer Encoder–Decoder & sine-wave PE circles, ResNet convex C-arcs, isometric layer stacks & pyramids, adaptive `F0–F3` framing, genre-aware `18`-gate + `visual_craft_metrics` auditor.
-- **22 Design Laws (`信 > 达 > 雅` + Law 21 Anti-Toy-Diagram & 5 Positive Craft Dimensions + Law 22 Two-Sided Goldilocks Spatial-Equilibrium Auditor)** ([references/publication-parity-rubric.md](references/publication-parity-rubric.md), [references/xin-da-ya-methodology-and-ai-archetypes.md](references/xin-da-ya-methodology-and-ai-archetypes.md)), **`12` Crameri CVD/Grayscale-Verified Colormaps**, and **Hybrid Pure-Vector Multi-Panel Composer** ([scripts/composite_figure_toolkit.py](scripts/composite_figure_toolkit.py)).
+- **`80` Native Editable Draw.io Primitives & `143` Pure-Vector Icons (`11` Categories)** ([scripts/drawio_toolkit.py](scripts/drawio_toolkit.py), [scripts/icon_library.py](scripts/icon_library.py)): Law 23 strict straight / 90° Manhattan orthogonal (`add_orthogonal_edge`) & single uniform-curvature (`add_uniform_arc_edge`) connectors, full-fidelity CLIP trapezoid encoders & bus-forked vector rails, 5-level paired U-Net stages with dashed crop boxes & white|blue flush concatenation, Vaswani `N×` Transformer Encoder–Decoder & sine-wave PE circles, ResNet convex C-arcs, isometric layer stacks & pyramids, adaptive `F0–F3` framing, genre-aware **`20`-gate** + `visual_craft_metrics` auditor (incl. Gate 19 `crooked_or_nonuniform_edge_warning` & Gate 20 `element_overlap_warning`).
+- **24 Design Laws (`信 > 达 > 雅` + Law 21 Anti-Toy-Diagram & 5 Positive Craft Dimensions + Law 22 Two-Sided Goldilocks Spatial-Equilibrium Auditor + Law 23 Strict Straight/Manhattan/Uniform-Curvature Connectors + Law 24 Universal Compiled-PDF Zero-Overlap Standard)** ([references/publication-parity-rubric.md](references/publication-parity-rubric.md), [references/design-laws-and-palette.md](references/design-laws-and-palette.md), [references/xin-da-ya-methodology-and-ai-archetypes.md](references/xin-da-ya-methodology-and-ai-archetypes.md)), PyMuPDF z-ordered **`audit_pdf_zero_overlap` (`exp_plot_toolkit.py --audit-overlap`)** & **`place_non_overlapping_labels`**, **`12` Crameri CVD/Grayscale-Verified Colormaps**, and **Hybrid Pure-Vector Multi-Panel Composer** ([scripts/composite_figure_toolkit.py](scripts/composite_figure_toolkit.py)).
 
 **Scope and validation.** Follow the user's skill-invocation rules; these instructions do not override a slash-command-only policy. The 20 design laws, 18 Draw.io aesthetic checks, and numeric targets are project heuristics, not conference requirements or acceptance predictions. User scope, publication format, and semantics take precedence. The Draw.io exporter uses its own SVG-subset renderer (`renderer="toolkit_svg"`), not draw.io Desktop. `EXPORTED` means export succeeded; `quality_status` is `warnings_require_review` or `no_heuristic_warnings`, not a quality certification. Density, CVD/luminance, mobile/talk readability, and visual review require separate checks. See [semantic review and rendering](references/semantic-review-and-rendering.md) for icons, native editability, and actual draw.io open/save/export checks. Showcase labels below describe project audits, not native-render validation.
 
@@ -154,7 +154,8 @@ python3 scripts/drawio_toolkit.py \
 # Pass --figure-genre ai_mechanism | cognitive_composite | talk_slide for AI/Neuro/Slide figures.
 # Add --strict-quality only when project heuristic warnings must block export.
 
-# 5. Verify 0-raster pure-vector PDF, two-sided Goldilocks spatial balance, density & 390px mobile / talk legibility
+# 5. Verify 0-overlap compiled PDF (Law 24), 0-raster pure-vector PDF, two-sided Goldilocks spatial balance, density & 390px mobile legibility
+python3 scripts/exp_plot_toolkit.py --audit-overlap path/to/fig.pdf
 python3 scripts/exp_plot_toolkit.py --audit-density path/to/fig.pdf
 python3 scripts/composite_figure_toolkit.py verify-pdf path/to/fig.pdf
 python3 scripts/composite_figure_toolkit.py audit-balance path/to/preview_fig.png --genre composite
@@ -256,15 +257,15 @@ mob = audit_mobile_and_talk_readability("composite.pdf", medium="social_mobile")
 
 ```text
 academic-drawio-figures/
-├── SKILL.md                                         # Main Agent Skill instructions (v18, U1–U15, 21 Laws, Publication Parity)
+├── SKILL.md                                         # Main Agent Skill instructions (v19, U1–U15, 24 Laws, 20-Gate + PDF Zero-Overlap)
 ├── README.md
 ├── LICENSE                                          # MIT
 ├── scripts/
-│   ├── scientific_idioms.py                         # NEW (v18): 14 Nature/NeurIPS pure-vector idioms (3D inflated cortex, chord, alluvial, polar+inset, MoE 3-arm t-SNE, Rougier 210-traj, Grad-CAM)
-│   ├── drawio_toolkit.py                            # 78 native primitives (trapezoid, vector rail, fork bus, U-Net paired stages, Transformer N×, isometric stack/pyramid, etc.) + visual_craft_metrics
+│   ├── scientific_idioms.py                         # v18: 14 Nature/NeurIPS pure-vector idioms (3D inflated cortex, chord, alluvial, polar+inset, MoE 3-arm t-SNE, Rougier 210-traj, Grad-CAM)
+│   ├── drawio_toolkit.py                            # 80 native primitives (incl. v19 add_orthogonal_edge & add_uniform_arc_edge) + 20-Gate auditor (Gates 19–20) + visual_craft_metrics
 │   ├── composite_figure_toolkit.py                  # Pure-vector multi-panel Nature/NeurIPS hybrid composer & 390px mobile/talk auditor
 │   ├── palette_themes.py                            # 6 themes + 7 2-Hue presets + 12 Crameri SCIENTIFIC_COLORMAPS + Machado CVD/L* auditor + medium profiles
-│   ├── exp_plot_toolkit.py                          # Honest statistical/manifold/3D-cortical/RSA 0-raster plotters + medium adapter + density auditor
+│   ├── exp_plot_toolkit.py                          # v19 audit_pdf_zero_overlap (--audit-overlap) + place_non_overlapping_labels + honest 0-raster plotters + spatial-balance/density auditors
 │   ├── icon_library.py                              # 143 pure-vector SVG icons (11 categories incl. Cat 11 AI & Neuro-Cognitive) + make_stacked_layer_svg
 │   ├── fetch_iconify_svg.py                         # Zero-dep Iconify search/fetch/sanitize/recolor CLI
 │   ├── multi_engine_toolkit.py                      # Multi-engine Diagram-as-Code CLI (D2/Mermaid/SVG/Typst/DOT/PlantUML/Diagrams/Structurizr/Excalidraw/Kroki)
@@ -273,7 +274,8 @@ academic-drawio-figures/
 │   ├── build_theme_gallery.py                       # Generates theme_gallery.{png,pdf}
 │   └── fetch_ref_papers.py                          # Optional benchmark paper PDF downloader
 ├── tests/
-│   ├── test_v18_publication_parity.py               # NEW (v18): End-to-end tests for all 6 v18 plates, 3D cortical mesh, 9 Draw.io primitives & craft_tier
+│   ├── test_v19_routing_and_zero_overlap.py         # NEW (v19): Law 23 straight/Manhattan/uniform-arc routing, Gates 19–20, PDF zero-overlap & label solver suite
+│   ├── test_v18_publication_parity.py               # End-to-end tests for all 6 v18 plates, 3D cortical mesh, 9 Draw.io primitives & craft_tier
 │   ├── test_v17_xin_da_ya.py                        # End-to-end 0-raster, 18-gate, Crameri CVD/L* & mobile/talk legibility suite
 │   ├── test_export_contract.py                      # 17 regression checks for export contract, arrows & native padding
 │   ├── test_stacked_group.py                        # 5 regression checks for native borderless stacked-module groups

@@ -465,8 +465,12 @@ def build_plate2_neurocogmap_hallucination_and_cortex() -> Dict[str, int]:
     ax_mbar.barh(ys_m, m_vals, xerr=m_errs, height=0.60, color=m_cols, edgecolor="#1F2937",
                  linewidth=0.65, error_kw=dict(ecolor="#1F2937", lw=0.80, capsize=2.2), zorder=3)
     for y_i, v_i, e_i, p_i in zip(ys_m, m_vals, m_errs, m_ps):
-        ax_mbar.text(v_i + e_i + 0.024, y_i, f"r={v_i:.3f} ({p_i})", va="center", ha="left",
-                     fontsize=5.0, color="#1F2937", fontweight="bold" if y_i == 4 else "normal")
+        ax_mbar.text(
+            v_i + e_i + 0.024, y_i, f"r={v_i:.3f} ({p_i})", va="center", ha="left",
+            fontsize=5.0, color="#1F2937", fontweight="bold" if y_i == 4 else "normal",
+            bbox=dict(boxstyle="round,pad=0.06", fc="#FFFFFF", ec="none", alpha=0.95),
+            zorder=5,
+        )
     ax_mbar.set_yticks(ys_m)
     ax_mbar.set_yticklabels(m_names, fontsize=5.6, fontweight="bold")
     ax_mbar.set_xlim(0.0, 0.88)
@@ -560,9 +564,9 @@ def build_plate2_neurocogmap_hallucination_and_cortex() -> Dict[str, int]:
 
     ax_top_list, ax_bot_list = [], []
     for k in range(3):
-        x_slot = 0.548 + k * 0.134
-        ax_top_list.append(fig.add_axes([x_slot, 0.178, 0.114, 0.114]))
-        ax_bot_list.append(fig.add_axes([x_slot, 0.024, 0.114, 0.114]))
+        x_slot = 0.534 + k * 0.142
+        ax_top_list.append(fig.add_axes([x_slot, 0.178, 0.106, 0.108]))
+        ax_bot_list.append(fig.add_axes([x_slot, 0.024, 0.106, 0.108]))
     si.plot_split_lower_triangle_rsa_pair(
         ax_top_list, ax_bot_list,
         ["LH SalVentAttn", "LH Cont", "RH Cont"],

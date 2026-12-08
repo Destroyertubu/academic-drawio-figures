@@ -169,7 +169,7 @@ def build_ex1_llm_serving_arch() -> DrawioBuilder:
     )
 
     # ---- 100% PLANAR ZERO-CROSSING EDGES + STEP BADGES ----
-    b.add_edge(act_q, c_cbo, exit_xy=(1.0, 0.50), entry_xy=(0.0, 0.50), stroke=FP["stroke"], stroke_width=1.45)
+    b.add_orthogonal_edge(act_q, c_cbo, stroke=FP["stroke"], stroke_width=1.45)
     b.add_edge(c_cbo, c_flt, stroke=FP["pri_dk"], stroke_width=1.5)
     b.add_edge(c_flt, c_attn, stroke=FP["pri_dk"], stroke_width=1.55)
     b.add_edge(c_attn, c_out, stroke=FP["pri_dk"], stroke_width=1.55)
@@ -494,13 +494,14 @@ def build_ex3_multimodal_platform_arch() -> DrawioBuilder:
         label_font_size=9.4, label_color=FP["ink_sub"], cid="e_stats",
     )
 
-    # ==================== BOTTOM CORRIDOR: Curved Metadata Loop + Legend ====================
+    # ==================== BOTTOM CORRIDOR: Orthogonal Metadata Loop + Legend ====================
     b.add_edge(
         t_cat, br_aqe, exit_xy=(0.50, 1.0), entry_xy=(0.0, 0.50),
-        waypoints=[(188, 268), (294, 282), (366, 258), (382, 166), (400, 134)],
-        stroke=FP["pri_dk"], stroke_width=1.4, dashed=True, curved=True,
-        edge_label="Catalog Metadata", label_pos=0.33, label_offset=(0.0, -11.0),
-        label_font_size=9.6, label_color=FP["pri_dk"], cid="e_cat_fb",
+        waypoints=[(173, 276), (382, 276), (382, 134)],
+        orthogonal=True, rounded=True,
+        stroke=FP["pri_dk"], stroke_width=1.4, dashed=True,
+        edge_label="Catalog Metadata", label_pos=0.33, label_offset=(0.0, -10.0),
+        label_bg="#FFFFFF", label_font_size=9.6, label_color=FP["pri_dk"], cid="e_cat_fb",
     )
 
     ly = 278
@@ -542,7 +543,7 @@ def build_ex4_protocol_and_memory_map() -> DrawioBuilder:
             {"src": 0, "dst": 1, "y": 0.08, "label": "Route Req", "step": "1", "stroke": FP["stroke"], "label_pos": 0.58},
             {"src": 1, "dst": 2, "y": 0.24, "label": "Pin Epoch", "step": "2", "stroke": FP["stroke"], "label_pos": 0.58},
             {"src": 2, "dst": 2, "y": 0.37, "label": "Flush<br/>WAL", "self_loop": True, "loop_w": 16.0, "stroke": FP["acc_dk"], "label_offset": (4.0, 0.0)},
-            {"src": 2, "dst": 3, "y": 0.58, "y_end": 0.67, "label": "Stream KV", "step": "3", "stroke": FP["pri_dk"], "stroke_width": 2.3, "label_pos": 0.58, "label_offset": (4.0, -13.0), "label_bg": None},
+            {"src": 2, "dst": 3, "y": 0.60, "label": "Stream KV", "step": "3", "stroke": FP["pri_dk"], "stroke_width": 2.3, "label_pos": 0.45, "label_offset": (0.0, -12.0), "label_bg": "#FFFFFF"},
             {"src": 3, "dst": 1, "y": 0.79, "label": "Commit Ack", "step": "4", "dashed": True, "stroke": FP["pri_dk"], "label_pos": 0.54},
             {"src": 1, "dst": 0, "y": 0.93, "label": "Switch Route", "step": "5", "dashed": True, "stroke": FP["stroke"], "label_pos": 0.54},
         ],

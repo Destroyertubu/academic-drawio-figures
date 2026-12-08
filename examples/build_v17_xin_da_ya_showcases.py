@@ -70,6 +70,7 @@ from exp_plot_toolkit import (  # noqa: E402
     EXP_PALETTE,
     apply_medium_style,
     audit_figure_density,
+    clean_mask,
     configure_sigmod_rc,
     encode_bubble_area,
     plot_cortical_or_functional_map,
@@ -448,7 +449,10 @@ def _build_neurocogmap_panel_b_cortical() -> plt.Figure:
     ax_net.set_xticks([0.0, 0.2, 0.4])
     ax_net.tick_params(axis="x", labelsize=6.3)
     ax_net.set_xlabel("Encoding Alignment r (mean = 0.412, FDR P < 0.001)", fontsize=6.5)
-    ax_net.text(0.196, 6.48, "FDR P < 0.001", fontsize=5.6, fontweight="bold", color="#991B1B", ha="left", va="bottom")
+    ax_net.text(
+        0.198, 6.48, "FDR P < 0.001", fontsize=5.6, fontweight="bold", color="#991B1B",
+        ha="left", va="bottom", bbox=clean_mask(fc="#FFFFFF", pad=0.08, alpha=0.95), zorder=8,
+    )
     ax_net.text(0.5, 1.03, "7-Network fMRI Encoding", transform=ax_net.transAxes, ha="center", va="bottom",
                 fontsize=7.2, fontweight="bold", color=EXP_PALETTE["ink"])
 
@@ -528,8 +532,11 @@ def _build_neurocogmap_panel_c_hallucination() -> plt.Figure:
     ax1.set_ylim(-4.8, 12.2)
     ax1.set_ylabel("Δ Activation (Truth. − Halluc.)", fontsize=6.8)
     ax1.tick_params(axis="both", labelsize=6.3)
-    ax1.text(0.03, 0.96, "Mechanism (Probe)\nL3 peak P < 0.001", transform=ax1.transAxes,
-             ha="left", va="top", fontsize=6.2, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax1.text(
+        0.03, 0.96, "Mechanism (Probe)\nL3 peak P < 0.001", transform=ax1.transAxes,
+        ha="left", va="top", fontsize=6.2, fontweight="bold", color=EXP_PALETTE["ink"],
+        bbox=clean_mask(fc="#FFFFFF", pad=0.10, alpha=0.95), zorder=9,
+    )
 
     tasks = ["MedHallu", "TruthQA", "HaluEval", "FactScore", "BioASQ", "NQ-Open"]
     before = [72.2, 53.1, 64.5, 68.0, 74.4, 47.2]
@@ -545,7 +552,8 @@ def _build_neurocogmap_panel_c_hallucination() -> plt.Figure:
         0.03, 0.96,
         "Intervention (+Clamp)\n6/6 improved (Δ=+7.83)",
         transform=ax2.transAxes, ha="left", va="top",
-        fontsize=6.1, fontweight="bold", color=EXP_PALETTE["ink"], zorder=10,
+        fontsize=6.1, fontweight="bold", color=EXP_PALETTE["ink"],
+        bbox=clean_mask(fc="#FFFFFF", pad=0.10, alpha=0.95), zorder=10,
     )
     return fig
 
@@ -893,12 +901,12 @@ def _build_full_showcase2_editable_drawio() -> DrawioBuilder:
     ci_e = b.add_rect(24, 396, 124, 38, "Image Encoder<br/><span style='font-size:9.0px;'>images → I₁..I₄</span>", fill=str(ap["acc_lt"]), stroke=s, stroke_width=0.85, arc_size=0, font_size=9.8, bold=False, cid="qc_ie")
     c_mat = b.add_contrastive_matrix_grid(164, 344, n=4, cell_size=25, row_prefix="I", col_prefix="T", diag_fill=str(ap["pri_mid"]), off_fill="#FFFFFF", stroke=s, accent_stroke=str(ap["pri_dk"]), font_size=9.0, cid="qc_mat")
     b.add_edge(ct_e, c_mat, (1.0, 0.5), (0.55, 0.0), waypoints=[(232, 319), (232, 344)], stroke=s, stroke_width=0.95, rounded=False, cid="qc_e1")
-    b.add_edge(ci_e, c_mat, (1.0, 0.5), (0.0, 0.55), stroke=s, stroke_width=0.95, rounded=False, cid="qc_e2")
+    b.add_orthogonal_edge(ci_e, c_mat, stroke=s, stroke_width=0.95, rounded=False, cid="qc_e2")
     cp_b = b.add_rect(300, 300, 126, 44, "(2) Prompt Bank<br/><span style='font-family:monospace;font-size:9.0px;'>\"photo of {cls}\"</span>", fill="#FFFFFF", stroke=s, stroke_width=0.85, arc_size=0, font_size=9.6, bold=False, cid="qc_pb")
     cz_r, cz_s = b.add_slot_rail(300, 368, 126, 44, slots=["I₁T₁", "I₁T₂", "I₁T₃", "I₁T₄"], title="(3) Zero-Shot Row", title_pos="top", fills=["#FFFFFF", "#FFFFFF", str(ap["acc_mid"]), "#FFFFFF"], strokes=[s, s, str(ap["acc_dk"]), s], stroke_width=0.85, font_size=9.0, title_size=9.2, cid="qc_zr")
     cz_o = b.add_rect(300, 438, 126, 34, "argmax → <b>\"dog\"</b>", fill=str(ap["acc_lt"]), stroke=str(ap["acc_dk"]), stroke_width=0.85, arc_size=0, font_size=9.8, bold=False, cid="qc_zo")
     b.add_edge(cp_b, cz_r, (1.0, 0.5), (1.0, 0.5), waypoints=[(438, 322), (438, 398)], stroke=s, stroke_width=0.95, rounded=False, cid="qc_e3")
-    b.add_edge(cz_s[2], cz_o, (0.5, 1.0), (0.5, 0.0), stroke=str(ap["acc_dk"]), stroke_width=1.15, rounded=False, cid="qc_e4")
+    b.add_orthogonal_edge(cz_s[2], cz_o, stroke=str(ap["acc_dk"]), stroke_width=1.15, rounded=True, cid="qc_e4")
 
     # Quadrant D (bottom-right): NeurIPS Oral MoE Routing Specialization
     b.add_boundary_frame(470, 282, 434, 226, title="(d) NeurIPS Oral MoE Expert Specialization", subtitle="(U14)", border_style="solid", title_pos="top_outside", fill="#FFFFFF", stroke="#CBD5E1", stroke_width=0.8, arc_size=0, title_size=11.5, subtitle_size=9.5, icon="router_gate_top_k", icon_accent="coral", cid="qd_frame")

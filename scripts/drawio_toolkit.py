@@ -1510,9 +1510,15 @@ class DrawioBuilder:
         else:
             p_start = (tx_c, ty_c)
 
+        wps_cl: Optional[List[Tuple[float, float]]] = None
+        if abs(gx - p_start[0]) > 1.5 and abs(gy - p_start[1]) > 1.5:
+            if abs(gx - p_start[0]) >= abs(gy - p_start[1]):
+                wps_cl = [(gx, p_start[1])]
+            else:
+                wps_cl = [(p_start[0], gy)]
         self.add_free_edge(
-            p_start, (gx, gy), stroke=stroke, stroke_width=stroke_width,
-            dashed=dashed, end_arrow=end_arrow, rounded=False,
+            p_start, (gx, gy), waypoints=wps_cl, stroke=stroke, stroke_width=stroke_width,
+            dashed=dashed, end_arrow=end_arrow, rounded=bool(wps_cl),
             role="decor", cid=f"{cid}_arr", parent=parent,
         )
         lbl = f"<i>{label}</i>" if (italic and "<i" not in label.lower()) else label
@@ -2354,11 +2360,19 @@ class DrawioBuilder:
                     tx_w = max(36.0, ew + 10.0)
                     tx_h = max(15.0, eh + 6.0)
                     ox, oy = (float(moff[0]), float(moff[1])) if moff else (4.0, 0.0)
-                    self.add_text(
-                        lx + lw + ox, my0 + lh / 2.0 - tx_h / 2.0 + oy, tx_w, tx_h, mlbl,
-                        font_size=msg_font_size, font_color=mstroke, align="left",
-                        cid=f"{cid}_ml{mi}", parent=parent, role="decor",
-                    )
+                    if mbg and str(mbg).lower() != "none":
+                        self.add_rect(
+                            lx + lw + ox, my0 + lh / 2.0 - tx_h / 2.0 + oy, tx_w, tx_h, mlbl,
+                            fill=str(mbg), stroke="none", stroke_width=0.0, arc_size=0,
+                            font_size=msg_font_size, font_color=mstroke, align="left",
+                            cid=f"{cid}_ml{mi}", parent=parent, role="decor",
+                        )
+                    else:
+                        self.add_text(
+                            lx + lw + ox, my0 + lh / 2.0 - tx_h / 2.0 + oy, tx_w, tx_h, mlbl,
+                            font_size=msg_font_size, font_color=mstroke, align="left",
+                            cid=f"{cid}_ml{mi}", parent=parent, role="decor",
+                        )
                 if mstep:
                     bfill = str(m.get("badge_fill", mstroke))
                     self.add_step_badge(
@@ -2372,12 +2386,18 @@ class DrawioBuilder:
                 dx = lifeline_xs[d_i] - sgn * (4.0 if _has_act(d_i, my1) else 0.0)
                 lpos = float(m.get("label_pos", 0.56 if mstep else 0.50))
                 lo = (float(moff[0]), float(moff[1])) if moff else (0.0, -9.5)
+                seq_wps: Optional[List[Tuple[float, float]]] = None
+                if abs(my1 - my0) <= 2.0:
+                    my1 = my0
+                else:
+                    mx_seq = 0.5 * (sx + dx)
+                    seq_wps = [(mx_seq, my0), (mx_seq, my1)]
                 self.add_free_edge(
-                    (sx, my0), (dx, my1),
+                    (sx, my0), (dx, my1), waypoints=seq_wps,
                     stroke=mstroke, stroke_width=msw, dashed=mdashed,
                     end_arrow=str(m.get("end_arrow", "block")),
                     start_arrow=str(m.get("start_arrow", "none")),
-                    rounded=False, edge_label=mlbl, label_pos=lpos,
+                    rounded=bool(seq_wps), edge_label=mlbl, label_pos=lpos,
                     label_offset=lo, label_bg=str(mbg) if mbg else None,
                     label_font_size=msg_font_size, label_color=mstroke,
                     role="decor", cid=f"{cid}_m{mi}", parent=parent,
@@ -2386,7 +2406,7 @@ class DrawioBuilder:
                     bfill = str(m.get("badge_fill", mstroke))
                     bt = float(m.get("badge_pos", 0.14))
                     bx = sx + (dx - sx) * bt
-                    by = my0 + (my1 - my0) * bt
+                    by = my0 if not seq_wps else (my0 if bt < 0.5 else my1)
                     self.add_step_badge(
                         bx, by, mstep, r=7.0, fill=bfill,
                         cid=f"{cid}_mb{mi}", parent=parent,
@@ -2830,6 +2850,10 @@ class DrawioBuilder:
             ex_xy, en_xy = (0.0, 0.5), (1.0, 0.5)
         else:
             ex_xy, en_xy = (1.0, 0.5), (0.0, 0.5)
+        ox_par, oy_par = (0.0, 0.0)
+        if parent not in ("", "0", "1") and parent in self._cell_boxes:
+            ox_par, oy_par, _, _ = self._resolve_bbox(parent)
+        n_map = max(1, len(mappings))
         edge_ids: List[str] = []
         for idx, mp in enumerate(mappings):
             si, tj = int(mp[0]), int(mp[1])
@@ -2838,8 +2862,22 @@ class DrawioBuilder:
             mlbl = str(mp[4]) if (len(mp) > 4 and mp[4]) else ""
             mcurved = bool(mp[5]) if len(mp) > 5 else (abs(curve_bulge) > 1e-3)
             mbulge = float(mp[6]) if len(mp) > 6 else (curve_bulge if mcurved else 0.0)
+            mwps: Optional[List[Tuple[float, float]]] = None
+            if not mcurved and src_cids[si] in self._cell_boxes and tgt_cids[tj] in self._cell_boxes:
+                sbx, sby, sbw, sbh = self._resolve_bbox(src_cids[si])
+                tbx, tby, tbw, tbh = self._resolve_bbox(tgt_cids[tj])
+                px0, py0 = sbx + ex_xy[0] * sbw, sby + ex_xy[1] * sbh
+                px1, py1 = tbx + en_xy[0] * tbw, tby + en_xy[1] * tbh
+                frac_m = 0.28 + 0.44 * ((idx + 0.5) / float(n_map))
+                if direction in ("vertical", "up") and abs(px0 - px1) > 0.5:
+                    ym_c = py0 + (py1 - py0) * frac_m
+                    mwps = [(px0 - ox_par, ym_c - oy_par), (px1 - ox_par, ym_c - oy_par)]
+                elif direction not in ("vertical", "up") and abs(py0 - py1) > 0.5:
+                    xm_c = px0 + (px1 - px0) * frac_m
+                    mwps = [(xm_c - ox_par, py0 - oy_par), (xm_c - ox_par, py1 - oy_par)]
             eid = self.add_edge(
                 src_cids[si], tgt_cids[tj], exit_xy=ex_xy, entry_xy=en_xy,
+                waypoints=mwps, orthogonal=not mcurved, rounded=not mcurved,
                 stroke=mstroke, stroke_width=stroke_width, dashed=mdashed,
                 end_arrow=end_arrow, curved=mcurved, curve_bulge=mbulge,
                 edge_label=mlbl, label_font_size=font_size, label_color=mstroke,
@@ -3131,6 +3169,7 @@ class DrawioBuilder:
                 ex_xy, en_xy = ((1.0, 0.5), (0.0, 0.5)) if dx >= 0 else ((0.0, 0.5), (1.0, 0.5))
             self.add_edge(
                 id_map[u], id_map[v], exit_xy=ex_xy, entry_xy=en_xy,
+                orthogonal=not ecurv, rounded=not ecurv,
                 stroke=estr, stroke_width=1.25, dashed=edash, curved=ecurv,
                 curve_bulge=ebulge, edge_label=elbl, label_font_size=edge_font_size,
                 label_color=estr, label_bg=P["white"] if elbl else None,
@@ -3227,24 +3266,29 @@ class DrawioBuilder:
                 bx, by, bw, bh = boxes[u]
                 cx_u, cy_u = bx + bw / 2.0, by + bh / 2.0
                 if side == "bottom":
-                    p0, p1 = (cx_u - 6.0, by + bh), (cx_u + 6.0, by + bh)
-                    wps = [(cx_u - 10.0, by + bh + 18.0), (cx_u + 10.0, by + bh + 18.0)]
+                    p0, p1 = (cx_u + 7.0, by + bh), (cx_u - 7.0, by + bh)
+                    wps = [(cx_u, by + bh + 22.0)]
+                    arc_sag_loop = -15.0
                     lo = (0.0, 9.0)
                 elif side == "right":
-                    p0, p1 = (bx + bw, cy_u - 5.0), (bx + bw, cy_u + 5.0)
-                    wps = [(bx + bw + 18.0, cy_u - 9.0), (bx + bw + 18.0, cy_u + 9.0)]
+                    p0, p1 = (bx + bw, cy_u - 6.0), (bx + bw, cy_u + 6.0)
+                    wps = [(bx + bw + 22.0, cy_u)]
+                    arc_sag_loop = -15.0
                     lo = (14.0, 0.0)
                 else:  # "top"
-                    p0, p1 = (cx_u - 6.0, by), (cx_u + 6.0, by)
-                    wps = [(cx_u - 10.0, by - 18.0), (cx_u + 10.0, by - 18.0)]
+                    p0, p1 = (cx_u - 7.0, by), (cx_u + 7.0, by)
+                    wps = [(cx_u, by - 22.0)]
+                    arc_sag_loop = -15.0
                     lo = (0.0, -9.0)
                 self.add_free_edge(
                     p0, p1, waypoints=wps, stroke=tstr, stroke_width=1.2,
                     dashed=tdash, curved=True, end_arrow="block",
                     edge_label=tlbl, label_pos=0.5, label_offset=tr.get("label_offset", lo),  # type: ignore[arg-type]
+                    label_bg=P["white"] if tlbl else None,
                     label_font_size=edge_font_size, label_color=tstr,
                     role="decor", cid=f"{cid}_t{ti}", parent=parent,
                 )
+                self.cells[-1].attrib["style"] += f"arcSagitta={arc_sag_loop:g};"
             else:
                 ux, uy, uw, uh = boxes[u]
                 vx, vy, vw, vh = boxes[v]
@@ -5065,6 +5109,20 @@ class DrawioBuilder:
         cell_style_map = {el.attrib["id"]: parse_style(el.attrib.get("style", "")) for el in self.cells if "id" in el.attrib}
 
         inter_boxes: List[Tuple[float, float, float, float]] = []
+        div_x_lines: List[Tuple[float, float, float]] = []
+        for el in self.cells:
+            if el.attrib.get("edge") == "1":
+                est_d = parse_style(el.attrib.get("style", ""))
+                if est_d.get("role") == "divider":
+                    geom_d = el.find("mxGeometry")
+                    if geom_d is not None:
+                        sp_d = geom_d.find("mxPoint[@as='sourcePoint']")
+                        tp_d = geom_d.find("mxPoint[@as='targetPoint']")
+                        if sp_d is not None and tp_d is not None:
+                            x_s, y_s = float(sp_d.attrib.get("x", "0")), float(sp_d.attrib.get("y", "0"))
+                            x_t, y_t = float(tp_d.attrib.get("x", "0")), float(tp_d.attrib.get("y", "0"))
+                            if abs(x_s - x_t) <= 2.0:
+                                div_x_lines.append((0.5 * (x_s + x_t), min(y_s, y_t), max(y_s, y_t)))
         for ocid in self._cell_boxes:
             if ocid in skip_set:
                 continue
@@ -5119,20 +5177,55 @@ class DrawioBuilder:
                 shoulder_x = outer_ref + 0.74 * (rail_x - outer_ref)
 
             span_y = abs(y1 - y0)
-            sgn_y = 1.0 if y1 >= y0 else -1.0
             ym = 0.5 * (y0 + y1)
-            if curved and span_y >= 18.0:
-                lead = span_y * 0.22
-                abs_wps = [(shoulder_x, y0 + sgn_y * lead), (rail_x, ym), (shoulder_x, y1 - sgn_y * lead)]
+            if curved and span_y >= 12.0:
+                # Single symmetric quadratic Bezier control point guaranteeing constant signed curvature (0 inflection!)
+                # Verify B(t) clears all intermediate obstacles; expand rail_x if needed.
+                for _ in range(10):
+                    ctrl_x = 2.0 * rail_x - 0.5 * (x0 + x1)
+                    hit_obs = False
+                    for si_chk in range(1, 20):
+                        tt = si_chk / 20.0
+                        mt = 1.0 - tt
+                        bx_t = mt * mt * x0 + 2.0 * mt * tt * ctrl_x + tt * tt * x1
+                        by_t = mt * mt * y0 + 2.0 * mt * tt * ym + tt * tt * y1
+                        for (obx, oby, obw, obh) in rel_obs:
+                            if (obx - 1.8) <= bx_t <= (obx + obw + 1.8) and (oby - 1.5) <= by_t <= (oby + obh + 1.5):
+                                hit_obs = True
+                                break
+                        if hit_obs:
+                            break
+                    if not hit_obs:
+                        break
+                    rail_x = min(float(self.width) - 4.0, rail_x + 4.0) if side_norm == "right" else max(4.0, rail_x - 4.0)
+                ctrl_x = 2.0 * rail_x - 0.5 * (x0 + x1)
+                abs_wps = [(ctrl_x, ym)]
             else:
                 abs_wps = [(rail_x, y0), (rail_x, y1)]
             apex_target = (rail_x, ym)
 
             est_lw = estimate_html_text_metrics(label, label_font_size)[0] if label else 0.0
-            loff = (
-                ((est_lw * 0.5 + 5.0) if side_norm == "right" else -(est_lw * 0.5 + 5.0)),
-                0.0,
+            out_dx = (est_lw * 0.5 + 5.0) if side_norm == "right" else -(est_lw * 0.5 + 5.0)
+            # If outer space beside apex collides with an adjacent column/box/canvas edge and label_bg is opaque, center inline on apex!
+            lx_cand = rail_x + out_dx
+            tight_outer = (
+                lx_cand - 0.5 * est_lw < 3.0
+                or lx_cand + 0.5 * est_lw > float(self.width) - 3.0
+                or any(
+                    (bx - 4.0) <= (lx_cand + 0.5 * est_lw) and (bx + bw + 4.0) >= (lx_cand - 0.5 * est_lw)
+                    and (by - 2.0) <= ym <= (by + bh + 2.0)
+                    for (bx, by, bw, bh) in inter_boxes
+                )
+                or any(
+                    (lx_cand - 0.5 * est_lw - 5.0) <= dx_div <= (lx_cand + 0.5 * est_lw + 5.0)
+                    and dy0_div <= ym <= dy1_div
+                    for (dx_div, dy0_div, dy1_div) in div_x_lines
+                )
             )
+            if label and label_bg and str(label_bg).lower() != "none" and tight_outer:
+                loff = (0.0, 0.0)
+            else:
+                loff = (out_dx, 0.0)
         else:
             ex_xy = exit_xy if exit_xy is not None else ((0.5, 0.0) if side_norm == "top" else (0.5, 1.0))
             en_xy = entry_xy if entry_xy is not None else ((0.5, 0.0) if side_norm == "top" else (0.5, 1.0))
@@ -5165,11 +5258,27 @@ class DrawioBuilder:
                 shoulder_y = outer_ref + 0.74 * (rail_y - outer_ref)
 
             span_x = abs(x1 - x0)
-            sgn_x = 1.0 if x1 >= x0 else -1.0
             xm = 0.5 * (x0 + x1)
-            if curved and span_x >= 18.0:
-                lead = span_x * 0.22
-                abs_wps = [(x0 + sgn_x * lead, shoulder_y), (xm, rail_y), (x1 - sgn_x * lead, shoulder_y)]
+            if curved and span_x >= 12.0:
+                for _ in range(8):
+                    ctrl_y = 2.0 * rail_y - 0.5 * (y0 + y1)
+                    hit_obs = False
+                    for si_chk in range(1, 20):
+                        tt = si_chk / 20.0
+                        mt = 1.0 - tt
+                        bx_t = mt * mt * x0 + 2.0 * mt * tt * xm + tt * tt * x1
+                        by_t = mt * mt * y0 + 2.0 * mt * tt * ctrl_y + tt * tt * y1
+                        for (obx, oby, obw, obh) in rel_obs:
+                            if (obx - 2.0) <= bx_t <= (obx + obw + 2.0) and (oby - 4.0) <= by_t <= (oby + obh + 4.0):
+                                hit_obs = True
+                                break
+                        if hit_obs:
+                            break
+                    if not hit_obs:
+                        break
+                    rail_y = min(float(self.height) - 4.0, rail_y + 8.0) if side_norm == "bottom" else max(4.0, rail_y - 8.0)
+                ctrl_y = 2.0 * rail_y - 0.5 * (y0 + y1)
+                abs_wps = [(xm, ctrl_y)]
             else:
                 abs_wps = [(x0, rail_y), (x1, rail_y)]
             apex_target = (xm, rail_y)
@@ -5742,8 +5851,9 @@ class DrawioBuilder:
                 eny = 0.5 if n_tok == 1 else (0.18 + 0.64 * (ti / float(n_tok - 1)))
                 self.add_edge(
                     tid, router_id, exit_xy=(1.0, 0.5), entry_xy=(0.0, eny),
+                    orthogonal=True, rounded=True,
                     stroke=stroke, stroke_width=0.85, end_size=4.0,
-                    rounded=False, cid=f"{cid}_in_{ti}", parent=group_id,
+                    cid=f"{cid}_in_{ti}", parent=group_id,
                 )
 
             if show_inactive_edges:
@@ -5752,8 +5862,9 @@ class DrawioBuilder:
                         exy = 0.5 if n_exp == 1 else (0.18 + 0.64 * (ej / float(n_exp - 1)))
                         self.add_edge(
                             router_id, eid, exit_xy=(1.0, exy), entry_xy=(0.0, 0.5),
+                            orthogonal=True, rounded=True,
                             stroke="#9CA3AF", stroke_width=0.65, dashed=True,
-                            end_size=3.6, rounded=False, cid=f"{cid}_idle_{ej}", parent=group_id,
+                            end_size=3.6, cid=f"{cid}_idle_{ej}", parent=group_id,
                         )
 
             for ri, nr in enumerate(norm_routes):
@@ -5766,10 +5877,12 @@ class DrawioBuilder:
                 esw = round(0.75 + 1.35 * wt_r, 2)
                 self.add_edge(
                     router_id, exp_ids[ej_r], exit_xy=(1.0, exy), entry_xy=(0.0, eny),
+                    orthogonal=True, rounded=True,
                     stroke=ecol, stroke_width=esw, dashed=(wt_r < 0.22),
                     edge_label=str(nr.get("label", "")), label_font_size=max(7.6, slot_fs - 1.0),
+                    label_bg="#FFFFFF" if nr.get("label") else None,
                     end_size=min(5.0, max(3.8, 3.6 + wt_r * 1.1)),
-                    rounded=False, cid=f"{cid}_rt_{ri}", parent=group_id,
+                    cid=f"{cid}_rt_{ri}", parent=group_id,
                 )
         else:
             # Vertical top-to-bottom fan (tokens top -> router middle -> experts bottom)
@@ -5814,14 +5927,14 @@ class DrawioBuilder:
 
             for ti, tid in enumerate(tok_ids):
                 enx = 0.5 if n_tok == 1 else (0.20 + 0.60 * (ti / float(n_tok - 1)))
-                self.add_edge(tid, router_id, exit_xy=(0.5, 1.0), entry_xy=(enx, 0.0), stroke=stroke, stroke_width=0.85, end_size=4.0, rounded=False, cid=f"{cid}_in_{ti}", parent=group_id)
+                self.add_edge(tid, router_id, exit_xy=(0.5, 1.0), entry_xy=(enx, 0.0), orthogonal=True, rounded=True, stroke=stroke, stroke_width=0.85, end_size=4.0, cid=f"{cid}_in_{ti}", parent=group_id)
             for ri, nr in enumerate(norm_routes):
                 ti_r = int(nr["tok"])  # type: ignore[arg-type]
                 ej_r = int(nr["exp"])  # type: ignore[arg-type]
                 wt_r = float(nr["weight"])  # type: ignore[arg-type]
                 exx = 0.5 if n_tok == 1 else (0.20 + 0.60 * (ti_r / float(n_tok - 1)))
                 ecol = str(nr["color"]) if nr.get("color") else stroke
-                self.add_edge(router_id, exp_ids[ej_r], exit_xy=(exx, 1.0), entry_xy=(0.5, 0.0), stroke=ecol, stroke_width=round(0.75 + 1.35 * wt_r, 2), end_size=4.2, rounded=False, cid=f"{cid}_rt_{ri}", parent=group_id)
+                self.add_edge(router_id, exp_ids[ej_r], exit_xy=(exx, 1.0), entry_xy=(0.5, 0.0), orthogonal=True, rounded=True, stroke=ecol, stroke_width=round(0.75 + 1.35 * wt_r, 2), end_size=4.2, cid=f"{cid}_rt_{ri}", parent=group_id)
 
         return cid
 
@@ -7209,6 +7322,745 @@ class DrawioBuilder:
                 font_size=font_size, bold=False, align=al, valign=va, role="decor",
             )
         return cid
+
+    # --------------------------------------------------------------------------
+    # 7. v19 Law 23 Strict Straight / Manhattan Orthogonal / Uniform-Curvature Connectors
+    # --------------------------------------------------------------------------
+    def _cell_style_map(self) -> Dict[str, Dict[str, str]]:
+        return {el.attrib["id"]: parse_style(el.attrib.get("style", "")) for el in self.cells if "id" in el.attrib}
+
+    def _cell_anchor_world(
+        self, cid: str, fx: float, fy: float, st_map: Optional[Dict[str, Dict[str, str]]] = None,
+    ) -> Tuple[float, float]:
+        bx, by, bw, bh = self._resolve_bbox(cid)
+        st = (st_map.get(cid, {}) if st_map is not None else self._cell_style_map().get(cid, {}))
+        return _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, fx, fy)
+
+    def _usable_side_coord_band(
+        self, cid: str, side: str, st: Mapping[str, str],
+    ) -> Tuple[float, float, float]:
+        """Return achievable `(lo, hi, center)` world Y (left/right) or world X (top/bottom) on `cid`."""
+        bx, by, bw, bh = self._resolve_bbox(cid)
+        is_horiz_side = side in ("left", "right")
+        fx_fixed = 1.0 if side == "right" else 0.0
+        fy_fixed = 1.0 if side == "bottom" else 0.0
+        if "rhombus" in st:
+            t_lo, t_hi = 0.5, 0.5
+        elif "ellipse" in st:
+            r_perp = 0.5 * (bh if is_horiz_side else bw)
+            max_dt = min(
+                0.22,
+                0.5 * math.sqrt(max(0.0, 1.0 - (max(0.0, r_perp - 1.0) / max(1.0, r_perp)) ** 2)),
+            )
+            t_lo, t_hi = 0.5 - max_dt, 0.5 + max_dt
+        else:
+            span = bh if is_horiz_side else bw
+            t_pad = min(0.18, 2.5 / max(8.0, span))
+            t_lo, t_hi = t_pad, 1.0 - t_pad
+
+        if is_horiz_side:
+            c0 = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, fx_fixed, t_lo)[1]
+            c1 = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, fx_fixed, t_hi)[1]
+            cm = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, fx_fixed, 0.5)[1]
+        else:
+            c0 = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, t_lo, fy_fixed)[0]
+            c1 = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, t_hi, fy_fixed)[0]
+            cm = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, 0.5, fy_fixed)[0]
+        return (min(c0, c1), max(c0, c1), cm)
+
+    def _solve_side_port(
+        self, cid: str, side: str, target_coord: float, st: Mapping[str, str],
+    ) -> Tuple[Tuple[float, float], Tuple[float, float]]:
+        """Invert `_shape_anchor` on `side` so the rendered port lands on exact `target_coord`."""
+        bx, by, bw, bh = self._resolve_bbox(cid)
+        is_horiz_side = side in ("left", "right")
+        fx_fixed = 1.0 if side == "right" else 0.0
+        fy_fixed = 1.0 if side == "bottom" else 0.0
+        lo, hi = 0.0, 1.0
+        if "rhombus" in st:
+            lo = hi = 0.5
+        for _ in range(32):
+            mid = 0.5 * (lo + hi)
+            pt = (
+                _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, fx_fixed, mid)
+                if is_horiz_side
+                else _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, mid, fy_fixed)
+            )
+            val = pt[1] if is_horiz_side else pt[0]
+            if val < target_coord:
+                lo = mid
+            else:
+                hi = mid
+        t_best = round(0.5 * (lo + hi), 6)
+        port = (fx_fixed, t_best) if is_horiz_side else (t_best, fy_fixed)
+        ach = _shape_anchor_for_rect_and_style(bx, by, bw, bh, st, port[0], port[1])
+        return port, ach
+
+    def _collect_routing_obstacles(
+        self, src_id: str, dst_id: str, st_map: Dict[str, Dict[str, str]],
+    ) -> Tuple[List[Tuple[float, float, float, float]], List[Tuple[float, float, float, float]]]:
+        """Collect module obstacle boxes and existing text/badge boxes excluding src/dst & ancestors."""
+        def _anc_chain(cell_id: str) -> set:
+            out = {cell_id}
+            cur = cell_id
+            while cur in self._cell_boxes:
+                par_id = self._cell_boxes[cur][4]
+                if par_id in ("", "0", "1") or par_id in out:
+                    break
+                out.add(par_id)
+                cur = par_id
+            return out
+
+        skip_ids = _anc_chain(src_id) | _anc_chain(dst_id)
+        for ocid in list(self._cell_boxes.keys()):
+            if ocid.startswith(f"{src_id}_") or ocid.startswith(f"{dst_id}_"):
+                skip_ids.add(ocid)
+        sx, sy, sw, sh = self._resolve_bbox(src_id)
+        dx, dy, dw, dh = self._resolve_bbox(dst_id)
+
+        obs_boxes: List[Tuple[float, float, float, float]] = []
+        txt_boxes: List[Tuple[float, float, float, float]] = []
+        cell_val_map = {el.attrib["id"]: el.attrib.get("value", "") for el in self.cells if "id" in el.attrib}
+
+        for ocid in self._cell_boxes:
+            if ocid in skip_ids:
+                continue
+            ost = st_map.get(ocid, {})
+            if ost.get("group") == "1" or ost.get("extrudeBg") == "1" or ost.get("stackBg") == "1" or ost.get("deckBg") == "1":
+                continue
+            bx, by, bw, bh = self._resolve_bbox(ocid)
+            if bw <= 0.5 or bh <= 0.5:
+                continue
+            if (bx <= sx + 0.5 and by <= sy + 0.5 and bx + bw >= sx + sw - 0.5 and by + bh >= sy + sh - 0.5) or (
+                bx <= dx + 0.5 and by <= dy + 0.5 and bx + bw >= dx + dw - 0.5 and by + bh >= dy + dh - 0.5
+            ):
+                continue
+            role_o = ost.get("role", "")
+            if "text" in ost or role_o in ("badge", "subcaption"):
+                if cell_val_map.get(ocid, "").strip() or role_o == "badge":
+                    txt_boxes.append((bx, by, bw, bh))
+                continue
+            if role_o in ("zone", "divider", "decor"):
+                if cell_val_map.get(ocid, "").strip():
+                    txt_boxes.append((bx, by, bw, bh))
+                continue
+            obs_boxes.append((bx, by, bw, bh))
+        return obs_boxes, txt_boxes
+
+    def add_orthogonal_edge(
+        self,
+        src_id: str,
+        dst_id: str,
+        label: str = "",
+        *,
+        orientation: str = "auto",
+        channel_pos: Optional[float] = None,
+        stroke: str = "#1F2937",
+        stroke_width: float = 0.95,
+        dashed: bool = False,
+        end_arrow: str = "block",
+        start_arrow: str = "none",
+        end_size: float = 4.5,
+        label_font_size: float = 9.5,
+        label_bg: str = "#FFFFFF",
+        cid: Optional[str] = None,
+        parent: str = "1",
+        label_color: Optional[str] = None,
+        label_italic: bool = False,
+        rounded: bool = True,
+        exit_xy: Optional[Tuple[float, float]] = None,
+        entry_xy: Optional[Tuple[float, float]] = None,
+        role: str = "",
+    ) -> str:
+        """
+        v19 Law 23 Strict Straight / 90-Degree Manhattan Orthogonal Connector:
+          - Priority 1 (Pure Straight Axis-Aligned Line): When `src_id` and `dst_id` share a
+            vertical band (`overlap_y >= 8 px`, horizontal flow) or horizontal band
+            (`overlap_x >= 8 px`, vertical flow) and no sibling box blocks the straight corridor,
+            automatically snaps `exit_xy` and `entry_xy` to the shared coordinate so the rendered
+            connector is 100% pure horizontal (`dy == 0`) or pure vertical (`dx == 0`)!
+          - Priority 2 (Strict 90° Manhattan Polyline): Otherwise routes an exact axis-aligned
+            Z-, L-, or U-polyline (`|dx| == 0` or `|dy| == 0` on EVERY segment — zero oblique
+            segments!) via `channel_pos` or an obstacle-clearing midpoint, placing `label` with
+            opaque `label_bg` halo on the longest straight segment clear of corners and borders.
+        """
+        st_map = self._cell_style_map()
+        s_st = st_map.get(src_id, {})
+        d_st = st_map.get(dst_id, {})
+        sx, sy, sw, sh = self._resolve_bbox(src_id)
+        dx, dy, dw, dh = self._resolve_bbox(dst_id)
+        obs_boxes, txt_boxes = self._collect_routing_obstacles(src_id, dst_id, st_map)
+
+        orient = (orientation or "auto").strip().lower()
+        valid_orients = (
+            "auto", "horizontal", "h", "vertical", "v",
+            "hv", "vh", "u_top", "u_bottom", "u_left", "u_right",
+        )
+        if orient not in valid_orients:
+            raise ValueError(f"Unsupported orthogonal edge orientation {orientation!r}; expected one of {valid_orients}")
+
+        def _poly_clear(pts_chk: Sequence[Tuple[float, float]], margin: float = 1.8) -> bool:
+            for k in range(len(pts_chk) - 1):
+                for (obx, oby, obw, obh) in obs_boxes:
+                    if _seg_intersects_box(pts_chk[k], pts_chk[k + 1], obx, oby, obw, obh, margin=margin):
+                        return False
+            return True
+
+        def _poly_txt_hits(pts_chk: Sequence[Tuple[float, float]]) -> int:
+            hits = 0
+            for k in range(len(pts_chk) - 1):
+                for (tbx, tby, tbw, tbh) in txt_boxes:
+                    if _seg_intersects_box(pts_chk[k], pts_chk[k + 1], tbx, tby, tbw, tbh, margin=1.0):
+                        hits += 1
+            return hits
+
+        chosen_ex: Optional[Tuple[float, float]] = None
+        chosen_en: Optional[Tuple[float, float]] = None
+        chosen_wps: List[Tuple[float, float]] = []
+        chosen_pts: List[Tuple[float, float]] = []
+
+        # Visual facing edges accounting for stacked offsets
+        sx_r = self._cell_anchor_world(src_id, 1.0, 0.5, st_map)[0]
+        sx_l = self._cell_anchor_world(src_id, 0.0, 0.5, st_map)[0]
+        sy_b = self._cell_anchor_world(src_id, 0.5, 1.0, st_map)[1]
+        sy_t = self._cell_anchor_world(src_id, 0.5, 0.0, st_map)[1]
+        dx_r = self._cell_anchor_world(dst_id, 1.0, 0.5, st_map)[0]
+        dx_l = self._cell_anchor_world(dst_id, 0.0, 0.5, st_map)[0]
+        dy_b = self._cell_anchor_world(dst_id, 0.5, 1.0, st_map)[1]
+        dy_t = self._cell_anchor_world(dst_id, 0.5, 0.0, st_map)[1]
+
+        gap_lr = dx_l - sx_r
+        gap_rl = sx_l - dx_r
+        gap_tb = dy_t - sy_b
+        gap_bt = sy_t - dy_b
+        h_sep = max(gap_lr, gap_rl)
+        v_sep = max(gap_tb, gap_bt)
+
+        # ---- PRIORITY 1: Pure Straight Axis-Aligned Line (`dy == 0` or `dx == 0`) ----
+        if channel_pos is None and exit_xy is None and entry_xy is None and src_id != dst_id:
+            try_h_straight = orient in ("auto", "horizontal", "h") and h_sep >= -1.0
+            try_v_straight = orient in ("auto", "vertical", "v") and v_sep >= -1.0
+            # When both axes have separation (unlikely unless overlapping), prefer larger separation
+            order_p1 = ["h", "v"] if h_sep >= v_sep else ["v", "h"]
+            for axis_p1 in order_p1:
+                if chosen_pts:
+                    break
+                if axis_p1 == "h" and try_h_straight:
+                    raw_ov_y = min(sy + sh, dy + dh) - max(sy, dy)
+                    if raw_ov_y >= 8.0:
+                        s_side = "right" if gap_lr >= gap_rl else "left"
+                        d_side = "left" if s_side == "right" else "right"
+                        s_lo, s_hi, s_mid = self._usable_side_coord_band(src_id, s_side, s_st)
+                        d_lo, d_hi, d_mid = self._usable_side_coord_band(dst_id, d_side, d_st)
+                        ov_lo, ov_hi = max(s_lo, d_lo), min(s_hi, d_hi)
+                        if ov_lo <= ov_hi + 0.5:
+                            if ov_lo > ov_hi:
+                                ov_lo = ov_hi = 0.5 * (ov_lo + ov_hi)
+                            cands_y: List[float] = []
+                            if abs(s_mid - d_mid) <= 0.5 and ov_lo - 0.2 <= 0.5 * (s_mid + d_mid) <= ov_hi + 0.2:
+                                cands_y.append(0.5 * (s_mid + d_mid))
+                            first_mid, second_mid = (s_mid, d_mid) if sh <= dh else (d_mid, s_mid)
+                            for mc in (first_mid, second_mid, 0.5 * (ov_lo + ov_hi)):
+                                if ov_lo - 0.1 <= mc <= ov_hi + 0.1:
+                                    cands_y.append(min(ov_hi, max(ov_lo, mc)))
+                            for fk in (0.35, 0.65, 0.20, 0.80):
+                                cands_y.append(ov_lo + fk * (ov_hi - ov_lo))
+                            for yc in cands_y:
+                                p_ex, pt0 = self._solve_side_port(src_id, s_side, yc, s_st)
+                                p_en, pt1 = self._solve_side_port(dst_id, d_side, yc, d_st)
+                                if abs(pt0[1] - pt1[1]) <= 0.05 and _poly_clear([pt0, pt1], margin=1.8):
+                                    if _poly_txt_hits([pt0, pt1]) == 0:
+                                        chosen_ex, chosen_en, chosen_wps, chosen_pts = p_ex, p_en, [], [pt0, pt1]
+                                        break
+                            if not chosen_pts:
+                                for yc in cands_y:
+                                    p_ex, pt0 = self._solve_side_port(src_id, s_side, yc, s_st)
+                                    p_en, pt1 = self._solve_side_port(dst_id, d_side, yc, d_st)
+                                    if abs(pt0[1] - pt1[1]) <= 0.05 and _poly_clear([pt0, pt1], margin=1.8):
+                                        chosen_ex, chosen_en, chosen_wps, chosen_pts = p_ex, p_en, [], [pt0, pt1]
+                                        break
+
+                elif axis_p1 == "v" and try_v_straight:
+                    raw_ov_x = min(sx + sw, dx + dw) - max(sx, dx)
+                    if raw_ov_x >= 8.0:
+                        s_side = "bottom" if gap_tb >= gap_bt else "top"
+                        d_side = "top" if s_side == "bottom" else "bottom"
+                        s_lo, s_hi, s_mid = self._usable_side_coord_band(src_id, s_side, s_st)
+                        d_lo, d_hi, d_mid = self._usable_side_coord_band(dst_id, d_side, d_st)
+                        ov_lo, ov_hi = max(s_lo, d_lo), min(s_hi, d_hi)
+                        if ov_lo <= ov_hi + 0.5:
+                            if ov_lo > ov_hi:
+                                ov_lo = ov_hi = 0.5 * (ov_lo + ov_hi)
+                            cands_x: List[float] = []
+                            if abs(s_mid - d_mid) <= 0.5 and ov_lo - 0.2 <= 0.5 * (s_mid + d_mid) <= ov_hi + 0.2:
+                                cands_x.append(0.5 * (s_mid + d_mid))
+                            first_mid, second_mid = (s_mid, d_mid) if sw <= dw else (d_mid, s_mid)
+                            for mc in (first_mid, second_mid, 0.5 * (ov_lo + ov_hi)):
+                                if ov_lo - 0.1 <= mc <= ov_hi + 0.1:
+                                    cands_x.append(min(ov_hi, max(ov_lo, mc)))
+                            for fk in (0.35, 0.65, 0.20, 0.80):
+                                cands_x.append(ov_lo + fk * (ov_hi - ov_lo))
+                            for xc in cands_x:
+                                p_ex, pt0 = self._solve_side_port(src_id, s_side, xc, s_st)
+                                p_en, pt1 = self._solve_side_port(dst_id, d_side, xc, d_st)
+                                if abs(pt0[0] - pt1[0]) <= 0.05 and _poly_clear([pt0, pt1], margin=1.8):
+                                    if _poly_txt_hits([pt0, pt1]) == 0:
+                                        chosen_ex, chosen_en, chosen_wps, chosen_pts = p_ex, p_en, [], [pt0, pt1]
+                                        break
+                            if not chosen_pts:
+                                for xc in cands_x:
+                                    p_ex, pt0 = self._solve_side_port(src_id, s_side, xc, s_st)
+                                    p_en, pt1 = self._solve_side_port(dst_id, d_side, xc, d_st)
+                                    if abs(pt0[0] - pt1[0]) <= 0.05 and _poly_clear([pt0, pt1], margin=1.8):
+                                        chosen_ex, chosen_en, chosen_wps, chosen_pts = p_ex, p_en, [], [pt0, pt1]
+                                        break
+
+        # ---- PRIORITY 2: Strict 90-Degree Manhattan Polyline (Z / L / U) ----
+        if not chosen_pts:
+            scx, scy = sx + 0.5 * sw, sy + 0.5 * sh
+            dcx, dcy = dx + 0.5 * dw, dy + 0.5 * dh
+
+            def _build_route_for_mode(mode: str) -> Tuple[Tuple[float, float], Tuple[float, float], List[Tuple[float, float]], List[Tuple[float, float]]]:
+                if mode in ("horizontal", "h"):
+                    ex_p = exit_xy if exit_xy is not None else ((1.0, 0.5) if dcx >= scx else (0.0, 0.5))
+                    en_p = entry_xy if entry_xy is not None else ((0.0, 0.5) if dcx >= scx else (1.0, 0.5))
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    if abs(p0_m[1] - p1_m[1]) <= 1e-4 and channel_pos is None and _poly_clear([p0_m, p1_m]):
+                        return ex_p, en_p, [], [p0_m, p1_m]
+                    if channel_pos is not None:
+                        mxs = [float(channel_pos)]
+                    else:
+                        xlo_g, xhi_g = min(p0_m[0], p1_m[0]), max(p0_m[0], p1_m[0])
+                        if xhi_g - xlo_g >= 10.0:
+                            mxs = [0.5 * (xlo_g + xhi_g)] + [
+                                xlo_g + f * (xhi_g - xlo_g) for f in (0.35, 0.65, 0.22, 0.78, 0.14, 0.86)
+                            ]
+                        else:
+                            mxs = [max(sx_r, dx_r) + 18.0, min(sx_l, dx_l) - 18.0]
+                    for mx_c in mxs:
+                        wps_c = [(mx_c, p0_m[1]), (mx_c, p1_m[1])]
+                        pts_c = [p0_m, *wps_c, p1_m]
+                        if _poly_clear(pts_c):
+                            return ex_p, en_p, wps_c, pts_c
+                    wps_fb = [(mxs[0], p0_m[1]), (mxs[0], p1_m[1])]
+                    return ex_p, en_p, wps_fb, [p0_m, *wps_fb, p1_m]
+
+                if mode in ("vertical", "v"):
+                    ex_p = exit_xy if exit_xy is not None else ((0.5, 1.0) if dcy >= scy else (0.5, 0.0))
+                    en_p = entry_xy if entry_xy is not None else ((0.5, 0.0) if dcy >= scy else (0.5, 1.0))
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    if abs(p0_m[0] - p1_m[0]) <= 1e-4 and channel_pos is None and _poly_clear([p0_m, p1_m]):
+                        return ex_p, en_p, [], [p0_m, p1_m]
+                    if channel_pos is not None:
+                        mys = [float(channel_pos)]
+                    else:
+                        ylo_g, yhi_g = min(p0_m[1], p1_m[1]), max(p0_m[1], p1_m[1])
+                        if yhi_g - ylo_g >= 10.0:
+                            mys = [0.5 * (ylo_g + yhi_g)] + [
+                                ylo_g + f * (yhi_g - ylo_g) for f in (0.35, 0.65, 0.22, 0.78, 0.14, 0.86)
+                            ]
+                        else:
+                            mys = [max(sy_b, dy_b) + 18.0, min(sy_t, dy_t) - 18.0]
+                    for my_c in mys:
+                        wps_c = [(p0_m[0], my_c), (p1_m[0], my_c)]
+                        pts_c = [p0_m, *wps_c, p1_m]
+                        if _poly_clear(pts_c):
+                            return ex_p, en_p, wps_c, pts_c
+                    wps_fb = [(p0_m[0], mys[0]), (p1_m[0], mys[0])]
+                    return ex_p, en_p, wps_fb, [p0_m, *wps_fb, p1_m]
+
+                if mode == "hv":
+                    ex_p = exit_xy if exit_xy is not None else ((1.0, 0.5) if dcx >= scx else (0.0, 0.5))
+                    en_p = entry_xy if entry_xy is not None else ((0.5, 0.0) if dcy >= scy else (0.5, 1.0))
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    wps_c = [(p1_m[0], p0_m[1])]
+                    return ex_p, en_p, wps_c, [p0_m, *wps_c, p1_m]
+
+                if mode == "vh":
+                    ex_p = exit_xy if exit_xy is not None else ((0.5, 1.0) if dcy >= scy else (0.5, 0.0))
+                    en_p = entry_xy if entry_xy is not None else ((0.0, 0.5) if dcx >= scx else (1.0, 0.5))
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    wps_c = [(p0_m[0], p1_m[1])]
+                    return ex_p, en_p, wps_c, [p0_m, *wps_c, p1_m]
+
+                if mode in ("u_top", "u_bottom"):
+                    is_top = (mode == "u_top")
+                    ex_p = exit_xy if exit_xy is not None else (0.5, 0.0 if is_top else 1.0)
+                    en_p = entry_xy if entry_xy is not None else (0.5, 0.0 if is_top else 1.0)
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    if channel_pos is not None:
+                        rys = [float(channel_pos)]
+                    elif is_top:
+                        base_y = min(sy_t, dy_t) - 18.0
+                        rys = [max(6.0, base_y - 10.0 * k) for k in range(16)]
+                    else:
+                        base_y = max(sy_b, dy_b) + 18.0
+                        rys = [min(float(self.height) - 6.0, base_y + 10.0 * k) for k in range(16)]
+                    for ry in rys:
+                        wps_c = [(p0_m[0], ry), (p1_m[0], ry)]
+                        pts_c = [p0_m, *wps_c, p1_m]
+                        if _poly_clear(pts_c):
+                            return ex_p, en_p, wps_c, pts_c
+                    wps_fb = [(p0_m[0], rys[0]), (p1_m[0], rys[0])]
+                    return ex_p, en_p, wps_fb, [p0_m, *wps_fb, p1_m]
+
+                # u_left / u_right
+                is_left = (mode == "u_left")
+                ex_p = exit_xy if exit_xy is not None else (0.0 if is_left else 1.0, 0.5)
+                en_p = entry_xy if entry_xy is not None else (0.0 if is_left else 1.0, 0.5)
+                p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                if channel_pos is not None:
+                    rxs = [float(channel_pos)]
+                elif is_left:
+                    base_x = min(sx_l, dx_l) - 18.0
+                    rxs = [max(6.0, base_x - 10.0 * k) for k in range(16)]
+                else:
+                    base_x = max(sx_r, dx_r) + 18.0
+                    rxs = [min(float(self.width) - 6.0, base_x + 10.0 * k) for k in range(16)]
+                for rx in rxs:
+                    wps_c = [(rx, p0_m[1]), (rx, p1_m[1])]
+                    pts_c = [p0_m, *wps_c, p1_m]
+                    if _poly_clear(pts_c):
+                        return ex_p, en_p, wps_c, pts_c
+                wps_fb = [(rxs[0], p0_m[1]), (rxs[0], p1_m[1])]
+                return ex_p, en_p, wps_fb, [p0_m, *wps_fb, p1_m]
+
+            if orient != "auto":
+                chosen_ex, chosen_en, chosen_wps, chosen_pts = _build_route_for_mode(orient)
+                # Ensure explicit exit_xy/entry_xy combos are still 100% orthogonalized
+                ex_dir = _port_axis_dir(chosen_ex[0], chosen_ex[1], chosen_pts[0], chosen_pts[-1])
+                en_dir = _port_axis_dir(chosen_en[0], chosen_en[1], chosen_pts[-1], chosen_pts[0])
+                ortho_pts = _orthogonalize_point_chain(chosen_pts, exit_dir=ex_dir, entry_dir=en_dir)
+                chosen_pts = ortho_pts
+                chosen_wps = list(ortho_pts[1:-1])
+            else:
+                if exit_xy is not None or entry_xy is not None:
+                    ex_p = exit_xy if exit_xy is not None else ((1.0, 0.5) if abs(dcx - scx) >= abs(dcy - scy) else (0.5, 1.0))
+                    en_p = entry_xy if entry_xy is not None else ((0.0, 0.5) if abs(dcx - scx) >= abs(dcy - scy) else (0.5, 0.0))
+                    p0_m = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+                    p1_m = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+                    ex_dir = _port_axis_dir(ex_p[0], ex_p[1], p0_m, p1_m)
+                    en_dir = _port_axis_dir(en_p[0], en_p[1], p1_m, p0_m)
+                    if channel_pos is not None:
+                        if ex_dir == "h":
+                            raw_chain = [p0_m, (float(channel_pos), p0_m[1]), (float(channel_pos), p1_m[1]), p1_m]
+                        else:
+                            raw_chain = [p0_m, (p0_m[0], float(channel_pos)), (p1_m[0], float(channel_pos)), p1_m]
+                    else:
+                        raw_chain = [p0_m, p1_m]
+                    ortho_pts = _orthogonalize_point_chain(raw_chain, exit_dir=ex_dir, entry_dir=en_dir)
+                    chosen_ex, chosen_en, chosen_pts, chosen_wps = ex_p, en_p, ortho_pts, list(ortho_pts[1:-1])
+                else:
+                    if src_id == dst_id:
+                        modes_try = ["u_top", "u_right", "u_bottom", "u_left"]
+                    elif channel_pos is not None:
+                        modes_try = ["horizontal", "vertical"] if abs(dcx - scx) >= abs(dcy - scy) else ["vertical", "horizontal"]
+                    elif h_sep >= 6.0 and h_sep >= v_sep:
+                        modes_try = ["horizontal", "hv", "vh", "u_top", "u_bottom"]
+                    elif v_sep >= 6.0:
+                        modes_try = ["vertical", "vh", "hv", "u_right", "u_left"]
+                    elif abs(dcx - scx) >= abs(dcy - scy):
+                        modes_try = ["hv", "vh", "u_top", "u_bottom", "horizontal"]
+                    else:
+                        modes_try = ["vh", "hv", "u_right", "u_left", "vertical"]
+
+                    fallback_cand = None
+                    for md in modes_try:
+                        cand = _build_route_for_mode(md)
+                        if fallback_cand is None:
+                            fallback_cand = cand
+                        if _poly_clear(cand[3]):
+                            chosen_ex, chosen_en, chosen_wps, chosen_pts = cand
+                            break
+                    if not chosen_pts and fallback_cand is not None:
+                        chosen_ex, chosen_en, chosen_wps, chosen_pts = fallback_cand
+
+        assert chosen_ex is not None and chosen_en is not None and len(chosen_pts) >= 2
+
+        # Compute optimal label placement on the longest straight segment with opaque halo
+        lpos = 0.5
+        loff = (0.0, -9.5)
+        if label:
+            seg_lens = [
+                math.hypot(chosen_pts[k + 1][0] - chosen_pts[k][0], chosen_pts[k + 1][1] - chosen_pts[k][1])
+                for k in range(len(chosen_pts) - 1)
+            ]
+            tot_len = sum(seg_lens)
+            if tot_len > 1e-3:
+                best_k = max(range(len(seg_lens)), key=lambda idx_k: seg_lens[idx_k])
+                cum_before = sum(seg_lens[:best_k])
+                seg_l = seg_lens[best_k]
+                # Keep label center slightly clear of arrowhead on final segment when short
+                frac_in_seg = 0.46 if (best_k == len(seg_lens) - 1 and len(seg_lens) == 1 and end_arrow != "none") else 0.50
+                lpos = round(max(0.08, min(0.92, (cum_before + frac_in_seg * seg_l) / tot_len)), 4)
+                pa, pb = chosen_pts[best_k], chosen_pts[best_k + 1]
+                mx_s = pa[0] + frac_in_seg * (pb[0] - pa[0])
+                my_s = pa[1] + frac_in_seg * (pb[1] - pa[1])
+                est_w, est_h, _, _, _ = estimate_html_text_metrics(label, label_font_size)
+                lw = max(28.0, est_w + 10.0)
+                lh = max(14.0, est_h + 4.0)
+                is_h_seg = abs(pb[0] - pa[0]) >= abs(pb[1] - pa[1])
+                if is_h_seg:
+                    off_cands = [(0.0, -10.0), (0.0, 10.0), (0.0, 0.0)]
+                else:
+                    side_dx = lw * 0.5 + 6.0
+                    off_cands = [(0.0, 0.0), (side_dx, 0.0), (-side_dx, 0.0)]
+                all_avoid = list(obs_boxes) + list(txt_boxes) + [(sx, sy, sw, sh), (dx, dy, dw, dh)]
+                loff = off_cands[-1]
+                for oc in off_cands:
+                    bx0, by0 = mx_s + oc[0] - 0.5 * lw, my_s + oc[1] - 0.5 * lh
+                    bx1, by1 = bx0 + lw, by0 + lh
+                    if bx0 < 1.0 or by0 < 1.0 or bx1 > self.width - 1.0 or by1 > self.height - 1.0:
+                        continue
+                    collides = False
+                    for (ax_b, ay_b, aw_b, ah_b) in all_avoid:
+                        if min(bx1, ax_b + aw_b) - max(bx0, ax_b) > 1.0 and min(by1, ay_b + ah_b) - max(by0, ay_b) > 1.0:
+                            collides = True
+                            break
+                    if not collides:
+                        loff = oc
+                        break
+
+        ox_par, oy_par = (0.0, 0.0)
+        if parent not in ("", "0", "1") and parent in self._cell_boxes:
+            ox_par, oy_par, _, _ = self._resolve_bbox(parent)
+        rel_wps = [(round(wx - ox_par, 3), round(wy - oy_par, 3)) for (wx, wy) in chosen_wps]
+
+        eid = self.add_edge(
+            src_id,
+            dst_id,
+            exit_xy=chosen_ex,
+            entry_xy=chosen_en,
+            waypoints=rel_wps or None,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            dashed=dashed,
+            end_arrow=end_arrow,
+            start_arrow=start_arrow,
+            orthogonal=True,
+            curved=False,
+            rounded=rounded and len(rel_wps) > 0,
+            edge_label=label,
+            label_pos=lpos,
+            label_offset=loff,
+            label_bg=label_bg,
+            label_font_size=label_font_size,
+            label_italic=label_italic,
+            label_color=label_color,
+            end_size=end_size,
+            role=role,
+            cid=cid or self._next_id("oedge"),
+            parent=parent,
+        )
+        self.cells[-1].attrib["style"] += "semanticKind=orthogonal_edge;"
+        return eid
+
+    def add_uniform_arc_edge(
+        self,
+        src_id: str,
+        dst_id: str,
+        label: str = "",
+        *,
+        curvature: float = 0.22,
+        side: str = "auto",
+        stroke: str = "#1F2937",
+        stroke_width: float = 0.95,
+        dashed: bool = False,
+        end_arrow: str = "block",
+        end_size: float = 4.5,
+        label_font_size: float = 9.5,
+        label_bg: str = "#FFFFFF",
+        exit_xy: Optional[Tuple[float, float]] = None,
+        entry_xy: Optional[Tuple[float, float]] = None,
+        cid: Optional[str] = None,
+        parent: str = "1",
+        start_arrow: str = "none",
+        label_color: Optional[str] = None,
+        label_italic: bool = False,
+        role: str = "",
+    ) -> str:
+        """
+        v19 Law 23 Priority 3 Fallback — Single Uniform-Curvature Arc Connector:
+        Emits a single circular arc (`SVG A R R ...`) or single symmetric quadratic Bezier (`Q`)
+        whose signed curvature kappa(s) has strictly constant sign and smooth unimodal profile
+        across the entire span (ZERO inflection points, ZERO S-bends, ZERO B-waist pinches),
+        placing `label` cleanly outside the apex with an opaque `label_bg` halo.
+        """
+        st_map = self._cell_style_map()
+        sx, sy, sw, sh = self._resolve_bbox(src_id)
+        dx, dy, dw, dh = self._resolve_bbox(dst_id)
+        obs_boxes, txt_boxes = self._collect_routing_obstacles(src_id, dst_id, st_map)
+        side_norm = (side or "auto").strip().lower()
+        valid_sides = ("auto", "top", "bottom", "left", "right", "cw", "ccw")
+        if side_norm not in valid_sides:
+            raise ValueError(f"Unsupported arc side {side!r}; expected one of {valid_sides}")
+
+        if src_id == dst_id:
+            eff_side = "top" if side_norm in ("auto", "ccw", "cw") else side_norm
+            if exit_xy is not None and entry_xy is not None:
+                ex_p, en_p = exit_xy, entry_xy
+            elif eff_side == "bottom":
+                ex_p, en_p = (0.68, 1.0), (0.32, 1.0)
+            elif eff_side == "right":
+                ex_p, en_p = (1.0, 0.32), (1.0, 0.68)
+            elif eff_side == "left":
+                ex_p, en_p = (0.0, 0.68), (0.0, 0.32)
+            else:  # "top"
+                ex_p, en_p = (0.32, 0.0), (0.68, 0.0)
+            p0 = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+            p1 = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+            chord_dx, chord_dy = p1[0] - p0[0], p1[1] - p0[1]
+            chord_d = max(6.0, math.hypot(chord_dx, chord_dy))
+            # Outward direction for the self-loop ports defined above corresponds to sgn = -1
+            n_base = (-chord_dy / chord_d, chord_dx / chord_d)
+            want_vec = {
+                "top": (0.0, -1.0), "bottom": (0.0, 1.0),
+                "left": (-1.0, 0.0), "right": (1.0, 0.0),
+            }.get(eff_side, (0.0, -1.0))
+            sgn_n = 1.0 if (n_base[0] * want_vec[0] + n_base[1] * want_vec[1]) >= 0.0 else -1.0
+            sag_h = max(16.0, abs(float(curvature)) * max(chord_d * 2.6, 72.0))
+            use_circular = True
+        else:
+            scx, scy = sx + 0.5 * sw, sy + 0.5 * sh
+            dcx, dcy = dx + 0.5 * dw, dy + 0.5 * dh
+            if exit_xy is not None and entry_xy is not None:
+                ex_p, en_p = exit_xy, entry_xy
+            elif side_norm in ("top", "bottom") and abs(dcx - scx) >= 8.0:
+                ex_p = exit_xy or (0.5, 0.0 if side_norm == "top" else 1.0)
+                en_p = entry_xy or (0.5, 0.0 if side_norm == "top" else 1.0)
+            elif side_norm in ("left", "right") and abs(dcy - scy) >= 8.0:
+                ex_p = exit_xy or (0.0 if side_norm == "left" else 1.0, 0.5)
+                en_p = entry_xy or (0.0 if side_norm == "left" else 1.0, 0.5)
+            elif abs(dcx - scx) >= abs(dcy - scy):
+                ex_p = exit_xy or ((1.0, 0.5) if dcx >= scx else (0.0, 0.5))
+                en_p = entry_xy or ((0.0, 0.5) if dcx >= scx else (1.0, 0.5))
+            else:
+                ex_p = exit_xy or ((0.5, 1.0) if dcy >= scy else (0.5, 0.0))
+                en_p = entry_xy or ((0.5, 0.0) if dcy >= scy else (0.5, 1.0))
+
+            p0 = self._cell_anchor_world(src_id, ex_p[0], ex_p[1], st_map)
+            p1 = self._cell_anchor_world(dst_id, en_p[0], en_p[1], st_map)
+            chord_dx, chord_dy = p1[0] - p0[0], p1[1] - p0[1]
+            chord_d = max(1.0, math.hypot(chord_dx, chord_dy))
+            n_base = (-chord_dy / chord_d, chord_dx / chord_d)
+
+            if side_norm in ("top", "bottom", "left", "right"):
+                want_vec = {
+                    "top": (0.0, -1.0), "bottom": (0.0, 1.0),
+                    "left": (-1.0, 0.0), "right": (1.0, 0.0),
+                }[side_norm]
+                sgn_n = 1.0 if (n_base[0] * want_vec[0] + n_base[1] * want_vec[1]) >= 0.0 else -1.0
+            elif side_norm == "cw":
+                sgn_n = 1.0
+            elif side_norm == "ccw":
+                sgn_n = -1.0
+            else:
+                # Auto: bow upward for horizontal spans, rightward for vertical spans (away from canvas edges)
+                if abs(chord_dx) >= abs(chord_dy):
+                    want_vec = (0.0, -1.0 if 0.5 * (p0[1] + p1[1]) >= 40.0 else 1.0)
+                else:
+                    want_vec = (1.0 if 0.5 * (p0[0] + p1[0]) <= self.width - 45.0 else -1.0, 0.0)
+                sgn_n = 1.0 if (n_base[0] * want_vec[0] + n_base[1] * want_vec[1]) >= 0.0 else -1.0
+                if float(curvature) < 0.0:
+                    sgn_n = -sgn_n
+
+            sag_h = max(8.0, abs(float(curvature)) * chord_d)
+            # Expand sagitta if intermediate obstacles sit along the arc path
+            for _ in range(10):
+                use_circ_try = (sag_h <= 0.46 * chord_d)
+                if use_circ_try:
+                    _, try_samps = _circular_arc_path_and_samples(p0, p1, sgn_n * sag_h, n_samples=20)
+                else:
+                    nx_t, ny_t = n_base[0] * sgn_n, n_base[1] * sgn_n
+                    cx_t = 0.5 * (p0[0] + p1[0]) + 2.0 * sag_h * nx_t
+                    cy_t = 0.5 * (p0[1] + p1[1]) + 2.0 * sag_h * ny_t
+                    try_samps = [
+                        (
+                            (1 - t) ** 2 * p0[0] + 2 * (1 - t) * t * cx_t + t ** 2 * p1[0],
+                            (1 - t) ** 2 * p0[1] + 2 * (1 - t) * t * cy_t + t ** 2 * p1[1],
+                        )
+                        for t in [k / 20.0 for k in range(21)]
+                    ]
+                hit = False
+                for k in range(len(try_samps) - 1):
+                    for (obx, oby, obw, obh) in obs_boxes:
+                        if _seg_intersects_box(try_samps[k], try_samps[k + 1], obx, oby, obw, obh, margin=3.0):
+                            hit = True
+                            break
+                    if hit:
+                        break
+                if not hit:
+                    break
+                sag_h += 10.0
+            use_circular = (sag_h <= 0.46 * chord_d)
+
+        nx_out, ny_out = n_base[0] * sgn_n, n_base[1] * sgn_n
+        mx_c, my_c = 0.5 * (p0[0] + p1[0]), 0.5 * (p0[1] + p1[1])
+        ctrl_x = mx_c + 2.0 * sag_h * nx_out
+        ctrl_y = my_c + 2.0 * sag_h * ny_out
+
+        # Place label cleanly outside the apex along outward unit normal (nx_out, ny_out)
+        loff = (0.0, -9.5)
+        if label:
+            est_w, est_h, _, _, _ = estimate_html_text_metrics(label, label_font_size)
+            lw = max(28.0, est_w + 10.0)
+            lh = max(14.0, est_h + 4.0)
+            out_dist = 0.5 * (abs(nx_out) * lw + abs(ny_out) * lh) + 4.5
+            loff = (round(nx_out * out_dist, 2), round(ny_out * out_dist, 2))
+            # Clamp inside canvas margins
+            apex_x, apex_y = mx_c + sag_h * nx_out, my_c + sag_h * ny_out
+            if apex_x + loff[0] - 0.5 * lw < 2.0:
+                loff = (round(2.0 + 0.5 * lw - apex_x, 2), loff[1])
+            elif apex_x + loff[0] + 0.5 * lw > self.width - 2.0:
+                loff = (round(self.width - 2.0 - 0.5 * lw - apex_x, 2), loff[1])
+            if apex_y + loff[1] - 0.5 * lh < 2.0:
+                loff = (loff[0], round(2.0 + 0.5 * lh - apex_y, 2))
+            elif apex_y + loff[1] + 0.5 * lh > self.height - 2.0:
+                loff = (loff[0], round(self.height - 2.0 - 0.5 * lh - apex_y, 2))
+
+        ox_par, oy_par = (0.0, 0.0)
+        if parent not in ("", "0", "1") and parent in self._cell_boxes:
+            ox_par, oy_par, _, _ = self._resolve_bbox(parent)
+        rel_wps = [(round(ctrl_x - ox_par, 3), round(ctrl_y - oy_par, 3))]
+
+        eid = self.add_edge(
+            src_id,
+            dst_id,
+            exit_xy=ex_p,
+            entry_xy=en_p,
+            waypoints=rel_wps,
+            stroke=stroke,
+            stroke_width=stroke_width,
+            dashed=dashed,
+            end_arrow=end_arrow,
+            start_arrow=start_arrow,
+            orthogonal=False,
+            curved=True,
+            rounded=False,
+            edge_label=label,
+            label_pos=0.5,
+            label_offset=loff,
+            label_bg=label_bg,
+            label_font_size=label_font_size,
+            label_italic=label_italic,
+            label_color=label_color,
+            curve_bulge=round(2.0 * sag_h, 2),
+            end_size=end_size,
+            role=role,
+            cid=cid or self._next_id("uarc"),
+            parent=parent,
+        )
+        extra_st = "semanticKind=uniform_arc_edge;"
+        if use_circular:
+            extra_st += f"arcSagitta={round(sgn_n * sag_h, 3):g};"
+        self.cells[-1].attrib["style"] += extra_st
+        return eid
 
     def to_xml_string(self) -> str:
         mxfile = ET.Element("mxfile", {"host": "app.diagrams.net", "type": "device", "compressed": "false"})
@@ -8699,6 +9551,9 @@ def audit_academic_quality(
         "craft_tier": craft_tier,
     }
 
+    # v19 Gates 19 & 20: Strict Connector Geometry (Law 23) & Universal 2D Element Zero-Overlap (Law 24)
+    v19_gates = _audit_v19_edge_and_overlap_gates(pw, ph, cells, by_id)
+
     return {
         "actor_count": total,
         "nested_groups": nested_groups,
@@ -8816,6 +9671,609 @@ def audit_academic_quality(
         "text_crowding_warning": text_crowding_warn,
         "information_overload_warning": information_overload_warn,
         "visual_craft_metrics": visual_craft_metrics,
+        # v19 Gate 19 & Gate 20 metrics & warnings
+        "oblique_edge_count": v19_gates["oblique_edge_count"],
+        "oblique_edges": v19_gates["oblique_edges"],
+        "nonuniform_curve_count": v19_gates["nonuniform_curve_count"],
+        "nonuniform_curves": v19_gates["nonuniform_curves"],
+        "crooked_or_nonuniform_edge_warning": v19_gates["crooked_or_nonuniform_edge_warning"],
+        "text_overlap_count": v19_gates["text_overlap_count"],
+        "text_overlaps": v19_gates["text_overlaps"],
+        "box_overlap_count": v19_gates["box_overlap_count"],
+        "box_overlaps": v19_gates["box_overlaps"],
+        "border_text_collision_count": v19_gates["border_text_collision_count"],
+        "border_text_collisions": v19_gates["border_text_collisions"],
+        "edge_pierce_count": v19_gates["edge_pierce_count"],
+        "edge_pierces": v19_gates["edge_pierces"],
+        "element_overlap_warning": v19_gates["element_overlap_warning"],
+    }
+
+
+def _audit_v19_edge_and_overlap_gates(
+    pw: int,
+    ph: int,
+    cells: Sequence[ParsedCell],
+    by_id: Dict[str, ParsedCell],
+) -> Dict[str, object]:
+    """
+    v19 Gates 19 & 20 Geometric Auditor:
+      - Gate 19 (`crooked_or_nonuniform_edge_warning`):
+          * Flags ANY non-curved polyline segment with BOTH `|dx| > 2.0 px` and `|dy| > 2.0 px`
+            (`oblique_edge_count > 0`, reporting exact edge IDs & coordinates).
+          * Flags ANY curved edge with signed-curvature reversal / S-inflection or B-waist
+            double-peak pinch (`nonuniform_curve_count > 0`).
+      - Gate 20 (`element_overlap_warning`):
+          1. Text-vs-Text tight glyph bounding-box intersection (`text_overlap_count`),
+          2. Unintended sibling/cross-parent Box-vs-Box overlap (`box_overlap_count`, excluding
+             valid parent containers, `add_stacked_module` slabs, and explicit `top_border_pill`
+             frame headers),
+          3. Text/Badge sitting on a container border or lifeline without an opaque fill halo
+             drawn after that border/lifeline (`border_text_collision_count`),
+          4. Edge shaft piercing through an unrelated text box or unrelated sibling module
+             (`edge_pierce_count`).
+    """
+    def _ancestors_set(cid: Optional[str]) -> set:
+        out = set()
+        cur = cid
+        while cur and cur in by_id:
+            out.add(cur)
+            nxt = by_id[cur].parent
+            if nxt in ("", "0", "1") or nxt in out:
+                break
+            cur = nxt
+        return out
+
+    def _stem_root(cid: str) -> str:
+        return re.sub(r"_(bg\d+|pill|title|ico|lbl|group|s\d+|c\d+|act\d+|ll\d+|m\d+|mb\d+|ml\d+|sp\d+|ev|crop|upconv|concat.*|slab\d+|tier\d+|plane\d+)$", "", cid)
+
+    # ---- Assign exact SVG painter's-algorithm Z-order matching `build_master_svg` ----
+    z_of: Dict[str, float] = {}
+    z_seq = 1.0
+    for c in cells:
+        if c.is_vertex and c.style.get("role") == "zone":
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+    for c in cells:
+        if c.is_edge and c.style.get("role") == "divider":
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+    for c in cells:
+        if c.is_vertex and c.style.get("role") not in ("badge", "zone") and c.style.get("overlay") != "1":
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+    for c in cells:
+        if c.is_vertex and c.style.get("semanticKind") == "bridge_banner":
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+    for c in cells:
+        if c.is_edge and c.style.get("role") != "divider":
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+    for c in cells:
+        if (
+            c.is_vertex
+            and (c.style.get("role") == "badge" or c.style.get("overlay") == "1")
+            and c.style.get("semanticKind") != "bridge_banner"
+        ):
+            z_of[c.cid] = z_seq
+            z_seq += 1.0
+
+    # ---- Gate 19: Crooked / Oblique Polyline Segments & Non-Uniform Curved Edges ----
+    oblique_edges: List[Dict[str, object]] = []
+    oblique_edge_ids = set()
+    nonuniform_curves: List[Dict[str, object]] = []
+    edge_samples_cache: Dict[str, List[Tuple[float, float]]] = {}
+
+    for e in cells:
+        if not e.is_edge:
+            continue
+        raw_pts = compute_edge_polyline(e, by_id)
+        if e.style.get("curved") != "1":
+            edge_samples_cache[e.cid] = raw_pts
+            for k in range(len(raw_pts) - 1):
+                dx = raw_pts[k + 1][0] - raw_pts[k][0]
+                dy = raw_pts[k + 1][1] - raw_pts[k][1]
+                if abs(dx) > 2.0 and abs(dy) > 2.0:
+                    oblique_edge_ids.add(e.cid)
+                    oblique_edges.append({
+                        "edge_id": e.cid,
+                        "source": e.source,
+                        "target": e.target,
+                        "segment": k,
+                        "p0": (round(raw_pts[k][0], 2), round(raw_pts[k][1], 2)),
+                        "p1": (round(raw_pts[k + 1][0], 2), round(raw_pts[k + 1][1], 2)),
+                        "dx": round(dx, 2),
+                        "dy": round(dy, 2),
+                    })
+        else:
+            arc_sag = float(e.style["arcSagitta"]) if "arcSagitta" in e.style else None
+            _, samps = _build_edge_path_and_samples(
+                raw_pts, curved=True, rounded=False,
+                curve_bulge=float(e.style.get("curveBulge", "18.0")),
+                samples_per_seg=20, arc_sagitta=arc_sag,
+            )
+            edge_samples_cache[e.cid] = samps
+            sin_dts: List[float] = []
+            kappas: List[float] = []
+            for i in range(1, len(samps) - 1):
+                dx1, dy1 = samps[i][0] - samps[i - 1][0], samps[i][1] - samps[i - 1][1]
+                dx2, dy2 = samps[i + 1][0] - samps[i][0], samps[i + 1][1] - samps[i][1]
+                l1, l2 = math.hypot(dx1, dy1), math.hypot(dx2, dy2)
+                if l1 < 1e-4 or l2 < 1e-4:
+                    continue
+                cross = dx1 * dy2 - dy1 * dx2
+                dot = dx1 * dx2 + dy1 * dy2
+                sin_dt = cross / (l1 * l2)
+                dtheta = math.atan2(cross, dot)
+                ds = 0.5 * (l1 + l2)
+                sin_dts.append(sin_dt)
+                kappas.append(dtheta / max(1e-4, ds))
+
+            has_pos = any(sd > 0.0045 and kp > 1.2e-4 for sd, kp in zip(sin_dts, kappas))
+            has_neg = any(sd < -0.0045 and kp < -1.2e-4 for sd, kp in zip(sin_dts, kappas))
+            reason_c: Optional[str] = None
+            if has_pos and has_neg:
+                reason_c = "curvature_sign_reversal"
+            elif len(kappas) >= 7:
+                abs_k = [abs(v) for v in kappas]
+                sm_k = [
+                    0.25 * abs_k[max(0, idx - 1)] + 0.50 * abs_k[idx] + 0.25 * abs_k[min(len(abs_k) - 1, idx + 1)]
+                    for idx in range(len(abs_k))
+                ]
+                for mid_i in range(2, len(sm_k) - 2):
+                    left_pk = max(sm_k[:mid_i])
+                    right_pk = max(sm_k[mid_i + 1:])
+                    min_pk = min(left_pk, right_pk)
+                    if min_pk >= 0.004 and sm_k[mid_i] < 0.50 * min_pk:
+                        reason_c = "non_unimodal_curvature_pinch"
+                        break
+            if reason_c is not None:
+                nonuniform_curves.append({
+                    "edge_id": e.cid,
+                    "source": e.source,
+                    "target": e.target,
+                    "reason": reason_c,
+                    "p0": (round(raw_pts[0][0], 2), round(raw_pts[0][1], 2)) if raw_pts else None,
+                    "p1": (round(raw_pts[-1][0], 2), round(raw_pts[-1][1], 2)) if raw_pts else None,
+                    "waypoints": [(round(wx, 2), round(wy, 2)) for wx, wy in e.waypoints],
+                })
+
+    oblique_edge_count = len(oblique_edge_ids)
+    nonuniform_curve_count = len(nonuniform_curves)
+    crooked_or_nonuniform_edge_warning = bool(oblique_edge_count > 0 or nonuniform_curve_count > 0)
+
+    # ---- Build Opaque Fill Halos & Tight Text Glyph Bounding Boxes for Gate 20 ----
+    # Each halo: (cid, x0, y0, x1, y1, z_order)
+    opaque_halos: List[Tuple[str, float, float, float, float, float]] = []
+    for c in cells:
+        if not c.is_vertex or c.w <= 0.5 or c.h <= 0.5:
+            continue
+        if c.style.get("extrudeBg") == "1" or "group" in c.style:
+            continue
+        fc_v = c.style.get("fillColor", "none").strip().lower()
+        fop_v = float(c.style.get("fillOpacity", c.style.get("opacity", "100")))
+        if fop_v > 1.0:
+            fop_v /= 100.0
+        if fc_v not in ("", "none", "transparent") and fop_v >= 0.78:
+            opaque_halos.append((c.cid, c.abs_x, c.abs_y, c.abs_x + c.w, c.abs_y + c.h, z_of.get(c.cid, 0.0)))
+
+    # Each text item: dict with id, owner_id, plain, bbox=(x0,y0,x1,y1), z, is_edge_label, is_badge
+    text_items: List[Dict[str, object]] = []
+    for c in cells:
+        if c.is_vertex and c.value and c.style.get("extrudeBg") != "1":
+            if c.style.get("semanticKind") == "sine_pe_node":
+                continue
+            plain = _decode_html_entities(re.sub(r"<[^>]+>", "", c.value)).strip()
+            if not plain:
+                continue
+            x, y, w, h = c.abs_x, c.abs_y, c.w, c.h
+            sh = c.style.get("shape", "")
+            tx, ty, tw, th = x, y, w, h
+            if c.style.get("semanticKind") == "code_snippet":
+                hdr_h = float(c.style.get("headerHeight", "18")) if c.style.get("hasHeader", "1") == "1" else 0.0
+                text_items.append({
+                    "id": c.cid, "owner_id": c.cid, "plain": plain[:32],
+                    "bbox": (x + 5.0, y + hdr_h + 2.0, x + max(10.0, w - 5.0), y + max(hdr_h + 8.0, h - 2.0)),
+                    "z": z_of.get(c.cid, 1.0), "is_edge_label": False, "is_badge": False,
+                })
+                continue
+            if sh == "titledGroup":
+                hh = min(float(c.style.get("headerHeight", "20")), h * 0.45)
+                tx, ty, tw, th = x + 2.0, y, max(4.0, w - 4.0), hh
+            elif sh == "cylinder3":
+                cap = min(float(c.style.get("size", "10.5")), h * 0.28)
+                ty, th = y + cap * 0.9, max(4.0, h - cap * 1.1)
+            elif sh == "borderlessZone":
+                tx, ty, tw, th = x + 3.0, y + 2.0, max(4.0, w - 6.0), min(h, 24.0)
+            elif sh == "cube":
+                d_c = min(float(c.style.get("size", "8.5")), min(w, h) * 0.28)
+                tx, ty, tw, th = x, y + d_c, max(4.0, w - d_c), max(4.0, h - d_c)
+            elif sh == "accentCallout":
+                bw_a = float(c.style.get("barWidth", "3.0"))
+                tx, tw = x + bw_a + 3.0, max(4.0, w - bw_a - 4.0)
+            elif sh == "hexagon":
+                ins = min(float(c.style.get("size", "11")), w * 0.28)
+                tx, tw = x + ins * 0.7, max(4.0, w - ins * 1.4)
+            elif "rhombus" in c.style:
+                tx, tw = x + w * 0.14, max(4.0, w * 0.72)
+
+            lpad_e = float(c.style.get("spacingLeft", c.style.get("textLeftPad", "0")))
+            rpad_e = float(c.style.get("spacingRight", c.style.get("textRightPad", "0")))
+            tpad_e = float(c.style.get("spacingTop", c.style.get("textTopPad", "0")))
+            bpad_e = float(c.style.get("spacingBottom", c.style.get("textBottomPad", "0")))
+            if lpad_e > 0:
+                tx += lpad_e
+                tw = max(2.0, tw - lpad_e)
+            if rpad_e > 0:
+                tw = max(2.0, tw - rpad_e)
+            if tpad_e > 0:
+                ty += tpad_e
+                th = max(2.0, th - tpad_e)
+            if bpad_e > 0:
+                th = max(2.0, th - bpad_e)
+
+            fs = float(c.style.get("fontSize", "9.5"))
+            fst = int(c.style.get("fontStyle", "0"))
+            align = c.style.get("align", "center")
+            valign = c.style.get("verticalAlign", "middle")
+            sp = float(c.style.get("spacing", "2"))
+
+            if c.style.get("horizontal") == "0":
+                fit_r = estimate_text_box_fit(c.value, 1000.0, 1000.0, font_size=fs, bold=(fst & 1) != 0, wrap=False)
+                gw = min(max(4.0, tw + 2.0), max(4.0, float(fit_r["est_h"])))
+                gh = min(max(4.0, th + 6.0), max(4.0, float(fit_r["est_w"])))
+                rcx = tx + tw * 0.5
+                if valign == "bottom":
+                    gy0, gy1 = ty + th - gh, ty + th
+                elif valign == "top":
+                    gy0, gy1 = ty, ty + gh
+                else:
+                    gy0, gy1 = ty + th * 0.5 - gh * 0.5, ty + th * 0.5 + gh * 0.5
+                gx0, gx1 = rcx - gw * 0.5, rcx + gw * 0.5
+            else:
+                do_wrap = ("whiteSpace" in c.style and c.style.get("whiteSpace") == "wrap")
+                fit_t = estimate_text_box_fit(
+                    c.value, tw, th, font_size=fs, bold=(fst & 1) != 0, wrap=do_wrap, spacing_x=2.0 * sp,
+                )
+                gw = min(max(3.0, tw), max(3.0, float(fit_t["est_w"])))
+                gh = min(max(3.0, th + 2.0), max(3.0, float(fit_t["est_h_wrap"])))
+                if align == "left":
+                    gx0 = tx + sp
+                elif align == "right":
+                    gx0 = tx + tw - sp - gw
+                else:
+                    gx0 = tx + (tw - gw) * 0.5
+                gx1 = gx0 + gw
+                if valign == "top":
+                    gy0 = ty + 1.0
+                elif valign == "bottom":
+                    gy0 = ty + th - 1.0 - gh
+                else:
+                    gy0 = ty + (th - gh) * 0.5
+                gy1 = gy0 + gh
+
+            text_items.append({
+                "id": c.cid,
+                "owner_id": c.cid,
+                "plain": plain[:36],
+                "bbox": (gx0, gy0, gx1, gy1),
+                "z": z_of.get(c.cid, 1.0) + 0.05,
+                "is_edge_label": False,
+                "is_badge": (c.style.get("role") == "badge"),
+            })
+
+        elif c.is_edge and c.value:
+            plain_e = _decode_html_entities(re.sub(r"<[^>]+>", "", c.value)).strip()
+            if not plain_e:
+                continue
+            samps_e = edge_samples_cache.get(c.cid) or compute_edge_polyline(c, by_id)
+            lpos = float(c.style.get("labelPos", "0.5"))
+            ox_l = float(c.style.get("labelOffX", "0.0"))
+            oy_l = float(c.style.get("labelOffY", "-9.0"))
+            lx, ly = _point_at_arc_fraction(samps_e, lpos)
+            lx += ox_l
+            ly += oy_l
+            fs_e = float(c.style.get("fontSize", "8.8"))
+            est_w, est_h, _, _, _ = estimate_html_text_metrics(c.value, fs_e)
+            lw_bg = max(28.0, est_w + 10.0)
+            lh_bg = max(14.0, est_h + 4.0)
+            z_e = z_of.get(c.cid, 1.0)
+            lbg_e = c.style.get("labelBackgroundColor", "none").strip().lower()
+            if lbg_e not in ("", "none", "transparent"):
+                opaque_halos.append((
+                    f"{c.cid}#lbl_bg",
+                    lx - lw_bg * 0.5, ly - lh_bg * 0.5, lx + lw_bg * 0.5, ly + lh_bg * 0.5,
+                    z_e + 0.4,
+                ))
+            fit_e = estimate_text_box_fit(c.value, 1000.0, 1000.0, font_size=fs_e, wrap=False)
+            gw_e = max(3.0, float(fit_e["est_w"]))
+            gh_e = max(3.0, float(fit_e["est_h"]))
+            text_items.append({
+                "id": f"{c.cid}#label",
+                "owner_id": c.cid,
+                "plain": plain_e[:36],
+                "bbox": (lx - gw_e * 0.5, ly - gh_e * 0.5, lx + gw_e * 0.5, ly + gh_e * 0.5),
+                "z": z_e + 0.5,
+                "is_edge_label": True,
+                "is_badge": False,
+            })
+
+    # ---- Gate 20.1: Text-vs-Text Bounding-Box Intersection ----
+    text_overlaps: List[Dict[str, object]] = []
+    for i in range(len(text_items)):
+        ti = text_items[i]
+        ax0, ay0, ax1, ay1 = ti["bbox"]  # type: ignore[misc]
+        for j in range(i + 1, len(text_items)):
+            tj = text_items[j]
+            bx0, by0, bx1, by1 = tj["bbox"]  # type: ignore[misc]
+            ov_x = min(ax1, bx1) - max(ax0, bx0)
+            ov_y = min(ay1, by1) - max(ay0, by0)
+            if ov_x > 1.4 and ov_y > 1.4:
+                text_overlaps.append({
+                    "id_a": ti["id"],
+                    "id_b": tj["id"],
+                    "text_a": ti["plain"],
+                    "text_b": tj["plain"],
+                    "overlap_px": (round(ov_x, 2), round(ov_y, 2)),
+                })
+
+    # ---- Gate 20.2: Unintended Sibling / Cross-Parent Box-vs-Box Overlap ----
+    def _box_encloses(outer: ParsedCell, inner: ParsedCell, tol: float = 2.5) -> bool:
+        return (
+            outer.cid != inner.cid
+            and outer.abs_x <= inner.abs_x + tol
+            and outer.abs_y <= inner.abs_y + tol
+            and (outer.abs_x + outer.w) >= (inner.abs_x + inner.w - tol)
+            and (outer.abs_y + outer.h) >= (inner.abs_y + inner.h - tol)
+            and (inner.w * inner.h) < 0.94 * (outer.w * outer.h)
+        )
+
+    box_cands: List[ParsedCell] = []
+    for c in cells:
+        if not c.is_vertex or c.w <= 1.0 or c.h <= 1.0:
+            continue
+        if "text" in c.style or "group" in c.style or c.style.get("extrudeBg") == "1":
+            continue
+        if c.style.get("shape") in ("image", "curlyBracket", "zoomWedge"):
+            continue
+        if c.style.get("role") in ("badge", "subcaption", "divider") or c.style.get("overlay") == "1":
+            continue
+        fc_b = c.style.get("fillColor", "none").strip().lower()
+        sc_b = c.style.get("strokeColor", "none").strip().lower()
+        if fc_b in ("", "none") and sc_b in ("", "none"):
+            continue
+        box_cands.append(c)
+
+    box_overlaps: List[Dict[str, object]] = []
+    for i in range(len(box_cands)):
+        a = box_cands[i]
+        anc_a = _ancestors_set(a.cid)
+        sem_a = a.style.get("semanticKind", "")
+        stem_a = _stem_root(a.cid)
+        for j in range(i + 1, len(box_cands)):
+            b = box_cands[j]
+            ov_x = min(a.abs_x + a.w, b.abs_x + b.w) - max(a.abs_x, b.abs_x)
+            ov_y = min(a.abs_y + a.h, b.abs_y + b.h) - max(a.abs_y, b.abs_y)
+            if ov_x <= 2.0 or ov_y <= 2.0:
+                continue
+            anc_b = _ancestors_set(b.cid)
+            if a.cid in anc_b or b.cid in anc_a:
+                continue
+            if _box_encloses(a, b) or _box_encloses(b, a):
+                continue
+            sem_b = b.style.get("semanticKind", "")
+            # Exclude add_stacked_module / add_stacked_card_deck / add_stacked_cards slabs
+            if (
+                a.style.get("stackBg") == "1" or b.style.get("stackBg") == "1"
+                or a.style.get("deckBg") == "1" or b.style.get("deckBg") == "1"
+            ) and (a.parent == b.parent or stem_a == _stem_root(b.cid)):
+                continue
+            # Exclude explicit top_border_pill frame headers & bridge_banners
+            if (
+                a.cid == f"{b.cid}_pill" or b.cid == f"{a.cid}_pill"
+                or sem_a == "bridge_banner" or sem_b == "bridge_banner"
+            ):
+                continue
+            # Exclude co-generated 2.5D isometric stack/pyramid tiers & U-Net crop overlays
+            if stem_a == _stem_root(b.cid) and (
+                sem_a in ("isometric_plane", "isometric_tier", "unet_crop", "unet_slab")
+                or sem_b in ("isometric_plane", "isometric_tier", "unet_crop", "unet_slab")
+                or a.style.get("role") == "decor" or b.style.get("role") == "decor"
+            ):
+                continue
+            box_overlaps.append({
+                "id_a": a.cid,
+                "id_b": b.cid,
+                "overlap_px": (round(ov_x, 2), round(ov_y, 2)),
+            })
+
+    # ---- Gate 20.3: Text/Badge Sitting on Container Border or Lifeline Without Opaque Halo ----
+    # Each border/lifeline segment: (p0, p1, owner_cid, z_order, kind)
+    border_segs: List[Tuple[Tuple[float, float], Tuple[float, float], str, float, str]] = []
+    for c in cells:
+        if c.is_vertex and c.w > 2.0 and c.h > 2.0 and "text" not in c.style and "group" not in c.style:
+            sc_v = c.style.get("strokeColor", "none").strip().lower()
+            try:
+                sw_v = float(c.style.get("strokeWidth", "1.0"))
+            except ValueError:
+                sw_v = 1.0
+            if sc_v not in ("", "none") and sw_v > 0.05 and c.style.get("shape") not in ("image", "curlyBracket", "zoomWedge"):
+                x0, y0, x1, y1 = c.abs_x, c.abs_y, c.abs_x + c.w, c.abs_y + c.h
+                zc = z_of.get(c.cid, 0.0)
+                bkind = "container_border" if c.style.get("role") == "zone" else "box_border"
+                border_segs.extend([
+                    ((x0, y0), (x1, y0), c.cid, zc, bkind),
+                    ((x1, y0), (x1, y1), c.cid, zc, bkind),
+                    ((x1, y1), (x0, y1), c.cid, zc, bkind),
+                    ((x0, y1), (x0, y0), c.cid, zc, bkind),
+                ])
+                if c.style.get("shape") == "titledGroup":
+                    hh = min(float(c.style.get("headerHeight", "20")), c.h * 0.45)
+                    border_segs.append(((x0, y0 + hh), (x1, y0 + hh), c.cid, zc, "container_border"))
+        elif c.is_edge and c.style.get("role") == "divider":
+            d_pts = edge_samples_cache.get(c.cid) or compute_edge_polyline(c, by_id)
+            zd = z_of.get(c.cid, 0.0)
+            for k in range(len(d_pts) - 1):
+                border_segs.append((d_pts[k], d_pts[k + 1], c.cid, zd, "lifeline_or_divider"))
+
+    def _is_occluded_by_halo(
+        rx0: float, ry0: float, rx1: float, ry1: float, z_line: float, z_top: float,
+    ) -> bool:
+        for (_hid, hx0, hy0, hx1, hy1, hz) in opaque_halos:
+            if z_line < hz <= z_top:
+                if hx0 <= rx0 + 1.0 and hy0 <= ry0 + 1.0 and hx1 >= rx1 - 1.0 and hy1 >= ry1 - 1.0:
+                    return True
+        return False
+
+    border_text_collisions: List[Dict[str, object]] = []
+    seen_bt_pairs = set()
+    for ti in text_items:
+        tx0, ty0, tx1, ty1 = ti["bbox"]  # type: ignore[misc]
+        ix_pad = min(1.2, 0.15 * max(0.0, tx1 - tx0))
+        iy_pad = min(1.5, 0.22 * max(0.0, ty1 - ty0))
+        cx0, cy0, cx1, cy1 = tx0 + ix_pad, ty0 + iy_pad, tx1 - ix_pad, ty1 - iy_pad
+        if cx1 <= cx0 or cy1 <= cy0:
+            continue
+        tz = float(ti["z"])  # type: ignore[arg-type]
+        owner_t = str(ti["owner_id"])
+        for (bp0, bp1, b_owner, bz, bkind) in border_segs:
+            if b_owner == owner_t or (b_owner, str(ti["id"])) in seen_bt_pairs:
+                continue
+            if _seg_intersects_box(bp0, bp1, cx0, cy0, cx1 - cx0, cy1 - cy0, margin=0.0):
+                # If border is drawn AFTER text (bz > tz), it directly slices over the text!
+                # If border is drawn BEFORE text (bz < tz), check for an intervening opaque halo.
+                if bz < tz and _is_occluded_by_halo(cx0, cy0, cx1, cy1, bz, tz):
+                    continue
+                seen_bt_pairs.add((b_owner, str(ti["id"])))
+                border_text_collisions.append({
+                    "text_id": ti["id"],
+                    "text": ti["plain"],
+                    "border_id": b_owner,
+                    "kind": bkind,
+                })
+
+    # Also check badges (`role == "badge"`) without opaque fill sitting on borders/lifelines
+    for c in cells:
+        if c.is_vertex and c.style.get("role") == "badge" and c.style.get("shape") != "image":
+            fc_bdg = c.style.get("fillColor", "none").strip().lower()
+            if fc_bdg in ("", "none", "transparent"):
+                bx0, by0, bx1, by1 = c.abs_x + 1.5, c.abs_y + 1.5, c.abs_x + c.w - 1.5, c.abs_y + c.h - 1.5
+                if bx1 <= bx0 or by1 <= by0:
+                    continue
+                for (bp0, bp1, b_owner, _bz, bkind) in border_segs:
+                    if b_owner != c.cid and _stem_root(b_owner) != _stem_root(c.cid) and (b_owner, c.cid) not in seen_bt_pairs:
+                        if _seg_intersects_box(bp0, bp1, bx0, by0, bx1 - bx0, by1 - by0, margin=0.0):
+                            seen_bt_pairs.add((b_owner, c.cid))
+                            border_text_collisions.append({
+                                "text_id": c.cid,
+                                "text": c.value or "badge",
+                                "border_id": b_owner,
+                                "kind": f"unhaloed_badge_on_{bkind}",
+                            })
+
+    # ---- Gate 20.4: Edge Shaft Piercing Unrelated Text Box or Unrelated Sibling Module ----
+    module_targets = [
+        c for c in box_cands
+        if c.style.get("role") not in ("decor", "badge", "zone", "subcaption")
+        and c.style.get("stackBg") != "1"
+        and c.style.get("deckBg") != "1"
+    ]
+    edge_pierces: List[Dict[str, object]] = []
+    seen_pierces = set()
+
+    for e in cells:
+        if not e.is_edge or e.style.get("role") == "divider":
+            continue
+        pts_e = edge_samples_cache.get(e.cid) or compute_edge_polyline(e, by_id)
+        if len(pts_e) < 2:
+            continue
+        ez = z_of.get(e.cid, 1.0)
+        skip_mod_ids = _ancestors_set(e.source) | _ancestors_set(e.target)
+        src_stem = _stem_root(e.source) if e.source else ""
+        tgt_stem = _stem_root(e.target) if e.target else ""
+
+        # 4A: Edge shaft vs unrelated sibling module
+        if not (e.style.get("endArrow", "block") == "none" and e.style.get("startArrow", "none") == "none" and e.style.get("role") == "decor"):
+            for k in range(len(pts_e) - 1):
+                for mcell in module_targets:
+                    if mcell.cid in skip_mod_ids or (e.cid, mcell.cid) in seen_pierces:
+                        continue
+                    m_stem = _stem_root(mcell.cid)
+                    if (src_stem and m_stem == src_stem) or (tgt_stem and m_stem == tgt_stem):
+                        continue
+                    # Ignore enclosing containers wrapping either endpoint
+                    if (
+                        mcell.abs_x <= pts_e[0][0] <= mcell.abs_x + mcell.w
+                        and mcell.abs_y <= pts_e[0][1] <= mcell.abs_y + mcell.h
+                    ) or (
+                        mcell.abs_x <= pts_e[-1][0] <= mcell.abs_x + mcell.w
+                        and mcell.abs_y <= pts_e[-1][1] <= mcell.abs_y + mcell.h
+                    ):
+                        continue
+                    if _seg_intersects_box(pts_e[k], pts_e[k + 1], mcell.abs_x, mcell.abs_y, mcell.w, mcell.h, margin=1.8):
+                        seen_pierces.add((e.cid, mcell.cid))
+                        edge_pierces.append({
+                            "edge_id": e.cid,
+                            "target_id": mcell.cid,
+                            "kind": "module_pierce",
+                            "segment": k,
+                        })
+
+        # 4B: Edge shaft vs unrelated text box (or own un-haloed inline edge label)
+        for ti in text_items:
+            t_owner = str(ti["owner_id"])
+            if t_owner in (e.source, e.target):
+                continue
+            tid_s = str(ti["id"])
+            if (e.cid, tid_s) in seen_pierces:
+                continue
+            tx0, ty0, tx1, ty1 = ti["bbox"]  # type: ignore[misc]
+            ix_p = min(1.0, 0.14 * max(0.0, tx1 - tx0))
+            iy_p = min(1.3, 0.20 * max(0.0, ty1 - ty0))
+            cx0, cy0, cx1, cy1 = tx0 + ix_p, ty0 + iy_p, tx1 - ix_p, ty1 - iy_p
+            if cx1 <= cx0 or cy1 <= cy0:
+                continue
+            tz = float(ti["z"])  # type: ignore[arg-type]
+            for k in range(len(pts_e) - 1):
+                if _seg_intersects_box(pts_e[k], pts_e[k + 1], cx0, cy0, cx1 - cx0, cy1 - cy0, margin=0.0):
+                    if tz > ez and _is_occluded_by_halo(cx0, cy0, cx1, cy1, ez, tz):
+                        continue
+                    seen_pierces.add((e.cid, tid_s))
+                    edge_pierces.append({
+                        "edge_id": e.cid,
+                        "target_id": tid_s,
+                        "text": ti["plain"],
+                        "kind": "text_pierce",
+                        "segment": k,
+                    })
+                    break
+
+    text_overlap_count = len(text_overlaps)
+    box_overlap_count = len(box_overlaps)
+    border_text_collision_count = len(border_text_collisions)
+    edge_pierce_count = len(edge_pierces)
+    element_overlap_warning = bool(
+        text_overlap_count > 0
+        or box_overlap_count > 0
+        or border_text_collision_count > 0
+        or edge_pierce_count > 0
+    )
+
+    return {
+        "oblique_edge_count": oblique_edge_count,
+        "oblique_edges": oblique_edges,
+        "nonuniform_curve_count": nonuniform_curve_count,
+        "nonuniform_curves": nonuniform_curves,
+        "crooked_or_nonuniform_edge_warning": crooked_or_nonuniform_edge_warning,
+        "text_overlap_count": text_overlap_count,
+        "text_overlaps": text_overlaps,
+        "box_overlap_count": box_overlap_count,
+        "box_overlaps": box_overlaps,
+        "border_text_collision_count": border_text_collision_count,
+        "border_text_collisions": border_text_collisions,
+        "edge_pierce_count": edge_pierce_count,
+        "edge_pierces": edge_pierces,
+        "element_overlap_warning": element_overlap_warning,
     }
 
 
@@ -8833,27 +10291,28 @@ def audit_shape_diversity(path: Path, figure_genre: str = "systems_arch") -> Dic
     }
 
 
-def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]:
-    x, y, w, h = cell.abs_x, cell.abs_y, cell.w, cell.h
-    sh = cell.style.get("shape", "")
-    sem = cell.style.get("semanticKind", "")
+def _shape_anchor_for_rect_and_style(
+    x: float, y: float, w: float, h: float, st: Mapping[str, str], fx: float, fy: float,
+) -> Tuple[float, float]:
+    sh = st.get("shape", "")
+    sem = st.get("semanticKind", "")
     px, py = x + fx * w, y + fy * h
     if sem in ("stacked", "stacked_module") and abs(fx - 1.0) < 1e-6:
-        px += float(cell.style.get("stackDx", "0"))
+        px += float(st.get("stackDx", "0"))
     if sem == "stacked_module" and abs(fy) < 1e-6:
-        py -= float(cell.style.get("stackDy", "0"))
+        py -= float(st.get("stackDy", "0"))
     elif sem == "stacked_card_deck":
         if abs(fx - 1.0) < 1e-6:
-            px += float(cell.style.get("stackDx", "0"))
+            px += float(st.get("stackDx", "0"))
         elif abs(fx) < 1e-6:
-            px -= float(cell.style.get("stackDxNeg", "0"))
+            px -= float(st.get("stackDxNeg", "0"))
         if abs(fy - 1.0) < 1e-6:
-            py += float(cell.style.get("stackDy", "0"))
+            py += float(st.get("stackDy", "0"))
         elif abs(fy) < 1e-6:
-            py -= float(cell.style.get("stackDyNeg", "0"))
+            py -= float(st.get("stackDyNeg", "0"))
     elif sem == "tensor_volume":
-        vdx = float(cell.style.get("volDx", "0"))
-        vdy = float(cell.style.get("volDy", "0"))
+        vdx = float(st.get("volDx", "0"))
+        vdy = float(st.get("volDy", "0"))
         if abs(fx - 1.0) < 1e-6 and vdx > 0.0:
             px += vdx
         elif abs(fx) < 1e-6 and vdx < 0.0:
@@ -8864,17 +10323,17 @@ def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]
             py += vdy
     elif sh == "parallelogram":
         max_sk = w * 0.42 if sem == "isometric_plane" else w * 0.25
-        sk = min(float(cell.style.get("size", "10")), max_sk)
+        sk = min(float(st.get("size", "10")), max_sk)
         if abs(fx) < 1e-6:
             px = x + sk * (1.0 - fy)
         elif abs(fx - 1.0) < 1e-6:
             px = x + w - sk * fy
     elif sh == "trapezoid":
-        tdir = cell.style.get("trapezoidDir", cell.style.get("trapDir", ""))
+        tdir = st.get("trapezoidDir", st.get("trapDir", ""))
         if not tdir:
-            tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(cell.style.get("direction", "south"), "right")
-        taper_s = cell.style.get("trapezoidTaper")
-        ins = float(cell.style.get("size", "10"))
+            tdir = {"south": "right", "north": "left", "west": "down", "east": "up"}.get(st.get("direction", "south"), "right")
+        taper_s = st.get("trapezoidTaper")
+        ins = float(st.get("size", "10"))
         if tdir in ("right", "left"):
             dy = max(0.0, min(0.45, float(taper_s))) * h if taper_s is not None else min(ins, h * 0.28)
             if tdir == "right":
@@ -8910,6 +10369,69 @@ def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]
     return (px, py)
 
 
+def _shape_anchor(cell: ParsedCell, fx: float, fy: float) -> Tuple[float, float]:
+    return _shape_anchor_for_rect_and_style(cell.abs_x, cell.abs_y, cell.w, cell.h, cell.style, fx, fy)
+
+
+def _port_axis_dir(fx: float, fy: float, p_from: Tuple[float, float], p_to: Tuple[float, float]) -> str:
+    """Infer cardinal port direction ('h' or 'v') even when (fx, fy) is off-axis."""
+    d_lr = min(abs(fx), abs(1.0 - fx))
+    d_tb = min(abs(fy), abs(1.0 - fy))
+    if d_lr + 1e-6 < d_tb:
+        return "h"
+    if d_tb + 1e-6 < d_lr:
+        return "v"
+    return "h" if abs(p_to[0] - p_from[0]) >= abs(p_to[1] - p_from[1]) else "v"
+
+
+def _orthogonalize_point_chain(
+    pts: Sequence[Tuple[float, float]], exit_dir: str = "h", entry_dir: str = "h",
+) -> List[Tuple[float, float]]:
+    """Guarantee 100% strict 90-degree Manhattan segments (|dx|==0 or |dy|==0 on every segment)."""
+    if len(pts) < 2:
+        return list(pts)
+    if len(pts) == 2:
+        (x0, y0), (x1, y1) = pts[0], pts[1]
+        if abs(x0 - x1) <= 1e-4 or abs(y0 - y1) <= 1e-4:
+            return [(x0, y0), (x1, y1)]
+        if exit_dir == "h" and entry_dir == "v":
+            return [(x0, y0), (x1, y0), (x1, y1)]
+        if exit_dir == "v" and entry_dir == "h":
+            return [(x0, y0), (x0, y1), (x1, y1)]
+        if exit_dir == "v" and entry_dir == "v":
+            my = 0.5 * (y0 + y1)
+            return [(x0, y0), (x0, my), (x1, my), (x1, y1)]
+        mx = 0.5 * (x0 + x1)
+        return [(x0, y0), (mx, y0), (mx, y1), (x1, y1)]
+
+    out: List[Tuple[float, float]] = [pts[0]]
+    cur_dir = exit_dir
+    for idx in range(1, len(pts)):
+        ax, ay = out[-1]
+        bx, by = pts[idx]
+        if abs(bx - ax) > 1e-4 and abs(by - ay) > 1e-4:
+            if idx == len(pts) - 1:
+                if entry_dir == "v":
+                    out.append((bx, ay))
+                else:
+                    out.append((ax, by))
+            elif cur_dir == "h":
+                out.append((bx, ay))
+                cur_dir = "v"
+            else:
+                out.append((ax, by))
+                cur_dir = "h"
+        else:
+            cur_dir = "v" if abs(bx - ax) <= 1e-4 else "h"
+        out.append((bx, by))
+    # Deduplicate near-identical consecutive vertices
+    dedup: List[Tuple[float, float]] = [out[0]]
+    for pt in out[1:]:
+        if math.hypot(pt[0] - dedup[-1][0], pt[1] - dedup[-1][1]) > 1e-4:
+            dedup.append(pt)
+    return dedup if len(dedup) >= 2 else [pts[0], pts[-1]]
+
+
 def compute_edge_polyline(edge: ParsedCell, by_id: Dict[str, ParsedCell]) -> List[Tuple[float, float]]:
     ox, oy = (by_id[edge.parent].abs_x, by_id[edge.parent].abs_y) if edge.parent not in ("", "0", "1") else (0.0, 0.0)
     if edge.source is not None:
@@ -8918,6 +10440,7 @@ def compute_edge_polyline(edge: ParsedCell, by_id: Dict[str, ParsedCell]) -> Lis
         p0 = _shape_anchor(s, ex, ey)
     else:
         assert edge.src_pt is not None, f"Free edge {edge.cid} missing sourcePoint"
+        ex, ey = 0.5, 0.5
         p0 = (ox + edge.src_pt[0], oy + edge.src_pt[1])
 
     if edge.target is not None:
@@ -8926,19 +10449,16 @@ def compute_edge_polyline(edge: ParsedCell, by_id: Dict[str, ParsedCell]) -> Lis
         p1 = _shape_anchor(t, nx, ny)
     else:
         assert edge.tgt_pt is not None, f"Free edge {edge.cid} missing targetPoint"
+        nx, ny = 0.5, 0.5
         p1 = (ox + edge.tgt_pt[0], oy + edge.tgt_pt[1])
 
     pts = [p0] + [(ox + wx, oy + wy) for wx, wy in edge.waypoints] + [p1]
-    if edge.style.get("edgeStyle") == "orthogonalEdgeStyle" and len(pts) == 2:
-        (x0, y0), (x1, y1) = p0, p1
-        if abs(x0 - x1) > 1.0 and abs(y0 - y1) > 1.0:
-            ey = float(edge.style.get("exitY", "0.5"))
-            if ey in (0.0, 1.0):
-                my = (y0 + y1) / 2.0
-                pts = [(x0, y0), (x0, my), (x1, my), (x1, y1)]
-            else:
-                mx = (x0 + x1) / 2.0
-                pts = [(x0, y0), (mx, y0), (mx, y1), (x1, y1)]
+    if edge.style.get("edgeStyle") == "orthogonalEdgeStyle" and edge.style.get("curved") != "1":
+        ex_dir = _port_axis_dir(ex, ey, p0, p1) if edge.source is not None else (
+            "h" if abs(p1[0] - p0[0]) >= abs(p1[1] - p0[1]) else "v"
+        )
+        en_dir = _port_axis_dir(nx, ny, p1, p0) if edge.target is not None else ex_dir
+        pts = _orthogonalize_point_chain(pts, exit_dir=ex_dir, entry_dir=en_dir)
     return pts
 
 
@@ -9044,9 +10564,11 @@ def validate_drawio(path: Path) -> List[str]:
             continue
         raw_pts = compute_edge_polyline(e, by_id)
         if e.style.get("curved") == "1":
+            arc_sag = float(e.style["arcSagitta"]) if "arcSagitta" in e.style else None
             _, pts = _build_edge_path_and_samples(
                 raw_pts, curved=True, rounded=False,
-                curve_bulge=float(e.style.get("curveBulge", "18.0")), samples_per_seg=8,
+                curve_bulge=float(e.style.get("curveBulge", "18.0")),
+                samples_per_seg=10, arc_sagitta=arc_sag,
             )
         else:
             pts = raw_pts
@@ -9084,12 +10606,64 @@ def _rounded_polyline_path(pts: Sequence[Tuple[float, float]], radius: float = 5
     return " ".join(out)
 
 
+def _circular_arc_path_and_samples(
+    p0: Tuple[float, float],
+    p1: Tuple[float, float],
+    signed_sagitta: float,
+    n_samples: int = 24,
+) -> Tuple[str, List[Tuple[float, float]]]:
+    """Single circular arc (`SVG A R R ...`) with identically constant signed curvature."""
+    x0, y0 = p0
+    x1, y1 = p1
+    dx, dy = x1 - x0, y1 - y0
+    d = math.hypot(dx, dy)
+    h = abs(float(signed_sagitta))
+    if d < 1e-3 or h < 0.25:
+        return f"M {x0:.2f} {y0:.2f} L {x1:.2f} {y1:.2f}", [p0, p1]
+    sgn = 1.0 if signed_sagitta >= 0.0 else -1.0
+    nx, ny = (-dy / d) * sgn, (dx / d) * sgn
+    mx, my = 0.5 * (x0 + x1), 0.5 * (y0 + y1)
+    # Circle through p0, apex = M + h*(nx, ny), p1 has radius R = d^2/(8h) + h/2
+    r = (d * d) / (8.0 * h) + 0.5 * h
+    # Circle center lies at M + (h - R)*(nx, ny)
+    cx = mx + (h - r) * nx
+    cy = my + (h - r) * ny
+    large_arc = 1 if h > 0.5 * d else 0
+    th0 = math.atan2(y0 - cy, x0 - cx)
+    th1 = math.atan2(y1 - cy, x1 - cx)
+    th_mid = math.atan2((my + h * ny) - cy, (mx + h * nx) - cx)
+
+    def _norm_delta(a_to: float, a_from: float) -> float:
+        dd = (a_to - a_from) % (2.0 * math.pi)
+        return dd - 2.0 * math.pi if dd > math.pi else dd
+
+    d1 = _norm_delta(th_mid, th0)
+    d2 = _norm_delta(th1, th_mid)
+    if d1 * d2 < 0:
+        if abs(d1) >= abs(d2):
+            d2 = d2 + (2.0 * math.pi if d1 > 0 else -2.0 * math.pi)
+        else:
+            d1 = d1 + (2.0 * math.pi if d2 > 0 else -2.0 * math.pi)
+    tot_ang = d1 + d2
+    sweep_flag = 1 if tot_ang > 0.0 else 0
+    path_d = f"M {x0:.2f} {y0:.2f} A {r:.2f} {r:.2f} 0 {large_arc} {sweep_flag} {x1:.2f} {y1:.2f}"
+    n_s = max(12, int(n_samples))
+    samples: List[Tuple[float, float]] = []
+    for k in range(n_s + 1):
+        ang = th0 + tot_ang * (k / float(n_s))
+        samples.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    samples[0] = (x0, y0)
+    samples[-1] = (x1, y1)
+    return path_d, samples
+
+
 def _build_edge_path_and_samples(
     pts: Sequence[Tuple[float, float]],
     curved: bool = False,
     rounded: bool = True,
     curve_bulge: float = 18.0,
     samples_per_seg: int = 10,
+    arc_sagitta: Optional[float] = None,
 ) -> Tuple[str, List[Tuple[float, float]]]:
     """Build pure-vector SVG path string + sampled polyline points for curved or straight edges."""
     clean: List[Tuple[float, float]] = []
@@ -9103,6 +10677,11 @@ def _build_edge_path_and_samples(
         d = _rounded_polyline_path(clean, radius=5.0 if rounded else 0.0)
         return d, clean
 
+    if arc_sagitta is not None and abs(float(arc_sagitta)) > 0.25:
+        return _circular_arc_path_and_samples(
+            clean[0], clean[-1], float(arc_sagitta), n_samples=max(20, samples_per_seg * 2),
+        )
+
     if len(clean) == 2:
         (x0, y0), (x1, y1) = clean[0], clean[1]
         dx, dy = x1 - x0, y1 - y0
@@ -9110,8 +10689,23 @@ def _build_edge_path_and_samples(
         nx, ny = -dy / dist, dx / dist
         cx, cy = (x0 + x1) / 2.0 + nx * curve_bulge, (y0 + y1) / 2.0 + ny * curve_bulge
         d = f"M {x0:.2f} {y0:.2f} Q {cx:.2f} {cy:.2f} {x1:.2f} {y1:.2f}"
-        n_s = max(8, samples_per_seg * 2)
+        n_s = max(12, samples_per_seg * 2)
         samples: List[Tuple[float, float]] = []
+        for s in range(n_s + 1):
+            t = s / n_s
+            mt = 1.0 - t
+            samples.append((
+                mt * mt * x0 + 2 * mt * t * cx + t * t * x1,
+                mt * mt * y0 + 2 * mt * t * cy + t * t * y1,
+            ))
+        return d, samples
+
+    if len(clean) == 3:
+        # Single control waypoint -> single uniform-curvature quadratic Bezier (0 overshoot, 0 inflection!)
+        (x0, y0), (cx, cy), (x1, y1) = clean[0], clean[1], clean[2]
+        d = f"M {x0:.2f} {y0:.2f} Q {cx:.2f} {cy:.2f} {x1:.2f} {y1:.2f}"
+        n_s = max(16, samples_per_seg * 2)
+        samples = []
         for s in range(n_s + 1):
             t = s / n_s
             mt = 1.0 - t
@@ -9904,8 +11498,10 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
         is_curved = c.style.get("curved") == "1"
         is_rounded = c.style.get("rounded", "1") != "0"
         bulge = float(c.style.get("curveBulge", "18.0"))
+        arc_sag = float(c.style["arcSagitta"]) if "arcSagitta" in c.style else None
         path_d, samples = _build_edge_path_and_samples(
-            pts, curved=is_curved, rounded=is_rounded, curve_bulge=bulge, samples_per_seg=10,
+            pts, curved=is_curved, rounded=is_rounded, curve_bulge=bulge,
+            samples_per_seg=12, arc_sagitta=arc_sag,
         )
         col = c.style.get("strokeColor", PALETTE["stroke"])
         sw = float(c.style.get("strokeWidth", "1.35"))
@@ -9941,7 +11537,7 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             if lbg and lbg != "none":
                 svg_parts.append(
                     f'<rect x="{bx0:.1f}" y="{by0:.1f}" width="{lw:.1f}" height="{lh:.1f}" '
-                    f'rx="3.0" ry="3.0" fill="{lbg}" fill-opacity="0.94" stroke="none"/>'
+                    f'rx="3.0" ry="3.0" fill="{lbg}" fill-opacity="1.0" stroke="none"/>'
                 )
             svg_parts.append(
                 f'<foreignObject x="{bx0:.1f}" y="{by0:.1f}" width="{lw:.1f}" height="{lh:.1f}">'
@@ -9991,9 +11587,11 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
         elif c.is_edge:
             raw_pts = compute_edge_polyline(c, by_id)
             if c.style.get("curved") == "1":
+                arc_sag = float(c.style["arcSagitta"]) if "arcSagitta" in c.style else None
                 _, e_pts = _build_edge_path_and_samples(
                     raw_pts, curved=True, rounded=False,
-                    curve_bulge=float(c.style.get("curveBulge", "18.0")), samples_per_seg=8,
+                    curve_bulge=float(c.style.get("curveBulge", "18.0")),
+                    samples_per_seg=10, arc_sagitta=arc_sag,
                 )
             else:
                 e_pts = raw_pts
@@ -10155,10 +11753,10 @@ def build_icon_gallery_diagram() -> DrawioBuilder:
     """Build a crisp, categorized visual gallery of all Morandi duotone SVG icons (v10)."""
     P = PALETTE
     cols = 6
-    cell_w, cell_h = 152, 54
+    cell_w, cell_h = 176, 54
     gap_x, gap_y = 6, 6
     pad_x = 14
-    W = pad_x * 2 + cols * cell_w + (cols - 1) * gap_x  # 970 px
+    W = pad_x * 2 + cols * cell_w + (cols - 1) * gap_x  # 1114 px
 
     cat_headers = {
         "Hardware & Compute":      (P["blue_mid"],   P["blue_dk"],   "gpu"),
@@ -10207,12 +11805,13 @@ def build_icon_gallery_diagram() -> DrawioBuilder:
             cx = pad_x + 4 + c * (cell_w + gap_x)
             cy = by + 29 + r * (cell_h + gap_y)
             _, _, desc = ICON_CATALOG[nm]
+            t_sz = 8.6 if len(nm) <= 18 else (7.6 if len(nm) <= 23 else 7.0)
             b.add_icon_card(
                 cx, cy, cell_w - 6, cell_h - 4,
                 title=f"<code>{nm}</code>", subtitle=desc,
                 icon=nm, icon_size=26.0, icon_well=False,
                 fill=P["stone_lt"], stroke=P["rule"], stroke_width=0.9,
-                title_size=8.6, subtitle_size=7.6, role="decor",
+                title_size=t_sz, subtitle_size=7.5, role="decor",
             )
     b.add_subcaption(
         10, H - 22, W - 20,
@@ -10361,6 +11960,13 @@ def _run_self_test(
         assert not q["information_overload_warning"], (
             f"Self-test info overload: {q['overload_reasons']} | {q['overload_suggestions']}"
         )
+        assert not q["crooked_or_nonuniform_edge_warning"], (
+            f"Self-test crooked/nonuniform edges: oblique={q['oblique_edges']} curves={q['nonuniform_curves']}"
+        )
+        assert not q["element_overlap_warning"], (
+            f"Self-test element overlaps: text={q['text_overlaps']} box={q['box_overlaps']} "
+            f"border={q['border_text_collisions']} pierce={q['edge_pierces']}"
+        )
         assert res["pdf_images"] == 0, "Self-test raster image detected!"
         _print_export_report("drawio_toolkit self-test", res, has_output=True)
         print("[SELF-TEST] Explicit assertions passed; this is not a visual or native draw.io review.")
@@ -10378,7 +11984,7 @@ def _print_export_report(name: str, info: Dict[str, object], has_output: bool) -
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Validate & export authentic academic-print Draw.io diagrams (v15, 18-Gate).")
+    ap = argparse.ArgumentParser(description="Validate & export authentic academic-print Draw.io diagrams (v19, 20-Gate).")
     ap.add_argument("--validate-and-export", type=Path, help="Path to uncompressed .drawio XML file.")
     ap.add_argument("--png", type=Path, default=None, help="Output path for 2x Retina PNG preview.")
     ap.add_argument("--pdf", type=Path, default=None, help="Output path for 1-page pure-vector PDF.")

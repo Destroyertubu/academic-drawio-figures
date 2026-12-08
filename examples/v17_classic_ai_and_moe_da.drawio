@@ -41,12 +41,10 @@
         <mxCell id="qa_e4" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=1.0;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="qa_add" target="qa_out">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qa_skip" value="x (identity)" style="edgeStyle=none;curved=1;html=1;strokeColor=#254365;strokeWidth=1.15;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;endSize=4.5;rounded=0;curveBulge=18;fontFamily=Helvetica;fontSize=9.5;fontColor=#111111;fontStyle=0;labelBackgroundColor=none;labelPos=0.403;labelOffX=33.5;labelOffY=0;" edge="1" parent="1" source="qa_x" target="qa_add">
+        <mxCell id="qa_skip" value="x (identity)" style="edgeStyle=none;curved=1;html=1;strokeColor=#254365;strokeWidth=1.15;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=1;entryY=0.5;entryDx=0;entryDy=0;endSize=4.5;rounded=0;curveBulge=18;fontFamily=Helvetica;fontSize=9.5;fontColor=#111111;fontStyle=0;labelBackgroundColor=none;labelPos=0.434;labelOffX=33.5;labelOffY=0;" edge="1" parent="1" source="qa_x" target="qa_add">
           <mxGeometry relative="1" as="geometry">
             <Array as="points">
-              <mxPoint x="205.32" y="81.9"/>
-              <mxPoint x="210" y="122.5"/>
-              <mxPoint x="205.32" y="163.1"/>
+              <mxPoint x="317.5" y="122.5"/>
             </Array>
           </mxGeometry>
         </mxCell>
@@ -331,7 +329,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="qc_e2" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.95;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.55;entryDx=0;entryDy=0;" edge="1" parent="1" source="qc_ie" target="qc_mat">
+        <mxCell id="qc_e2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.95;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.568;entryDx=0;entryDy=0;endSize=4.5;semanticKind=orthogonal_edge;" edge="1" parent="1" source="qc_ie" target="qc_mat">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
         <mxCell id="qc_pb" value="(2) Prompt Bank&lt;br/&gt;&lt;span style='font-family:monospace;font-size:9.0px;'&gt;&quot;photo of {cls}&quot;&lt;/span&gt;" style="rounded=0;fillColor=#FFFFFF;strokeColor=#1F2937;strokeWidth=0.85;arcSize=0;whiteSpace=wrap;html=1;shadow=0;fontFamily=Helvetica;fontSize=9.6;fontStyle=0;fontColor=#1F242B;align=center;verticalAlign=middle;spacing=2;" vertex="1" parent="1">
@@ -366,7 +364,7 @@
             </Array>
           </mxGeometry>
         </mxCell>
-        <mxCell id="qc_e4" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#733E2B;strokeWidth=1.15;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.5;entryY=0;entryDx=0;entryDy=0;" edge="1" parent="1" source="qc_zr_s2" target="qc_zo">
+        <mxCell id="qc_e4" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;strokeColor=#733E2B;strokeWidth=1.15;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=0.5;exitY=1;exitDx=0;exitDy=0;entryX=0.625;entryY=0;entryDx=0;entryDy=0;endSize=4.5;semanticKind=orthogonal_edge;" edge="1" parent="1" source="qc_zr_s2" target="qc_zo">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
         <mxCell id="qd_frame" value="" style="rounded=0;arcSize=0;fillColor=#FFFFFF;strokeColor=#CBD5E1;strokeWidth=0.8;shadow=0;role=zone;semanticKind=boundary_frame;borderStyle=solid;titlePos=top_outside;" vertex="1" parent="1">
@@ -411,28 +409,28 @@
         <mxCell id="qd_fan_exp_3" value="E₁₂ Law" style="rounded=1;arcSize=2;semanticKind=moe_slot;fillColor=#FFFFFF;strokeColor=#1F2937;strokeWidth=0.90;whiteSpace=wrap;html=1;shadow=0;fontFamily=Helvetica;fontSize=9.2;fontStyle=1;fontColor=#111111;align=center;verticalAlign=middle;spacing=1;" vertex="1" parent="qd_fan_group">
           <mxGeometry x="192.395" y="128.7" width="62.6053" height="26" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_in_0" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.18;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_0" target="qd_fan_router">
+        <mxCell id="qd_fan_in_0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.18;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_0" target="qd_fan_router">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_in_1" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.393333;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_1" target="qd_fan_router">
+        <mxCell id="qd_fan_in_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.393333;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_1" target="qd_fan_router">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_in_2" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.606667;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_2" target="qd_fan_router">
+        <mxCell id="qd_fan_in_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.606667;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_2" target="qd_fan_router">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_in_3" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.82;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_3" target="qd_fan_router">
+        <mxCell id="qd_fan_in_3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=0.85;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.5;exitDx=0;exitDy=0;entryX=0;entryY=0.82;entryDx=0;entryDy=0;endSize=4;" edge="1" parent="qd_fan_group" source="qd_fan_tok_3" target="qd_fan_router">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_rt_0" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=1.99;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.18;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;endSize=4.612;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_0">
+        <mxCell id="qd_fan_rt_0" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=1.99;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.18;exitDx=0;exitDy=0;entryX=0;entryY=0.3;entryDx=0;entryDy=0;endSize=4.612;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_0">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_rt_1" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=1.94;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.393333;exitDx=0;exitDy=0;entryX=0;entryY=0.433333;entryDx=0;entryDy=0;endSize=4.568;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_1">
+        <mxCell id="qd_fan_rt_1" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=1.94;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.393333;exitDx=0;exitDy=0;entryX=0;entryY=0.433333;entryDx=0;entryDy=0;endSize=4.568;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_1">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_rt_2" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=1.97;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.606667;exitDx=0;exitDy=0;entryX=0;entryY=0.566667;entryDx=0;entryDy=0;endSize=4.59;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_2">
+        <mxCell id="qd_fan_rt_2" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=1.97;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.606667;exitDx=0;exitDy=0;entryX=0;entryY=0.566667;entryDx=0;entryDy=0;endSize=4.59;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_2">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
-        <mxCell id="qd_fan_rt_3" value="" style="edgeStyle=none;rounded=0;html=1;strokeColor=#1F2937;strokeWidth=1.83;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.82;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;endSize=4.48;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_3">
+        <mxCell id="qd_fan_rt_3" value="" style="edgeStyle=orthogonalEdgeStyle;rounded=1;html=1;strokeColor=#1F2937;strokeWidth=1.83;endArrow=block;endFill=1;startArrow=none;startFill=0;exitX=1;exitY=0.82;exitDx=0;exitDy=0;entryX=0;entryY=0.7;entryDx=0;entryDy=0;endSize=4.48;" edge="1" parent="qd_fan_group" source="qd_fan_router" target="qd_fan_exp_3">
           <mxGeometry relative="1" as="geometry"/>
         </mxCell>
         <mxCell id="qd_bef" value="Before ℒ&lt;sub&gt;v&lt;/sub&gt;+ℒ&lt;sub&gt;o&lt;/sub&gt;&lt;br/&gt;&lt;span style='font-size:9.2px;color:#374151;'&gt;High load variance;&lt;br/&gt;collapsed overlapping&lt;br/&gt;token embeddings.&lt;/span&gt;" style="rounded=0;fillColor=#F5F6F8;strokeColor=#1F2937;strokeWidth=0.85;arcSize=0;whiteSpace=wrap;html=1;shadow=0;fontFamily=Helvetica;fontSize=9.8;fontStyle=0;fontColor=#1F242B;align=center;verticalAlign=middle;spacing=2;" vertex="1" parent="1">

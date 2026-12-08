@@ -81,12 +81,12 @@ def build_plate4a_unet_resnet_transformer() -> Dict[str, object]:
     b.add_edge(r_c1, r_c2, edge_label="ReLU", exit_xy=(0.5, 1.0), entry_xy=(0.5, 0.0), stroke="#1F2937", stroke_width=0.95, end_size=4.2, label_font_size=8.6, label_offset=(21.0, 0.0))
     b.add_edge(r_c2, r_op, exit_xy=(0.5, 1.0), entry_xy=(0.5, 0.0), stroke="#1F2937", stroke_width=0.95, end_size=4.2)
     b.add_edge(r_op, r_out, exit_xy=(0.5, 1.0), entry_xy=(0.5, 0.0), stroke="#1F2937", stroke_width=0.95, end_size=4.2)
-    b.add_skip_arc(r_in, r_op, side="right", offset=20, label="x (id.)", stroke=AP["pri_dk"], stroke_width=1.10, curved=True, label_font_size=8.4)
+    b.add_skip_arc(r_in, r_op, side="right", offset=13, label="x (id.)", stroke=AP["pri_dk"], stroke_width=1.10, curved=True, label_font_size=8.2, label_bg="#FFFFFF")
     b.add_text(6, 130, 22, 18, "<b>F(x)</b>", font_size=9.0, font_color="#1F2937", align="center")
     b.add_text(rx1 - 8, 288, 110, 18, "Basic Residual Block", font_size=8.6, font_color="#4B5563", align="center")
 
-    # Right: Bottleneck 3-Layer Block
-    rx2 = 198
+    # Right: Bottleneck 3-Layer Block (compact x=188 so W_s x clears the (a)|(b) divider cleanly!)
+    rx2 = 188
     b_in = b.add_rect(rx2, 40, 94, 26, "256-d Input <b>x</b>", fill="#FFFFFF", stroke="#1F2937", stroke_width=0.95, font_size=9.4, arc_size=0)
     b_c1 = b.add_rect(rx2 - 6, 82, 106, 26, "1×1, 64 (Reduce)", fill="#FFFFFF", stroke="#1F2937", stroke_width=0.95, font_size=8.8, arc_size=0)
     b_c2 = b.add_rect(rx2 - 6, 122, 106, 26, "3×3, 64 (Spatial)", fill="#FFFFFF", stroke="#1F2937", stroke_width=0.95, font_size=8.8, arc_size=0)
@@ -95,7 +95,7 @@ def build_plate4a_unet_resnet_transformer() -> Dict[str, object]:
     b_out = b.add_rect(rx2 - 6, 256, 106, 28, "<b>H(x)</b> 256-d Out", fill=AP["acc_mid"], stroke="#1F2937", stroke_width=0.95, font_size=9.2, arc_size=0)
     for u, v in ((b_in, b_c1), (b_c1, b_c2), (b_c2, b_c3), (b_c3, b_op), (b_op, b_out)):
         b.add_edge(u, v, exit_xy=(0.5, 1.0), entry_xy=(0.5, 0.0), stroke="#1F2937", stroke_width=0.95, end_size=4.2)
-    b.add_skip_arc(b_in, b_op, side="right", offset=20, label="W_s x", dashed=True, stroke=AP["acc_dk"], stroke_width=1.10, curved=True, label_font_size=8.5)
+    b.add_skip_arc(b_in, b_op, side="right", offset=15, label="W_s x", dashed=True, stroke=AP["acc_dk"], stroke_width=1.10, curved=True, label_font_size=8.3, label_bg="#FFFFFF")
     b.add_text(rx2 - 6, 288, 106, 18, "Bottleneck Block", font_size=8.6, font_color="#4B5563", align="center")
 
     # Grounding motivation callout strip beneath ResNet (concise -> zero crowding!)
@@ -132,10 +132,12 @@ def build_plate4a_unet_resnet_transformer() -> Dict[str, object]:
     b.add_edge(dec["out_id"], dec_lin, exit_xy=(0.5, 0.0), entry_xy=(0.5, 1.0), stroke="#1F2937", stroke_width=0.90, end_size=4.0)
 
     enc_out_cx = b._resolve_bbox(enc["out_id"])[0] + 0.5 * b._resolve_bbox(enc["out_id"])[2]
+    dec_k_x = b._cell_anchor_world(dec["cross_k_id"], 0.25, 1.0)[0]
     b.add_edge(
         enc["out_id"], dec["cross_k_id"],
         exit_xy=(0.5, 0.0), entry_xy=(0.25, 1.0),
-        waypoints=[(enc_out_cx, 88), (550, 88), (550, 198), (dec_cx - 24, 198)],
+        waypoints=[(enc_out_cx, 88), (550, 88), (550, 202), (dec_k_x, 202)],
+        orthogonal=True,
         stroke="#1F2937", stroke_width=0.95, end_size=4.2,
     )
 
@@ -151,8 +153,8 @@ def build_plate4a_unet_resnet_transformer() -> Dict[str, object]:
     q_nd = b.add_rect(752, 312, 28, 22, "<b>Q</b>", fill="#FFFFFF", stroke="#4B5563", stroke_width=0.80, font_size=9.0, arc_size=2)
     k_nd = b.add_rect(801, 312, 28, 22, "<b>K</b>", fill="#FFFFFF", stroke="#4B5563", stroke_width=0.80, font_size=9.0, arc_size=2)
     v_nd = b.add_rect(850, 312, 28, 22, "<b>V</b>", fill="#FFFFFF", stroke="#4B5563", stroke_width=0.80, font_size=9.0, arc_size=2)
-    b.add_edge(q_nd, a_mm1, exit_xy=(0.5, 0.0), entry_xy=(0.28, 1.0), stroke="#1F2937", stroke_width=0.85, end_size=4.0)
-    b.add_edge(k_nd, a_mm1, exit_xy=(0.5, 0.0), entry_xy=(0.72, 1.0), stroke="#1F2937", stroke_width=0.85, end_size=4.0)
+    b.add_orthogonal_edge(q_nd, a_mm1, exit_xy=(0.5, 0.0), entry_xy=(0.28, 1.0), channel_pos=296, stroke="#1F2937", stroke_width=0.85, end_size=4.0)
+    b.add_orthogonal_edge(k_nd, a_mm1, exit_xy=(0.5, 0.0), entry_xy=(0.72, 1.0), channel_pos=296, stroke="#1F2937", stroke_width=0.85, end_size=4.0)
     b.add_edge(v_nd, a_mm2, exit_xy=(0.5, 0.0), entry_xy=(1.0, 0.5), waypoints=[(864, 94)], stroke="#1F2937", stroke_width=0.85, end_size=4.0)
 
     # ---------- (c) FULL 5-LEVEL RONNEBERGER U-NET (Authentic Ronneberger Proportions + Right Legend Column!) ----------
@@ -274,14 +276,14 @@ def build_plate4b_clip_and_gradcam() -> Dict[str, object]:
     b.add_clean_section_header(18, 10, 428, "(1) Contrastive pre-training", title_size=11.0, rule="none")
 
     txt_deck = b.add_stacked_card_deck(
-        22, 46, 94, 48, front_label='"Pepper the<br/>aussie pup"', n_cards=3, dx=4, dy=4,
+        22, 40, 94, 48, front_label='"Pepper the<br/>aussie pup"', n_cards=3, dx=4, dy=4,
         fill="#FFFFFF", back_fill="#F5F3F7", stroke="#4B5563", font_size=8.4, font_family="Courier New",
     )
     txt_enc = b.add_trapezoid_encoder(
-        134, 38, 66, 64, label="Text<br/>Encoder", direction="right", taper=0.22,
+        134, 32, 66, 64, label="Text<br/>Encoder", direction="right", taper=0.22,
         fill="#E4D9EC", stroke="#374151", stroke_width=0.90, font_size=9.2,
     )
-    b.add_edge(txt_deck, txt_enc, exit_xy=(1.0, 0.5), entry_xy=(0.0, 0.5), stroke="#4B5563", stroke_width=0.95, end_size=4.2)
+    b.add_orthogonal_edge(txt_deck, txt_enc, stroke="#4B5563", stroke_width=0.95, end_size=4.2)
 
     img_deck = b.add_stacked_card_deck(
         22, 186, 94, 52, front_label="Batch Images<br/>(Cat / Pup)", n_cards=3, dx=4, dy=4,
@@ -291,7 +293,7 @@ def build_plate4b_clip_and_gradcam() -> Dict[str, object]:
         134, 180, 66, 64, label="Image<br/>Encoder", direction="right", taper=0.22,
         fill="#D9EBD7", stroke="#374151", stroke_width=0.90, font_size=9.2,
     )
-    b.add_edge(img_deck, img_enc, exit_xy=(1.0, 0.5), entry_xy=(0.0, 0.5), stroke="#4B5563", stroke_width=0.95, end_size=4.2)
+    b.add_orthogonal_edge(img_deck, img_enc, stroke="#4B5563", stroke_width=0.95, end_size=4.2)
 
     # Horizontal T_1..T_N vector rail + Vertical I_1..I_N vector rail flanking the 5x5 contrastive grid!
     cs = 32
