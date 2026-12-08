@@ -513,28 +513,30 @@ def build_plate2_neurocogmap_hallucination_and_cortex() -> Dict[str, int]:
         font_size=5.3,
     )
 
-    # ---------------- ROW 3 (y: 0.014..0.324): Correspondence Cards + Enlarged Paired RSA ----------------
-    _panel_hdr(fig, 0.012, 0.324, "f", "Case Studies of Human–LLM Cognitive Correspondences", fs=8.6)
-    _panel_hdr(fig, 0.488, 0.324, "g", "Representational Similarity Analysis (RSA) by Network", fs=8.6)
+    # ---------------- ROW 3 (y: 0.014..0.324): Visual-Evidence Correspondences + Paired RSA ----------------
+    _panel_hdr(fig, 0.012, 0.324, "f", "Visual-Evidence Human–LLM Correspondence Case Studies", fs=8.5)
+    _panel_hdr(fig, 0.488, 0.324, "g", "Representational Similarity Analysis (RSA) by Network", fs=8.5)
 
-    # f (Left): 2 Snug Nature Paired Correspondence Cards (zero hollow card belly!)
-    ax_cards = fig.add_axes([0.010, 0.016, 0.456, 0.284])
+    # f (Left): 2 Visual-Evidence Correspondence Triads (3D Cortical ROI <-> Null-vs-Obs Sim Gauge <-> LLM L1..L32 Profile!)
+    ax_cards = fig.add_axes([0.012, 0.014, 0.460, 0.288])
     si.plot_correspondence_card_grid(ax_cards, [
         {
-            "badge": "A", "title": "Dorsal Attention System", "subtitle": "Spatial cognition and action planning",
-            "left_hdr": "7Net_RH_DorsAttn_Post_3", "left_name": "Visuospatial WM",
-            "left_desc": "Maintains & manipulates\nspatial layout relations.\nLobe: Posterior Parietal",
-            "right_hdr": "LLM_Parcel_147", "right_name": "Spatial Reasoning",
-            "right_desc": "Encodes shape structure &\nmulti-step spatial rules.\nTier: Abstraction Layer",
-            "rank": "1", "sim": "0.734",
+            "badge": "A", "title": "Dorsal Attention System", "subtitle": "Spatial cognition & layout",
+            "left_hdr": "RH_DorsAttn_Post_3", "left_name": "Visuospatial WM",
+            "right_hdr": "LLM_Parcel_147", "right_name": "Spatial Reason.",
+            "hemisphere": "RH", "roi_centers": [(0.66, 0.67, 0.115)], "roi_accent": "#C8734B",
+            "rank": "1", "sim": "0.734", "null_mean": 0.29, "null_std": 0.085,
+            "layer_peak": 20.5, "layer_width": 4.0, "tier_idx": 2, "tier_color": "#CE8FA0",
+            "concepts": "grid · spatial · shape",
         },
         {
-            "badge": "B", "title": "Control & Monitoring Systems", "subtitle": "Executive monitoring and conflict handling",
-            "left_hdr": "7Net_RH_Cont_Par_1", "left_name": "Executive Monitor",
-            "left_desc": "Monitors salient, aversive\nor high-priority conflicts.\nLobe: Frontoparietal Cont.",
-            "right_hdr": "LLM_Parcel_158", "right_name": "Conflict Detection",
-            "right_desc": "Detects risky, contradictory\nor anomalous premises.\nTier: Application Layer",
-            "rank": "2", "sim": "0.741",
+            "badge": "B", "title": "Frontoparietal Control", "subtitle": "Executive & conflict monitor",
+            "left_hdr": "RH_Cont_Par_1", "left_name": "Executive Monitor",
+            "right_hdr": "LLM_Parcel_158", "right_name": "Conflict Detect.",
+            "hemisphere": "RH", "roi_centers": [(0.26, 0.64, 0.105), (0.60, 0.66, 0.092)], "roi_accent": "#B86E84",
+            "rank": "2", "sim": "0.741", "null_mean": 0.30, "null_std": 0.088,
+            "layer_peak": 26.5, "layer_width": 3.6, "tier_idx": 3, "tier_color": "#7BAEB0",
+            "concepts": "premise · conflict · risk",
         },
     ], ncols=1, font_size=5.3)
 

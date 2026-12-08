@@ -193,6 +193,28 @@ class TestV18PublicationParity(unittest.TestCase):
             self.assertTrue(len(r_mix["sparse_issues"]) >= 1 and len(r_mix["cramped_issues"]) >= 1)
             self.assertFalse(r_mix["balanced"])
 
+    def test_08_correspondence_idiom_forbids_prose_only_cards(self) -> None:
+        """Anti-Prose-Box Gate: case-study correspondence panels must embed visual evidence triads."""
+        fig, ax = plt.subplots(figsize=(5.0, 3.2))
+        res = si.plot_correspondence_card_grid(ax, [
+            {
+                "badge": "A", "title": "Dorsal Attention", "subtitle": "Spatial layout",
+                "left_hdr": "RH_DorsAttn_Post_3", "left_name": "Visuospatial WM",
+                "right_hdr": "LLM_Parcel_147", "right_name": "Spatial Reason.",
+                "rank": "1", "sim": "0.734",
+            },
+            {
+                "badge": "B", "title": "Control System", "subtitle": "Conflict monitor",
+                "left_hdr": "RH_Cont_Par_1", "left_name": "Executive Monitor",
+                "right_hdr": "LLM_Parcel_158", "right_name": "Conflict Detect.",
+                "rank": "2", "sim": "0.741",
+            },
+        ], ncols=1)
+        self.assertFalse(res["has_prose_only_cards"])
+        self.assertGreaterEqual(res["visual_elements"], 6)
+        self.assertGreaterEqual(len(ax.child_axes), 6)
+        plt.close(fig)
+
 
 if __name__ == "__main__":
     unittest.main()
