@@ -31,10 +31,13 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 EXAMPLES_DIR = SKILL_DIR / "examples"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+if str(EXAMPLES_DIR) not in sys.path:
+    sys.path.insert(0, str(EXAMPLES_DIR))
 
 from palette_themes import EXP_PALETTE, set_paper_theme
 from exp_plot_toolkit import configure_sigmod_rc
 import scientific_idioms as si
+from demo_scientific_idioms import demo_dense_3arm_tsne, demo_moe_routing_dynamics
 
 
 def _draw_routing_score_matrix(ax, font_size: float = 5.1) -> None:
@@ -158,7 +161,9 @@ def build_plate3_moe_oral() -> Dict[str, int]:
     ax_spec = fig.add_axes([0.056, 0.096, 0.288, 0.296])
     # Center-Bottom: 500-Step Training Weight Variance Divergence
     ax_train = fig.add_axes([0.398, 0.096, 0.228, 0.296])
-    si.plot_moe_routing_dynamics(ax_load, ax_spec, ax_train, seed=2025, font_size=5.6)
+    si.plot_moe_routing_dynamics(
+        ax_load, ax_spec, ax_train, demo_moe_routing_dynamics(seed=2025), font_size=5.6
+    )
 
     # Dashed zoom projection rays connecting Routing Matrix bottom corners to bottom variance spectra
     for (x0, y0), (x1, y1) in (
@@ -178,7 +183,9 @@ def build_plate3_moe_oral() -> Dict[str, int]:
 
     # Right-Main: High-Density 2,400-pt 3-Expert t-SNE Token Embedding Separation
     ax_tsne = fig.add_axes([0.790, 0.098, 0.200, 0.700])
-    si.plot_dense_3arm_tsne(ax_tsne, n_per_expert=800, seed=2025, font_size=5.6)
+    si.plot_dense_3arm_tsne(
+        ax_tsne, demo_dense_3arm_tsne(n_per_expert=800, seed=2025), font_size=5.6
+    )
     ax_tsne.text(0.50, 1.03, "Top-3 Experts Token Embedding (t-SNE)",
                  transform=ax_tsne.transAxes, ha="center", va="bottom",
                  fontsize=6.3, fontweight="bold", color="#111111")

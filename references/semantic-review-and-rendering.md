@@ -1,75 +1,94 @@
-# Semantic review, editable symbols, and rendering checks
+# Semantic Review, Editable Granularity, Asset Provenance & Rendering Checks (v20)
 
-Use this reference only within the user's authorized task and skill-invocation policy. It does not activate a skill or authorize network access. Preserve the existing U1–U10 workflow, F0–F3 framing choices, and local icon library. Numerical style targets are project heuristics: user constraints, publication format, and accurate semantics take precedence. They are not conference requirements or evidence of acceptance probability.
+Use this reference within the user's authorized task and skill-invocation policy. Reading this file does not activate a skill or authorize external network access or image generation outside user scope. Project aesthetic thresholds are advisory heuristics: explicit user requirements, venue specifications, and scientific accuracy always take precedence.
 
-## Decide what the figure says before adding decoration
+---
 
-State the question the figure answers, its reading order, and what each arrow and boundary means. Keep alternatives visibly distinct from sequential stages. A boundary must identify what it contains/excludes and what crossing it means; nesting for decoration adds no such information.
+## 1. Anchor Structure in `figure_spec` & Apply the Explanatory Subtraction Test
 
-| Meaning to convey | Starting layout | Review question |
+Before placing styling or containers, extract the figure's `figure_spec` IR (`scripts/figure_design_planner.py validate-spec`) specifying `main_claim`, `evidence_refs`, `entities`, directed `relations`, and 1–3 `reader_questions`. Then test every visual wrapper against the **Explanatory Subtraction Test**:
+
+| Meaning to Convey | Recommended Encoding | Subtraction & Review Question |
 | :--- | :--- | :--- |
-| Logical sequence, timeline, or byte layout | F0; aligned elements, whitespace, or a divider | Is the order meaningful and labeled? |
-| One GPU, graph, model, or storage component | Short label plus useful icon/native symbol | Does an extra frame convey anything beyond the component itself? |
-| Physical placement, ownership, isolation, or execution scope | F1/F2 named domain; F3 when internal stages stay open | What is inside/outside, and what does an edge crossing mean? |
-| Alternative methods or offline/online phases | Separate labeled panels or bands | Could a reader mistake the alternatives for a pipeline? |
-| Graph/network topology or data fields that matter | Native nodes/edges or a small grid | Can the relevant parts be edited and connected individually? |
-| Replicated workers or layers | A few grouped layers with count/role label | Is the stack a collection, rather than an unsupported execution order? |
+| Logical sequence, timeline, or byte layout | `F0` borderless; aligned lanes, whitespace, or hairline divider | Is the sequential order or byte offset explicit and verifiable? |
+| Single hardware, model, or storage actor | Concise label + purposeful icon or native shape | What information is lost if an extra outer wrapper box is removed? |
+| Physical placement, ownership, isolation, or phase scope | `F1` dashed / `F2` solid hairline boundary (`add_boundary_frame`); `F3` when internal stages stay open | What sits inside vs. outside, and what does an edge crossing the border mean? |
+| Alternative baselines or offline vs. online phases | Separate labeled panels/bands sharing a fixed spatial skeleton | Could a reader confuse parallel alternatives with a sequential pipeline? |
+| Graph/circuit topology, geometric rays, or 3D projection | Native nodes + edges with `edge_semantics="topology" \| "geometry" \| "projection"` | Can individual nodes/ports be edited, and are straight oblique links semantically justified? |
+| Replicated workers, shards, or indexed layers | Native grouped stack (`add_stacked_module` / `add_isometric_plane_stack`) with explicit count/index label | Does stacking represent true replication/layers rather than decorative 3D depth? |
 
-Do not add an outer GPU box solely because a GPU pictogram is present. Retain a meaningful GPU/host boundary when placement or transfer is part of the explanation. A small edit should preserve unrelated coordinates, sizes, IDs, connectors, and label positions; change the local geometry needed for the request, then inspect adjacent elements.
+Do not wrap a GPU pictogram in a redundant outer GPU box unless host-vs-device placement or PCIe/NVLink transfer across that boundary is part of the explanation.
 
-### Optional v16 framing comparison
+---
 
-[build_semantic_framing_example.py](../examples/build_semantic_framing_example.py) reuses the existing v16 showcase and removes only the fill/stroke from seven operation components. Device boundaries, buffers, maps, queues, labels, geometry, and edges are retained. From the skill directory:
+## 2. Container Format vs. Editable Object Granularity vs. `asset_policy`
 
-```bash
-python3 examples/build_semantic_framing_example.py --output path/to/semantic_example.drawio
+Scientific publishing standards (*Nature Portfolio* final-artwork specifications; *Matplotlib* per-artist `rasterized=True` architecture) distinguish **three independent properties** that must never be conflated:
+
+1. **Container Format**: The file wrapper — `.drawio` (`<mxfile>` XML), `.svg`, or `.pdf`. Putting a single flat bitmap inside a `.pdf` or `.drawio` wrapper makes the container PDF/XML, **not** an editable diagram!
+2. **Editable Object Granularity (`editable_granularity`)**:
+   - **`"full_vector_paths"`**: Every shape, curve, glyph, and data cell is represented as vector geometry (`0` raster `/Image` XObjects). Note that an SVG embedded via `DrawioBuilder.add_icon` / `add_asset_image` scales without pixelation, while its internal `<path>` elements move as one atomic image cell in Draw.io rather than separate `<mxCell>` nodes — use native Draw.io shapes when users must edit individual ports or internal edges.
+   - **`"object_level_hybrid"`**: All typography, math labels, axes, ticks, structural frames, and relationship arrows remain native editable vector objects, while selected asset/data cells contain `>= 300 DPI` continuous-tone rasters (real input photos, microscopy, empirical Grad-CAM overlays, licensed Servier/BioRender PNGs, isolated symbolic illustrations, or Matplotlib per-artist `rasterized=True` heavy scatter clouds).
+3. **Asset Policy (`asset_policy`)**:
+   - **`"hybrid_publication"` *(v20 Default)***: Allows `"object_level_hybrid"` and `"full_vector_paths"`, checking effective print DPI (`LOW_ASSET_DPI` warning below `300 DPI`), keeping vector text/axes/connectors intact, and enforcing the hard scientific boundary that `role="empirical_evidence"` can **never** have `provenance="generated"`.
+   - **`"vector_only"` *(or legacy `strict_pure_vector=True`)***: Requires `"full_vector_paths"` (`0` PDF `/Image` XObjects and `0` raster `<image>` tags).
+
+---
+
+## 3. 4-Way Semantic Asset Routing & Asset Manifest Provenance
+
+Route every key object via `route_entity_asset(entity, domain=..., image_gen_available=...)` (`scripts/figure_design_planner.py route-assets`):
+- **`exact_mechanism`** → `native_geometry_or_code` (editable Draw.io primitives, SVG/Typst geometry, or Matplotlib paths).
+- **`empirical_evidence`** → `verified_user_data_only` (real observed photos/arrays/logs only; AI generation is a hard `ValueError` / `scientific_correctness` failure).
+- **`symbolic_illustration`** → domain-matched curated libraries (local `icon_library.py` → Iconify consistent set with per-set SPDX license → SVG Repo per-asset author/license; or Bioicons per-asset license → SciDraw `CC BY 4.0` → Servier Medical Art PPTX/PNG `CC BY 4.0` → user-licensed BioRender PNG/JPEG/paid-PDF illustrations). When existing libraries cannot depict the symbolic object and image generation is available in scope, generate a **standalone, isolated, transparent-background** asset via `build_isolated_ai_asset_prompt` (`figure_design_planner.py ai-prompt`) that is strictly **text-free, number-free, axis-free, and arrow-free**, verify against `semantic_checklist`, embed via `DrawioBuilder.add_asset_image(..., role="symbolic_illustration", provenance="generated", target_dpi=300)`, and add all labels/arrows in vector code.
+- **`uncertain_or_missing`** → `explicit_placeholder_or_omit`.
+
+Retain a lightweight **Asset Manifest** record (`DrawioBuilder.asset_manifest` / `figure_spec.assets`) for external or generated assets:
+
+```json
+{
+  "id": "cryo_em_column",
+  "role": "symbolic_illustration",
+  "source": "SciDraw doi:10.5281/zenodo.XXXXXXX (or isolated_ai_gen)",
+  "author": "Upstream Author Name",
+  "license": "CC-BY-4.0",
+  "provenance": "curated",
+  "asset_format": "svg",
+  "target_dpi": 300,
+  "editable_granularity": "object_level_hybrid",
+  "semantic_check": "Verified gun -> condenser -> stage vertical order; 0 embedded text/arrows"
+}
 ```
 
-This is a manually reviewable style comparison, not evidence that every audit gate passes or a benchmark of generated figures. Its `whitespace_bloat_warning` can reflect lower estimated occupancy after removing operation boxes. Inspect the actual result and document the decision; do not restore decorative frames merely to clear that warning.
+Always check the actual upstream per-asset or per-set license and attribution notices (e.g., Lucide combines ISC + MIT Feather notices; SVG Repo and Bioicons vary per asset; Servier `CC BY 4.0` requires attribution; BioRender requires the user's active publication license).
 
-## Select a symbol and record its provenance
+---
 
-Use an icon only if it improves recognition, with a short label. Reuse a suitable local icon, or compose a few native circles, lines, rectangles, grid cells, or storage/device shapes. Native composition may precede optional online searching and is not restricted to stacks. Group parts that should move together without hiding the editable mechanism.
+## 4. Separated 4-Track Audit, 3-Tier `layered_audit` & Honest Export States
 
-An SVG embedded as an image cell is scalable and replaceable; its internal paths are not separate native draw.io cells. Use native shapes when editing individual nodes, ports, or fields matters. Use stacks for actual layers/replicas, not as a universal symbol for unfamiliar concepts.
+Never equate `EXPORTED` with scientific or visual sign-off. Run and record the four audit tracks independently:
 
-For an external asset, retain a record such as this (illustrative fields; verify the selected asset and revision):
+1. **Track A — Scientific Structure**: `audit_semantic_graph(xml_source, expected_spec)` verifies node coverage, directed edge polarity, fork/merge branches, and post-stylization fidelity (*DiagramEval* / *PaperBanana* Critic principle).
+2. **Track B — Experimental Numbers**: `validate_plot_data_provenance(data_spec, plot_kind)` enforces *Weissgerber* summary-vs-raw honesty, and `audit_experimental_plot(ax_or_fig, expected_data)` checks plotted numeric arrays, axis units, and visual clarity (*PlotGen*).
+3. **Track C — Visual Expression & Readability**: Inspect the rendered 2× PNG / PDF at intended print or `390 px` mobile size (`read_file`), plus `audit_pdf_zero_overlap`, `audit_spatial_balance`, and `audit_mobile_and_talk_readability` when targeting slides/mobile.
+4. **Track D — Export Contract & Editable Granularity**:
+   - `export_drawio` uses the repository's SVG-subset + Chromium renderer (`renderer="toolkit_svg"`), **not** Draw.io Desktop. Supported markers are filled `block`, `classic`, `oval`, `diamond`, plus `open` and `none` (hollow closed markers require Draw.io Desktop export).
+   - `audit_academic_quality(..., asset_policy="hybrid_publication", complexity="flagship", genre="systems")` returns a 3-tier **`layered_audit`**:
+     - `scientific_correctness` (**Hard Gate**): dangling/reversed edges, generated empirical assets, missing required relations.
+     - `readability_and_integrity` (**Hard Gate**): severe text/box overlaps, text clipping/crowding, tiny unreadable fonts, broken data URIs.
+     - `style_and_composition` (**Genre- & Complexity-Aware Advisory**): framing, hue count, connector style, spatial balance, neutral `primitive_inventory`.
+   - `verify_pdf_asset_policy(pdf_path, asset_policy=..., min_dpi=300)` (or `verify_zero_raster_pdf` for `vector_only`) checks compiled PDF XObject granularity.
+   - Report `renderer`, `quality_status`, `editable_granularity`, `density_audit` (`"not_run"` until run), and `visual_review` (`"not_run"` until actually inspected) separately.
 
-```text
-Asset: generic CPU symbol
-Source: official collection URL / asset identifier
-Revision: tag, commit, or retrieval date
-License: exact identifier + retained LICENSE/NOTICE path
-Changes: recolored stroke; no change to represented meaning
-Local file: assets/icons/cpu.svg
-Representation: embedded SVG image; internal paths not native cells
-```
+### Optional v16 Framing Style Comparison
+[build_semantic_framing_example.py](../examples/build_semantic_framing_example.py) reuses the v16 showcase while removing fill/stroke from seven internal operation boxes (`python3 examples/build_semantic_framing_example.py --output /tmp/semantic_example.drawio`). Use it as a manual style comparison illustrating why heuristic `whitespace_bloat_warning` advisories should never force authors to restore unmotivated decorative borders.
 
-Check the actual upstream asset license, attribution, and notices; a collection name or SVG sanitizer is not a license check. For example, Lucide's license includes ISC and MIT notices for Feather-derived assets. Reading this workflow does not itself authorize fetching assets, installing tools, or uploading private manuscript text/images. Prefer generic search terms when online acquisition is already in scope.
+---
 
-## Separate export from review
+## 5. Multi-Turn Revision Preservation & Native Draw.io Desktop Check
 
-The repository's `export_drawio` uses a custom SVG-subset renderer and Chromium, not draw.io Desktop. It validates structure and runs the existing 18 project audit checks. Default `strict_quality=False` records heuristic warnings without blocking export; `strict_quality=True` / CLI `--strict-quality` blocks on those warnings when requested. Do not alter the scientific meaning just to eliminate a heuristic warning.
-
-The toolkit supports filled `block`, `classic`, `oval`, and `diamond` markers, plus `open` and `none`. Hollow closed markers are explicitly rejected because the shaft may show through; use native draw.io Desktop export for that unsupported case rather than assuming arbitrary fill settings are supported.
-
-Record the returned fields independently:
-
-- `renderer="toolkit_svg"`: identifies the renderer.
-- `quality_warnings`: existing audit warnings requiring review.
-- `quality_status="warnings_require_review"` or `"no_heuristic_warnings"`: neither certifies visual or semantic quality.
-- `density_audit="not_run"`: run the density audit separately if needed.
-- `visual_review="not_run"`: actually view the output before reporting a visual review.
-
-CLI `EXPORTED`, a tight crop, one PDF page, and zero raster `/Image` objects are export/format evidence. They do not prove readability, correct mechanism semantics, or fidelity to native draw.io. View the final PDF/PNG at intended print size, checking labels, overlaps, connectors, boundary crossings, and the caption. Record the result separately rather than treating unperformed checks as passed.
-
-## Native open, save, and export check
-
-When native editing/rendering fidelity is required, use an available official draw.io Desktop version on a copy of the `.drawio` source:
-
-1. Open the source and inspect all pages, fonts, symbols, text padding, and connectors. Record the application version and unsupported/differing features.
-2. Move a grouped composite and edit a label; save, close, and reopen. Confirm native parts remain editable, move together, and keep the intended connection anchors. Keep the original deliverable geometry unless the requested change requires otherwise.
-3. Export the reopened file with Desktop's native exporter to the required formats. Its CLI can perform native exports after checking that version's help/options. Inspect these outputs as well as the toolkit render; one cannot substitute for the other.
-4. Check icon-bearing cards for text overlap: toolkit-only padding properties may differ from native `spacingLeft` / `spacingTop`. Check stacked modules for real group membership, relative coordinates, and preserved front-face connection anchors. These are checks to perform, not claims that every helper already passes.
-
-Deliver the editable source, requested exports, asset/license notes where relevant, and a concise validation record naming the renderer and checks actually performed. Mark unavailable or unperformed checks explicitly. Native CLI export alone does not verify a GUI edit/save/reopen round trip, and a successful example is not a statistical quality or stability evaluation.
+- **Constraint-Preserving Local Edits (`PaperBanana-Interact`)**: On iterative revisions, preserve unrelated coordinates, IDs, confirmed causal arrows, terminology, and data provenance. Verify spec-level invariants via `check_revision_preservation(prev_spec, next_spec)` (`figure_design_planner.py check-revision`) and XML-level topology via `audit_semantic_graph`.
+- **Native Draw.io Desktop Round-Trip Check** *(when native GUI fidelity is required)*:
+  1. Open a copy of `.drawio` in official Draw.io Desktop; inspect pages, fonts, padding (`spacingLeft/Top`), and connectors, recording the Desktop version.
+  2. Drag a grouped composite (`add_stacked_module` / `add_tensor_volume_bar`) and edit a label; save, close, and reopen to confirm group membership and connection anchors hold.
+  3. Export via Draw.io Desktop and compare against `renderer="toolkit_svg"`. Report unperformed checks honestly if Draw.io Desktop is not installed in the environment.

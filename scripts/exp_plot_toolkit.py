@@ -518,7 +518,9 @@ def save_and_audit_exp_pdf(
 # ==============================================================================
 
 def _resolve_cmap_obj(cmap: Any):
-    """Resolve a Crameri `SCIENTIFIC_COLORMAPS` name (including `*_r`), Matplotlib name, or Colormap."""
+    """Resolve a Crameri `SCIENTIFIC_COLORMAPS` name (including `*_r`), `select_variable_colormap` dict, Matplotlib name, or Colormap."""
+    if isinstance(cmap, Mapping):
+        cmap = cmap.get("cmap_obj") or cmap.get("name") or cmap.get("cmap") or "batlow"
     if isinstance(cmap, mcolors.Colormap):
         return cmap
     if isinstance(cmap, str):
@@ -545,6 +547,8 @@ def _relative_luminance(rgba: Sequence[float]) -> float:
 
 def _resolve_group_colors(keys: Sequence[Any], palette: Any = None, default_kind: str = "bar") -> List[str]:
     n = max(1, len(keys))
+    if isinstance(palette, Mapping) and "colors" in palette and "var_kind" in palette:
+        palette = palette["colors"]
     if palette is None:
         return get_series_cycle(n, kind=default_kind)
     if isinstance(palette, str):
@@ -3499,7 +3503,1207 @@ def place_non_overlapping_labels(
     return results
 
 
-# Re-export v18 Nature / NeurIPS Oral Pure-Vector Scientific Idioms for single-import convenience
+# ==============================================================================
+# v20 STATISTICAL PROVENANCE GUARD, PAIRED COMPARISON, VARIABLE COLOR ENCODING
+# & PLOTGEN 3-TRACK EXPERIMENTAL PLOT AUDITOR
+# ==============================================================================
+
+_FORBIDDEN_EMPIRICAL_PROVENANCE = frozenset({
+    "generated",
+    "ai_generated",
+    "llm_generated",
+    "fabricated",
+    "hallucinated",
+})
+
+_RAW_DISTRIBUTION_PLOT_KINDS = frozenset({
+    "scatter",
+    "raw_scatter",
+    "jitter",
+    "strip",
+    "stripplot",
+    "beeswarm",
+    "swarm",
+    "dot",
+    "dot_box",
+    "dotplot",
+    "box",
+    "boxplot",
+    "violin",
+    "half_violin",
+    "raincloud",
+    "kde",
+    "density",
+    "hist",
+    "histogram",
+    "ecdf",
+    "cdf",
+    "tsne",
+    "umap",
+    "pca",
+    "embedding",
+    "manifold",
+})
+
+_PAIRED_PLOT_KINDS = frozenset({
+    "paired",
+    "paired_lines",
+    "paired_line",
+    "paired_comparison",
+    "paired_slope",
+    "paired_slopegraph",
+    "slope",
+    "slopegraph",
+    "paired_dot",
+    "paired_difference",
+    "before_after",
+})
+
+_RAW_VALUE_KEYS = (
+    "raw_values",
+    "values",
+    "observations",
+    "samples",
+    "points",
+    "coords",
+    "trajectories",
+    "attributions",
+)
+
+_SUMMARY_STAT_KEYS = (
+    "mean",
+    "means",
+    "std",
+    "stds",
+    "sd",
+    "se",
+    "sem",
+    "ci",
+    "ci_half",
+    "ci95",
+    "ci_low",
+    "ci_high",
+    "median",
+    "medians",
+    "iqr",
+    "error",
+    "err",
+)
+
+_PAIRED_ID_KEYS = ("paired_ids", "pair_ids", "subject_ids", "task_ids")
+
+
+def _is_nonempty_numeric_seq(val: Any) -> bool:
+    if val is None or isinstance(val, (str, bytes, Mapping)):
+        return False
+    try:
+        arr = np.asarray(val, dtype=float)
+    except (TypeError, ValueError):
+        return False
+    return bool(arr.size > 0 and np.all(np.isfinite(arr)))
+
+
+def _has_raw_payload(obj: Any) -> bool:
+    """Detect whether an object or nested group mapping supplies real raw observations."""
+    if obj is None or isinstance(obj, (str, bytes)):
+        return False
+    if isinstance(obj, Mapping):
+        for rk in _RAW_VALUE_KEYS:
+            if rk in obj and obj[rk] is not None:
+                rv = obj[rk]
+                if isinstance(rv, Mapping):
+                    return bool(rv) and all(_has_raw_payload(v) for v in rv.values())
+                if isinstance(rv, (list, tuple)) and rv and isinstance(rv[0], (list, tuple, np.ndarray)):
+                    return all(_is_nonempty_numeric_seq(v) for v in rv)
+                return _is_nonempty_numeric_seq(rv)
+        if "before" in obj and "after" in obj:
+            return _is_nonempty_numeric_seq(obj["before"]) and _is_nonempty_numeric_seq(obj["after"])
+        if "pairs" in obj and obj["pairs"] is not None:
+            return _is_nonempty_numeric_seq(obj["pairs"])
+        for gk in ("groups", "series", "conditions"):
+            if gk in obj and isinstance(obj[gk], Mapping) and obj[gk]:
+                return all(_has_raw_payload(v) for v in obj[gk].values())
+        return False
+    return _is_nonempty_numeric_seq(obj)
+
+
+def _has_summary_payload(obj: Any) -> bool:
+    if not isinstance(obj, Mapping):
+        return False
+    for sk in _SUMMARY_STAT_KEYS:
+        if sk in obj and obj[sk] is not None:
+            sv = obj[sk]
+            if isinstance(sv, (int, float, np.number)) and np.isfinite(float(sv)):
+                return True
+            if isinstance(sv, Mapping) and sv:
+                return True
+            if _is_nonempty_numeric_seq(sv):
+                return True
+    for gk in ("groups", "series", "conditions"):
+        if gk in obj and isinstance(obj[gk], Mapping) and obj[gk]:
+            if any(_has_summary_payload(v) for v in obj[gk].values()):
+                return True
+    return False
+
+
+def validate_plot_data_provenance(data_spec: Mapping[str, Any], plot_kind: str) -> Dict[str, Any]:
+    """
+    Enforce Weissgerber et al. (PLOS Biology 2015) statistical honesty & P0 empirical provenance:
+      1. Rejects `provenance="generated"` (or AI-fabricated tags) for empirical plots.
+      2. If `data_spec` only contains summary statistics (`mean`/`std`/`se`/`ci` without
+         `raw_values`), raises `ValueError` when `plot_kind` requests raw scatter, jitter,
+         boxplot, violin, KDE, or raincloud distributions.
+      3. When `plot_kind` requests paired lines / slopegraph / paired comparison, requires
+         BOTH raw values AND explicit unique `paired_ids` (raising `ValueError` if missing).
+    """
+    if not isinstance(data_spec, Mapping) or len(data_spec) == 0:
+        raise ValueError("validate_plot_data_provenance: `data_spec` must be a non-empty dict/mapping.")
+    pk_raw = str(plot_kind or "").strip()
+    if not pk_raw:
+        raise ValueError("validate_plot_data_provenance: `plot_kind` must be a non-empty string.")
+    pk = re.sub(r"[\s\-]+", "_", pk_raw.lower())
+
+    # 1. Inspect provenance across top-level & nested metadata/group dicts
+    prov_candidates: List[str] = []
+    if data_spec.get("provenance") is not None:
+        prov_candidates.append(str(data_spec["provenance"]))
+    for mk in ("meta", "data_meta"):
+        nested_m = data_spec.get(mk)
+        if isinstance(nested_m, Mapping) and nested_m.get("provenance") is not None:
+            prov_candidates.append(str(nested_m["provenance"]))
+    for gk in ("groups", "series", "conditions"):
+        gmap = data_spec.get(gk)
+        if isinstance(gmap, Mapping):
+            for gv in gmap.values():
+                if isinstance(gv, Mapping) and gv.get("provenance") is not None:
+                    prov_candidates.append(str(gv["provenance"]))
+
+    is_conceptual = pk in ("conceptual", "conceptual_schematic", "schematic")
+    for cand in prov_candidates:
+        if not is_conceptual and cand.strip().lower() in _FORBIDDEN_EMPIRICAL_PROVENANCE:
+            raise ValueError(
+                f"validate_plot_data_provenance: empirical plot_kind={plot_kind!r} strictly rejects "
+                f"provenance={cand!r}. Empirical plots must use real observed/logged data."
+            )
+    resolved_prov = prov_candidates[-1].strip() if prov_candidates else "observed"
+
+    # 2. Check raw observations vs. summary-only statistics
+    has_raw = _has_raw_payload(data_spec)
+    has_summary = _has_summary_payload(data_spec)
+    if not has_raw and not has_summary:
+        raise ValueError(
+            "validate_plot_data_provenance: `data_spec` contains neither non-empty `raw_values` "
+            "nor valid summary statistics (`mean`/`std`/`ci`)."
+        )
+
+    # 3. Check paired_ids validity
+    paired_ids_val: Optional[List[Any]] = None
+    for pid_key in _PAIRED_ID_KEYS:
+        if pid_key in data_spec and data_spec[pid_key] is not None:
+            seq_p = list(data_spec[pid_key])
+            if len(seq_p) == 0:
+                raise ValueError(f"validate_plot_data_provenance: `{pid_key}` cannot be empty.")
+            if len(set(seq_p)) != len(seq_p):
+                raise ValueError(f"validate_plot_data_provenance: `{pid_key}` contains duplicate IDs.")
+            paired_ids_val = seq_p
+            break
+    has_paired_ids = paired_ids_val is not None
+
+    # Validate paired_ids length against before/after or raw_values if both exist
+    if has_paired_ids and paired_ids_val is not None:
+        exp_n = len(paired_ids_val)
+        if "before" in data_spec and "after" in data_spec:
+            if len(data_spec["before"]) != exp_n or len(data_spec["after"]) != exp_n:
+                raise ValueError(
+                    f"validate_plot_data_provenance: `paired_ids` length ({exp_n}) does not match "
+                    f"`before`/`after` lengths ({len(data_spec['before'])}, {len(data_spec['after'])})."
+                )
+        elif "raw_values" in data_spec and isinstance(data_spec["raw_values"], Mapping):
+            for gname, gvals in data_spec["raw_values"].items():
+                if hasattr(gvals, "__len__") and len(gvals) != exp_n:
+                    raise ValueError(
+                        f"validate_plot_data_provenance: `paired_ids` length ({exp_n}) does not match "
+                        f"group {gname!r} length ({len(gvals)})."
+                    )
+
+    wants_paired = (
+        pk in _PAIRED_PLOT_KINDS
+        or "paired" in pk
+        or "slope" in pk
+        or pk == "before_after"
+    )
+    wants_raw_dist = (
+        pk in _RAW_DISTRIBUTION_PLOT_KINDS
+        or any(tok in pk for tok in ("scatter", "jitter", "violin", "raincloud", "beeswarm", "strip", "kde", "tsne", "umap"))
+    )
+
+    if wants_paired:
+        if not has_raw:
+            raise ValueError(
+                f"validate_plot_data_provenance: plot_kind={plot_kind!r} requires raw paired "
+                "observations (`raw_values` or `before`/`after`), but `data_spec` only provides "
+                "summary statistics (`mean`/`std`/`ci`). Never fabricate paired trajectories from summary stats."
+            )
+        if not has_paired_ids:
+            raise ValueError(
+                f"validate_plot_data_provenance: plot_kind={plot_kind!r} requires explicit `paired_ids` "
+                "linking observations across conditions; refusing to fabricate pairings."
+            )
+
+    if wants_raw_dist and not has_raw:
+        raise ValueError(
+            f"validate_plot_data_provenance: plot_kind={plot_kind!r} requests raw distribution geometry, "
+            "but `data_spec` only contains summary statistics (`mean`/`std`/`ci` without `raw_values`). "
+            "Weissgerber rule: never synthesize fake scatter/jitter/violin/raincloud points from summary stats."
+        )
+
+    granularity = (
+        "raw_paired"
+        if (has_raw and has_paired_ids)
+        else ("raw_observations" if has_raw else "summary_only")
+    )
+    if granularity == "raw_paired":
+        allowed = ["paired_comparison", "paired_slopegraph", "raincloud", "dot_box", "scatter", "mean_ci"]
+    elif granularity == "raw_observations":
+        allowed = ["raincloud", "dot_box", "violin", "scatter", "jitter", "ecdf", "mean_ci"]
+    else:
+        allowed = ["mean_ci", "point_ci", "ci_forest", "bar_mean_ci"]
+
+    warnings: List[str] = []
+    if has_raw and pk in ("bar", "bar_chart", "bar_mean_se", "bar_mean_std"):
+        warnings.append(
+            "raw_values_available_prefer_distribution: raw observations are present; prefer "
+            "`plot_raincloud_or_dot_box` or `plot_paired_comparison` over opaque mean±SE bars (Weissgerber 2015)."
+        )
+
+    return {
+        "valid": True,
+        "passed": True,
+        "plot_kind": pk,
+        "provenance": resolved_prov,
+        "is_demo": bool(data_spec.get("is_demo", resolved_prov.lower() == "synthetic_demo")),
+        "data_granularity": granularity,
+        "has_raw_values": has_raw,
+        "has_summary_stats": has_summary,
+        "has_paired_ids": has_paired_ids,
+        "allowed_plot_kinds": allowed,
+        "warnings": warnings,
+    }
+
+
+def plot_paired_comparison(
+    ax,
+    before: Sequence[float],
+    after: Sequence[float],
+    labels: Optional[Sequence[str]] = None,
+    *,
+    paired_ids: Optional[Sequence[Any]] = None,
+    cond_names: Tuple[str, str] = ("Before", "After"),
+    mode: str = "slope",
+    ylabel: Optional[str] = None,
+    unit: Optional[str] = None,
+    higher_is_better: bool = True,
+    highlight_direction: bool = True,
+    show_summary: bool = True,
+    show_delta_badge: bool = True,
+    up_color: Optional[str] = None,
+    down_color: Optional[str] = None,
+    neutral_color: Optional[str] = None,
+    provenance: str = "observed",
+    tol: float = 1e-6,
+) -> Dict[str, Any]:
+    """
+    「信」 Weissgerber Paired Per-Subject / Per-Task Before-vs-After Comparison Plotter.
+
+    Supports:
+      - `mode="slope"` (or `"paired_dot"`): paired dot + trajectory lines `(before_i -> after_i)`
+        colored by improvement vs. regression, with optional group mean±SE summary overlay.
+      - `mode="difference"` (or `"delta"`): per-pair difference `(after_i - before_i)` dot-stem
+        plot anchored on the `Δ = 0` reference baseline.
+    """
+    if str(provenance or "observed").strip().lower() in _FORBIDDEN_EMPIRICAL_PROVENANCE:
+        raise ValueError(
+            f"plot_paired_comparison strictly rejects provenance={provenance!r}; "
+            "supply real paired experimental observations."
+        )
+    if before is None or after is None:
+        raise ValueError("plot_paired_comparison requires non-None `before` and `after` sequences.")
+    b_arr = np.asarray(before, dtype=float)
+    a_arr = np.asarray(after, dtype=float)
+    if b_arr.ndim != 1 or a_arr.ndim != 1 or len(b_arr) == 0 or len(b_arr) != len(a_arr):
+        raise ValueError("`before` and `after` must be non-empty 1D sequences of identical length.")
+    if not (np.all(np.isfinite(b_arr)) and np.all(np.isfinite(a_arr))):
+        raise ValueError("`before` and `after` must contain finite numeric values.")
+
+    n = int(len(b_arr))
+    if labels is not None and len(labels) != n:
+        raise ValueError(f"`labels` length ({len(labels)}) must equal data length ({n}).")
+    if paired_ids is not None:
+        pids = list(paired_ids)
+        if len(pids) != n:
+            raise ValueError(f"`paired_ids` length ({len(pids)}) must equal data length ({n}).")
+        if len(set(pids)) != n:
+            raise ValueError("`paired_ids` must contain unique subject/task identifiers.")
+    else:
+        pids = list(labels) if labels is not None else list(range(n))
+
+    deltas = a_arr - b_arr
+    mode_norm = str(mode or "slope").strip().lower()
+    if mode_norm not in ("slope", "paired_dot", "dot_line", "difference", "delta", "paired_diff"):
+        raise ValueError(
+            f"Unsupported mode {mode!r}. Choose 'slope' ('paired_dot') or 'difference' ('delta')."
+        )
+
+    eff_ylabel = ylabel
+    if unit:
+        u_clean = str(unit).strip()
+        if eff_ylabel:
+            if u_clean not in eff_ylabel:
+                eff_ylabel = f"{eff_ylabel} ({u_clean})"
+        else:
+            eff_ylabel = (
+                f"Change ({cond_names[1]} − {cond_names[0]}) ({u_clean})"
+                if mode_norm in ("difference", "delta", "paired_diff")
+                else f"Value ({u_clean})"
+            )
+
+    c_good = up_color or EXP_PALETTE["ours_primary_line"]
+    c_bad = down_color or EXP_PALETTE["alert_primary_line"]
+    c_flat = neutral_color or EXP_PALETTE["baseline_mid"]
+
+    n_improved = 0
+    n_degraded = 0
+    n_unchanged = 0
+    mean_b = float(np.mean(b_arr))
+    mean_a = float(np.mean(a_arr))
+    mean_d = float(np.mean(deltas))
+    se_b = float(np.std(b_arr, ddof=1) / np.sqrt(n)) if n > 1 else 0.0
+    se_a = float(np.std(a_arr, ddof=1) / np.sqrt(n)) if n > 1 else 0.0
+    se_d = float(np.std(deltas, ddof=1) / np.sqrt(n)) if n > 1 else 0.0
+
+    if mode_norm in ("difference", "delta", "paired_diff"):
+        style_sigmod_axis(ax, grid_axis="y")
+        zero_ln = ax.axhline(0.0, color=EXP_PALETTE["spine"], linewidth=0.85, linestyle="--", zorder=1)
+        zero_ln.set_gid("guide_rule")
+
+        xs = np.arange(n, dtype=float)
+        pt_cols: List[str] = []
+        for i, d_val in enumerate(deltas):
+            dv = float(d_val)
+            imp = (dv > tol) if higher_is_better else (dv < -tol)
+            deg = (dv < -tol) if higher_is_better else (dv > tol)
+            if imp:
+                n_improved += 1
+                col = c_good if highlight_direction else EXP_PALETTE["ours_primary_line"]
+            elif deg:
+                n_degraded += 1
+                col = c_bad if highlight_direction else EXP_PALETTE["ours_primary_line"]
+            else:
+                n_unchanged += 1
+                col = c_flat
+            pt_cols.append(col)
+            (stem_ln,) = ax.plot([xs[i], xs[i]], [0.0, dv], color=col, linewidth=1.25, alpha=0.82, zorder=3)
+            stem_ln.set_gid(f"pair_diff_stem_{i}")
+
+        sc = ax.scatter(
+            xs, deltas, s=26.0, c=pt_cols,
+            edgecolors="#FFFFFF", linewidths=0.55, zorder=5,
+        )
+        sc.set_gid("pair_diff_dots")
+
+        if show_summary:
+            m_ln = ax.axhline(mean_d, color=EXP_PALETTE["ink"], linewidth=1.25, linestyle=":", alpha=0.80, zorder=4)
+            m_ln.set_gid("summary_mean")
+
+        tick_lbls = [str(x) for x in labels] if labels is not None else [str(p) for p in pids]
+        ax.set_xticks(xs)
+        rot = 30 if max((len(t) for t in tick_lbls), default=0) >= 5 else 0
+        ax.set_xticklabels(tick_lbls, rotation=rot, ha="right" if rot else "center", fontsize=6.0)
+        ax.tick_params(axis="y", labelsize=6.3)
+        ax.set_xlim(-0.55, n - 0.45)
+
+        d_min = min(0.0, float(deltas.min()))
+        d_max = max(0.0, float(deltas.max()))
+        span = max(1e-6, d_max - d_min)
+        ax.set_ylim(d_min - 0.16 * span, d_max + (0.24 if show_delta_badge else 0.16) * span)
+        if eff_ylabel:
+            ax.set_ylabel(eff_ylabel, fontsize=6.8, fontweight="bold")
+        if show_delta_badge:
+            sign_ch = "+" if mean_d >= 0 else ""
+            dir_word = "improved" if higher_is_better else "reduced"
+            b_txt = ax.text(
+                0.03, 0.95,
+                f"{n_improved}/{n} {dir_word} (Δ={sign_ch}{mean_d:.2f}±{se_d:.2f})",
+                transform=ax.transAxes, ha="left", va="top",
+                fontsize=5.9, fontweight="bold", color=EXP_PALETTE["ink"],
+                bbox=clean_mask(fc="#FFFFFF", pad=0.12, alpha=0.95), zorder=10,
+            )
+            b_txt.set_gid("delta_badge")
+    else:
+        style_sigmod_axis(ax, grid_axis="y")
+        v0 = ax.axvline(0.0, color=EXP_PALETTE["rule"], linewidth=0.70, linestyle="-", zorder=1)
+        v1 = ax.axvline(1.0, color=EXP_PALETTE["rule"], linewidth=0.70, linestyle="-", zorder=1)
+        v0.set_gid("guide_rule")
+        v1.set_gid("guide_rule")
+
+        line_colors: List[str] = []
+        for i in range(n):
+            dv = float(deltas[i])
+            imp = (dv > tol) if higher_is_better else (dv < -tol)
+            deg = (dv < -tol) if higher_is_better else (dv > tol)
+            if imp:
+                n_improved += 1
+                col = c_good if highlight_direction else EXP_PALETTE["ours_primary_line"]
+                ls = "-"
+                lw = 1.35
+                zo = 4
+            elif deg:
+                n_degraded += 1
+                col = c_bad if highlight_direction else EXP_PALETTE["ours_primary_line"]
+                ls = "--" if highlight_direction else "-"
+                lw = 1.45
+                zo = 5
+            else:
+                n_unchanged += 1
+                col = c_flat
+                ls = ":"
+                lw = 1.10
+                zo = 3
+            line_colors.append(col)
+            (p_ln,) = ax.plot(
+                [0.0, 1.0], [b_arr[i], a_arr[i]],
+                color=col, linestyle=ls, linewidth=lw, alpha=0.84, zorder=zo,
+            )
+            p_ln.set_gid(f"pair_line_{i}")
+            p_sc = ax.scatter(
+                [0.0, 1.0], [b_arr[i], a_arr[i]],
+                s=22.0, c=col, edgecolors="#FFFFFF", linewidths=0.55, zorder=zo + 1,
+            )
+            p_sc.set_gid(f"pair_dots_{i}")
+
+        if show_summary:
+            x_mb, x_ma = -0.085, 1.085
+            (sum_ln,) = ax.plot(
+                [x_mb, x_ma], [mean_b, mean_a],
+                color=EXP_PALETTE["ink"], linewidth=2.1, zorder=7,
+            )
+            sum_ln.set_gid("summary_mean")
+            eb = ax.errorbar(
+                [x_mb, x_ma], [mean_b, mean_a], yerr=[se_b, se_a],
+                fmt="s", markersize=4.6, color=EXP_PALETTE["ink"],
+                markerfacecolor=EXP_PALETTE["ink"], markeredgecolor="#FFFFFF", markeredgewidth=0.65,
+                elinewidth=1.25, capsize=2.4, zorder=8,
+            )
+            eb[0].set_gid("summary_mean")
+
+        all_vals = np.concatenate([b_arr, a_arr])
+        v_span = max(1e-6, float(np.ptp(all_vals)))
+        y_lo = float(all_vals.min()) - 0.14 * v_span
+        y_hi = float(all_vals.max()) + (0.22 if show_delta_badge else 0.14) * v_span
+        ax.set_ylim(y_lo, y_hi)
+
+        if labels is not None:
+            lbl_list = [str(x) for x in labels]
+            y_relaxed = _relax_1d_positions(a_arr.tolist(), min_gap=0.072 * (y_hi - y_lo))
+            x_txt = 1.165 if show_summary else 1.085
+            for i, txt in enumerate(lbl_list[:n]):
+                t_art = ax.text(
+                    x_txt, y_relaxed[i], txt,
+                    ha="left", va="center", fontsize=5.8, color=line_colors[i], fontweight="bold",
+                    bbox=clean_mask(fc="#FFFFFF", pad=0.08, alpha=0.95), zorder=9,
+                )
+                t_art.set_gid(f"pair_label_{i}")
+            ax.set_xlim(-0.24, 1.58)
+        else:
+            ax.set_xlim(-0.24, 1.24)
+
+        ax.set_xticks([0.0, 1.0])
+        ax.set_xticklabels([str(cond_names[0]), str(cond_names[1])], fontweight="bold", fontsize=6.5)
+        ax.tick_params(axis="y", labelsize=6.3)
+        if eff_ylabel:
+            ax.set_ylabel(eff_ylabel, fontsize=6.8, fontweight="bold")
+
+        if show_delta_badge:
+            sign_ch = "+" if mean_d >= 0 else ""
+            dir_word = "improved" if higher_is_better else "reduced"
+            b_txt = ax.text(
+                0.03, 0.95,
+                f"{n_improved}/{n} {dir_word} (Δ={sign_ch}{mean_d:.2f})",
+                transform=ax.transAxes, ha="left", va="top",
+                fontsize=5.9, fontweight="bold", color=EXP_PALETTE["ink"],
+                bbox=clean_mask(fc="#FFFFFF", pad=0.12, alpha=0.95), zorder=10,
+            )
+            b_txt.set_gid("delta_badge")
+
+    meta_record = {
+        "plot_kind": "paired_comparison",
+        "mode": "difference" if mode_norm in ("difference", "delta", "paired_diff") else "slope",
+        "before": b_arr.copy(),
+        "after": a_arr.copy(),
+        "deltas": deltas.copy(),
+        "labels": [str(x) for x in labels] if labels is not None else None,
+        "paired_ids": pids,
+        "cond_names": (str(cond_names[0]), str(cond_names[1])),
+        "unit": unit,
+        "provenance": provenance,
+    }
+    setattr(ax, "_academic_plot_meta", meta_record)
+
+    return {
+        "n": n,
+        "mode": meta_record["mode"],
+        "cond_names": meta_record["cond_names"],
+        "before": b_arr.tolist(),
+        "after": a_arr.tolist(),
+        "deltas": deltas.tolist(),
+        "n_improved": n_improved,
+        "n_degraded": n_degraded,
+        "n_unchanged": n_unchanged,
+        "mean_before": mean_b,
+        "mean_after": mean_a,
+        "mean_delta": mean_d,
+        "median_delta": float(np.median(deltas)),
+        "provenance": provenance,
+    }
+
+
+def select_variable_colormap(
+    var_kind: str,
+    n_categories: int = 2,
+    cvd_safe: bool = True,
+) -> Dict[str, Any]:
+    """
+    「雅」 Select Crameri (Nature Comms 2020) / Okabe-Ito color encodings by variable nature:
+      - `"categorical"` : unordered discrete classes/experts/methods -> Okabe-Ito / 12-family CVD-safe
+                          palette with `n_categories` distinct hues (NEVER artificially capped at 2 hues!)
+      - `"sequential"`  : ordered unidirectional magnitude `[min, max]` -> Crameri `"batlow"` (or subtype)
+      - `"diverging"`   : signed zero-centered / pivot data `[-a, +a]` -> Crameri `"vik"` (or subtype)
+      - `"cyclic"`      : periodic phase / angular `[0, 2π]` -> Crameri `"romao"`
+    """
+    vk_raw = str(var_kind or "").strip().lower().replace("-", "_").replace(" ", "_")
+    if not vk_raw:
+        raise ValueError("select_variable_colormap: `var_kind` must be a non-empty string.")
+    if int(n_categories) < 1:
+        raise ValueError(f"select_variable_colormap: `n_categories` must be >= 1, got {n_categories}.")
+    n_cat = int(n_categories)
+
+    if vk_raw in ("categorical", "qualitative", "discrete", "nominal", "classes", "categorical_calm"):
+        canonical = "categorical"
+        if cvd_safe:
+            base_name = "okabe_ito" if ("calm" not in vk_raw) else "brewer_qual_calm"
+            base_stops = list(SCIENTIFIC_COLORMAPS[base_name]["stops"])
+            if n_cat <= len(base_stops):
+                colors = base_stops[:n_cat]
+                cmap_name = base_name
+            elif n_cat <= 12:
+                ok_theme = THEMES["okabe_calm"]
+                s_order = ok_theme["series_order"]  # type: ignore[index]
+                d_pal = ok_theme["drawio_palette"]  # type: ignore[index]
+                colors = [str(d_pal[f"{fam}_bar"]) for fam in s_order[:n_cat]]
+                cmap_name = "okabe_calm_12"
+            else:
+                colors = [sample_scientific_cmap("batlow", i / float(max(1, n_cat - 1))) for i in range(n_cat)]
+                cmap_name = "batlow_sampled"
+        else:
+            cmap_name = "brewer_qual_calm" if n_cat <= 8 else f"{get_active_theme()}_series"
+            if n_cat <= 8:
+                colors = list(SCIENTIFIC_COLORMAPS["brewer_qual_calm"]["stops"][:n_cat])
+            elif n_cat <= 12:
+                colors = get_series_cycle(n_cat, kind="bar")
+            else:
+                colors = [sample_scientific_cmap("batlow", i / float(max(1, n_cat - 1))) for i in range(n_cat)]
+        cmap_obj = mcolors.ListedColormap(colors, name=cmap_name)
+        semantics = "categorical_multi" if n_cat > 2 else "categorical_pair"
+        return {
+            "name": cmap_name,
+            "cmap": cmap_name,
+            "cmap_obj": cmap_obj,
+            "var_kind": canonical,
+            "n_categories": n_cat,
+            "colors": colors,
+            "n_distinct_colors": len(set(colors)),
+            "cvd_safe": bool(cvd_safe),
+            "two_hue_cap_applied": False,
+            "direct_label_recommended": n_cat > 8,
+            "color_semantics": semantics,
+        }
+
+    if vk_raw in ("sequential", "ordered", "continuous", "magnitude") or vk_raw.startswith("sequential_"):
+        canonical = "sequential"
+        if any(w in vk_raw for w in ("warm", "attribution", "gradcam", "lipari")):
+            cmap_name = "lipari"
+        elif any(w in vk_raw for w in ("cool", "cortical", "navia")):
+            cmap_name = "navia"
+        elif any(w in vk_raw for w in ("light", "lajolla")):
+            cmap_name = "lajolla"
+        elif any(w in vk_raw for w in ("mono", "oslo")):
+            cmap_name = "oslo"
+        else:
+            cmap_name = "batlow"
+    elif vk_raw in ("diverging", "signed", "correlation", "rsa", "difference", "residual") or vk_raw.startswith("diverging_"):
+        canonical = "diverging"
+        if "dark" in vk_raw or "berlin" in vk_raw:
+            cmap_name = "berlin"
+        elif "earth" in vk_raw or "ablation" in vk_raw or "broc" in vk_raw:
+            cmap_name = "broc"
+        elif "roma" in vk_raw or not cvd_safe:
+            cmap_name = "roma"
+        else:
+            cmap_name = "vik"
+    elif vk_raw in ("cyclic", "periodic", "phase", "angular", "orientation"):
+        canonical = "cyclic"
+        cmap_name = "romao"
+    else:
+        raise ValueError(
+            f"Unknown var_kind {var_kind!r}. Expected one of: 'categorical', 'sequential', 'diverging', 'cyclic'."
+        )
+
+    n_sample = max(2, n_cat)
+    sampled = [sample_scientific_cmap(cmap_name, i / float(max(1, n_sample - 1))) for i in range(n_sample)]
+    cmap_obj = get_scientific_cmap(cmap_name)
+    return {
+        "name": cmap_name,
+        "cmap": cmap_name,
+        "cmap_obj": cmap_obj,
+        "var_kind": canonical,
+        "n_categories": n_cat,
+        "colors": sampled,
+        "n_distinct_colors": len(set(sampled)),
+        "cvd_safe": True,
+        "two_hue_cap_applied": False,
+        "direct_label_recommended": False,
+        "color_semantics": "diverging_plus_context" if canonical == "diverging" else "continuous_colormap",
+    }
+
+
+_GENERIC_BARE_AXIS_LABELS = frozenset({"x", "y", "val", "vals", "value", "values", "data", "var", "axis"})
+_UNIT_OR_METRIC_CUE_RE = re.compile(
+    r"(\([^)]+\)|\[[^\]]+\]|%|ms\b|µs\b|ns\b|\bs\b|gb\b|mb\b|kb\b|tb\b|hz\b|flops\b|qps\b|tps\b|db\b|"
+    r"auroc\b|auprc\b|acc|accuracy|f1\b|bleu\b|rouge\b|perplexity|loss|score|sim|similarity|"
+    r"corr|correlation|\br\b|variance|std|count|tokens?|step|epoch|layer|dim|dimension|index|"
+    r"position|latency|throughput|speedup|memory|bandwidth|energy|power|rate|prob|density|rank|diff|Δ|delta)",
+    flags=re.IGNORECASE,
+)
+
+
+def audit_experimental_plot(
+    ax_or_fig: Any,
+    expected_data: Optional[Mapping[str, Any]] = None,
+    *,
+    rtol: float = 1e-4,
+    atol: float = 1e-5,
+) -> Dict[str, Any]:
+    """
+    PlotGen-inspired 3-Track Programmatic Experimental Plot Auditor:
+      1. `numeric_fidelity` : verifies live Matplotlib artist arrays (`Line2D`, `PathCollection`,
+                              `BarContainer`, `QuadMesh`/`AxesImage`) against `expected_data` and
+                              rejects empty or `provenance="generated"` plots.
+      2. `text_and_units`   : verifies axis labels, metric/unit cues, and any expected labels/units.
+      3. `visual_clarity`   : renders via Matplotlib Agg to check text-vs-text bounding-box
+                              collisions, legible font sizes (`>= 4.5 pt`), and legend hygiene.
+
+    Returns `{"numeric_fidelity": ..., "text_and_units": ..., "visual_clarity": ..., "passed": bool}`.
+    """
+    if isinstance(ax_or_fig, plt.Figure):
+        fig = ax_or_fig
+        raw_axes = list(fig.axes)
+    elif isinstance(ax_or_fig, np.ndarray):
+        raw_axes = list(ax_or_fig.ravel())
+        if not raw_axes:
+            raise ValueError("audit_experimental_plot: empty Axes array.")
+        fig = raw_axes[0].figure
+    elif isinstance(ax_or_fig, (list, tuple)):
+        raw_axes = list(ax_or_fig)
+        if not raw_axes:
+            raise ValueError("audit_experimental_plot: empty Axes sequence.")
+        fig = raw_axes[0].figure
+    elif hasattr(ax_or_fig, "figure") and hasattr(ax_or_fig, "get_lines"):
+        fig = ax_or_fig.figure
+        raw_axes = [ax_or_fig]
+    else:
+        raise ValueError("audit_experimental_plot expects a Matplotlib `Axes` or `Figure`.")
+
+    fig.canvas.draw()
+    renderer = fig.canvas.get_renderer()
+    px_per_pt = float(fig.dpi) / 72.0
+
+    # Separate primary data axes from thin standalone colorbar axes when auditing a whole Figure
+    axes_list: List[Any] = []
+    for ax in raw_axes:
+        pos = ax.get_position()
+        is_thin_cbar = (len(raw_axes) > 1) and (min(pos.width, pos.height) < 0.045)
+        if not is_thin_cbar:
+            axes_list.append(ax)
+    if not axes_list:
+        axes_list = raw_axes
+
+    # -------------------- TRACK 1: NUMERIC FIDELITY --------------------
+    num_issues: List[str] = []
+    matched_series: List[str] = []
+    max_abs_err = 0.0
+
+    data_lines: List[Tuple[str, np.ndarray, np.ndarray, Optional[str]]] = []
+    scatter_sets: List[Tuple[str, np.ndarray, Optional[str]]] = []
+    bar_sets: List[Tuple[str, np.ndarray]] = []
+    mesh_arrays: List[np.ndarray] = []
+
+    for ax in axes_list:
+        meta = getattr(ax, "_academic_plot_meta", None)
+        if isinstance(meta, Mapping):
+            p_tag = str(meta.get("provenance", "observed")).strip().lower()
+            if p_tag in _FORBIDDEN_EMPIRICAL_PROVENANCE:
+                num_issues.append(f"forbidden_provenance:{p_tag}")
+
+        for ln in ax.get_lines():
+            if not ln.get_visible():
+                continue
+            gid = ln.get_gid()
+            if gid == "guide_rule":
+                continue
+            # Exclude blended-transform axhline/axvline reference guides & transAxes leader lines
+            if ln.get_transform() != ax.transData:
+                continue
+            xd = np.asarray(ln.get_xdata(), dtype=float)
+            yd = np.asarray(ln.get_ydata(), dtype=float)
+            if xd.size == 0 or yd.size == 0:
+                continue
+            data_lines.append((str(ln.get_label() or ""), xd, yd, gid))
+
+        for cont in getattr(ax, "containers", ()):
+            if hasattr(cont, "patches") and hasattr(cont, "datavalues"):
+                dvals = getattr(cont, "datavalues", None)
+                if dvals is not None:
+                    arr_b = np.asarray(dvals, dtype=float)
+                    if arr_b.size > 0:
+                        bar_sets.append((str(cont.get_label() or ""), arr_b))
+            elif hasattr(cont, "patches") and cont.patches:
+                vals_p = [
+                    float(p.get_height() if abs(p.get_height()) >= abs(p.get_width()) else p.get_width())
+                    for p in cont.patches
+                    if isinstance(p, mpatches.Rectangle)
+                ]
+                if vals_p:
+                    bar_sets.append((str(cont.get_label() or ""), np.asarray(vals_p, dtype=float)))
+
+        for coll in ax.collections:
+            if not coll.get_visible():
+                continue
+            gid_c = coll.get_gid()
+            if hasattr(coll, "get_offsets"):
+                offs = np.asarray(coll.get_offsets(), dtype=float)
+                if offs.ndim == 2 and offs.shape[0] > 0 and offs.shape[1] >= 2:
+                    scatter_sets.append((str(coll.get_label() or ""), offs[:, :2], gid_c))
+            if hasattr(coll, "get_array") and coll.get_array() is not None and not hasattr(coll, "get_offsets"):
+                m_arr = np.asarray(coll.get_array(), dtype=float)
+                if m_arr.size > 0:
+                    mesh_arrays.append(m_arr)
+
+        for im in ax.get_images():
+            if im.get_visible() and im.get_array() is not None:
+                mesh_arrays.append(np.asarray(im.get_array(), dtype=float))
+
+    primary_lines = [item for item in data_lines if item[3] != "summary_mean"]
+    total_data_artists = len(primary_lines) + len(scatter_sets) + len(bar_sets) + len(mesh_arrays)
+    if total_data_artists == 0:
+        num_issues.append("no_data_artists_plotted")
+
+    def _match_1d_against_plotted(exp_arr: np.ndarray, series_key: str) -> Tuple[bool, float]:
+        best_err = float("inf")
+        # Candidate 1D vectors from lines, bars, scatter y-coords, scatter x-coords
+        cand_1d: List[Tuple[str, np.ndarray]] = []
+        for lbl, _xd, yd, gid in primary_lines:
+            cand_1d.append((lbl, yd))
+        for lbl, bvals in bar_sets:
+            cand_1d.append((lbl, bvals))
+        for lbl, offs, _gid in scatter_sets:
+            cand_1d.append((lbl, offs[:, 1]))
+            cand_1d.append((lbl, offs[:, 0]))
+
+        # Prefer exact label match first if present
+        ordered = sorted(cand_1d, key=lambda item: 0 if item[0] == series_key else 1)
+        for _clbl, carr in ordered:
+            if carr.shape == exp_arr.shape:
+                err = float(np.max(np.abs(carr - exp_arr)))
+                best_err = min(best_err, err)
+                if np.allclose(carr, exp_arr, rtol=rtol, atol=atol):
+                    return True, err
+        return False, (0.0 if best_err == float("inf") else best_err)
+
+    if expected_data is not None:
+        if not isinstance(expected_data, Mapping):
+            raise ValueError("audit_experimental_plot: `expected_data` must be a dict/mapping or None.")
+        exp_prov = str(expected_data.get("provenance", "observed")).strip().lower()
+        if exp_prov in _FORBIDDEN_EMPIRICAL_PROVENANCE:
+            num_issues.append(f"forbidden_expected_provenance:{exp_prov}")
+
+        # Case A: Paired comparison (`before` & `after`)
+        if "before" in expected_data and "after" in expected_data:
+            exp_b = np.asarray(expected_data["before"], dtype=float)
+            exp_a = np.asarray(expected_data["after"], dtype=float)
+            exp_d = exp_a - exp_b
+
+            pair_lines = [
+                (xd, yd)
+                for (_lbl, xd, yd, gid) in primary_lines
+                if len(xd) == 2 and np.allclose(xd, [0.0, 1.0], atol=1e-3)
+            ]
+            diff_scatters = [
+                offs[:, 1]
+                for (_lbl, offs, gid) in scatter_sets
+                if gid == "pair_diff_dots" or offs.shape[0] == len(exp_d)
+            ]
+
+            if len(pair_lines) == len(exp_b) and len(exp_b) > 0:
+                got_b = np.array([yd[0] for (_xd, yd) in pair_lines], dtype=float)
+                got_a = np.array([yd[1] for (_xd, yd) in pair_lines], dtype=float)
+                err_b = float(np.max(np.abs(got_b - exp_b)))
+                err_a = float(np.max(np.abs(got_a - exp_a)))
+                max_abs_err = max(max_abs_err, err_b, err_a)
+                if np.allclose(got_b, exp_b, rtol=rtol, atol=atol) and np.allclose(got_a, exp_a, rtol=rtol, atol=atol):
+                    matched_series.extend(["before", "after"])
+                else:
+                    num_issues.append(f"paired_value_mismatch(max_err={max(err_b, err_a):.3e})")
+            elif any(len(ds) == len(exp_d) and np.allclose(ds, exp_d, rtol=rtol, atol=atol) for ds in diff_scatters):
+                for ds in diff_scatters:
+                    if len(ds) == len(exp_d) and np.allclose(ds, exp_d, rtol=rtol, atol=atol):
+                        max_abs_err = max(max_abs_err, float(np.max(np.abs(ds - exp_d))))
+                        matched_series.append("deltas")
+                        break
+            else:
+                ok_b, eb = _match_1d_against_plotted(exp_b, "before")
+                ok_a, ea = _match_1d_against_plotted(exp_a, "after")
+                max_abs_err = max(max_abs_err, eb, ea)
+                if ok_b and ok_a:
+                    matched_series.extend(["before", "after"])
+                else:
+                    num_issues.append(
+                        f"paired_data_not_matched(expected_n={len(exp_b)},found_pair_lines={len(pair_lines)})"
+                    )
+
+        # Case B: 2D matrix (`matrix`)
+        if "matrix" in expected_data and expected_data["matrix"] is not None:
+            exp_mat = np.asarray(expected_data["matrix"], dtype=float).ravel()
+            exp_fin = exp_mat[np.isfinite(exp_mat)]
+            matched_m = False
+            for marr in mesh_arrays:
+                m_flat = np.asarray(marr, dtype=float).ravel()
+                m_fin = m_flat[np.isfinite(m_flat)]
+                if m_fin.shape == exp_fin.shape and np.allclose(m_fin, exp_fin, rtol=rtol, atol=atol):
+                    max_abs_err = max(max_abs_err, float(np.max(np.abs(m_fin - exp_fin))) if m_fin.size else 0.0)
+                    matched_m = True
+                    matched_series.append("matrix")
+                    break
+            if not matched_m:
+                num_issues.append("matrix_values_mismatch")
+
+        # Case C: Single `y` / `values` (with optional `x`)
+        for single_k in ("y", "values"):
+            if single_k in expected_data and _is_nonempty_numeric_seq(expected_data[single_k]):
+                exp_y = np.asarray(expected_data[single_k], dtype=float)
+                ok_y, ey = _match_1d_against_plotted(exp_y, single_k)
+                max_abs_err = max(max_abs_err, ey)
+                if ok_y:
+                    matched_series.append(single_k)
+                else:
+                    num_issues.append(f"series_mismatch:{single_k}")
+                if "x" in expected_data and _is_nonempty_numeric_seq(expected_data["x"]):
+                    exp_x = np.asarray(expected_data["x"], dtype=float)
+                    x_ok = any(
+                        xd.shape == exp_x.shape and np.allclose(xd, exp_x, rtol=rtol, atol=atol)
+                        for (_l, xd, _yd, _g) in primary_lines
+                    ) or any(
+                        offs.shape[0] == exp_x.shape[0] and np.allclose(offs[:, 0], exp_x, rtol=rtol, atol=atol)
+                        for (_l, offs, _g) in scatter_sets
+                    )
+                    if not x_ok:
+                        num_issues.append("x_coordinates_mismatch")
+
+        # Case D: Named `series` / `groups` dict, or direct `{series_name: numeric_seq}` entries
+        series_container: Dict[str, Any] = {}
+        for sk in ("series", "groups"):
+            if isinstance(expected_data.get(sk), Mapping):
+                for k, v in expected_data[sk].items():
+                    series_container[str(k)] = v
+        meta_skip_keys = {
+            "before", "after", "deltas", "matrix", "x", "y", "values", "series", "groups",
+            "xlabel", "ylabel", "title", "unit", "units", "labels", "cond_names",
+            "paired_ids", "pair_ids", "subject_ids", "task_ids", "provenance",
+            "is_demo", "demo_notice", "data_meta", "meta",
+        }
+        for k, v in expected_data.items():
+            if k not in meta_skip_keys and _is_nonempty_numeric_seq(v):
+                arr_v = np.asarray(v, dtype=float)
+                if arr_v.ndim == 1:
+                    series_container[str(k)] = arr_v
+
+        for s_name, s_vals in series_container.items():
+            exp_s = np.asarray(s_vals, dtype=float)
+            ok_s, es = _match_1d_against_plotted(exp_s, s_name)
+            max_abs_err = max(max_abs_err, es)
+            if ok_s:
+                matched_series.append(s_name)
+            else:
+                num_issues.append(f"series_mismatch:{s_name}")
+
+    numeric_fidelity = {
+        "passed": len(num_issues) == 0,
+        "checked_against_expected": expected_data is not None,
+        "n_line_artists": len(primary_lines),
+        "n_scatter_collections": len(scatter_sets),
+        "n_bar_containers": len(bar_sets),
+        "n_mesh_collections": len(mesh_arrays),
+        "matched_series": matched_series,
+        "max_abs_error": round(float(max_abs_err), 8),
+        "issues": num_issues,
+    }
+
+    def _in_range_tick_labels(ax_obj: Any) -> Tuple[List[Any], List[Any]]:
+        x_lim = ax_obj.get_xlim()
+        y_lim = ax_obj.get_ylim()
+        x_lo, x_hi = min(float(x_lim[0]), float(x_lim[1])), max(float(x_lim[0]), float(x_lim[1]))
+        y_lo, y_hi = min(float(y_lim[0]), float(y_lim[1])), max(float(y_lim[0]), float(y_lim[1]))
+        xt_out: List[Any] = []
+        yt_out: List[Any] = []
+        for tick in ax_obj.xaxis.get_major_ticks():
+            loc = float(tick.get_loc())
+            if (x_lo - 1e-9) <= loc <= (x_hi + 1e-9):
+                for lbl_attr in ("label1", "label2"):
+                    tk_lbl = getattr(tick, lbl_attr, None)
+                    if tk_lbl is not None and tk_lbl.get_visible() and str(tk_lbl.get_text() or "").strip():
+                        xt_out.append(tk_lbl)
+        for tick in ax_obj.yaxis.get_major_ticks():
+            loc = float(tick.get_loc())
+            if (y_lo - 1e-9) <= loc <= (y_hi + 1e-9):
+                for lbl_attr in ("label1", "label2"):
+                    tk_lbl = getattr(tick, lbl_attr, None)
+                    if tk_lbl is not None and tk_lbl.get_visible() and str(tk_lbl.get_text() or "").strip():
+                        yt_out.append(tk_lbl)
+        return xt_out, yt_out
+
+    # -------------------- TRACK 2: TEXT AND UNITS --------------------
+    txt_issues: List[str] = []
+    xlabels: List[str] = []
+    ylabels: List[str] = []
+    units_detected: List[str] = []
+    all_rendered_strings: List[str] = []
+
+    for ax in raw_axes:
+        xl = str(ax.get_xlabel() or "").strip()
+        yl = str(ax.get_ylabel() or "").strip()
+        tl = str(ax.get_title() or "").strip()
+        if xl:
+            xlabels.append(xl)
+            all_rendered_strings.append(xl)
+        if yl:
+            ylabels.append(yl)
+            all_rendered_strings.append(yl)
+        if tl:
+            all_rendered_strings.append(tl)
+
+        xt_in, yt_in = _in_range_tick_labels(ax)
+        for t_lbl in xt_in + yt_in:
+            s_t = str(t_lbl.get_text() or "").strip()
+            if s_t:
+                all_rendered_strings.append(s_t)
+        for txt_a in ax.texts:
+            if txt_a.get_visible():
+                s_a = str(txt_a.get_text() or "").strip()
+                if s_a:
+                    all_rendered_strings.append(s_a)
+        leg = ax.get_legend()
+        if leg is not None:
+            for ltxt in leg.get_texts():
+                s_l = str(ltxt.get_text() or "").strip()
+                if s_l:
+                    all_rendered_strings.append(s_l)
+
+    for ftxt in fig.texts:
+        if ftxt.get_visible() and str(ftxt.get_text() or "").strip():
+            all_rendered_strings.append(str(ftxt.get_text()).strip())
+
+    for idx_ax, ax in enumerate(axes_list):
+        has_visible_spine = any(sp.get_visible() for sp in ax.spines.values())
+        if not ax.axison or not has_visible_spine:
+            continue
+        xl = str(ax.get_xlabel() or "").strip()
+        yl = str(ax.get_ylabel() or "").strip()
+        xt_vis, yt_vis = _in_range_tick_labels(ax)
+
+        # If neither axis has a label on a visible quantitative plot, fail text_and_units
+        if (yt_vis or xt_vis) and not xl and not yl:
+            txt_issues.append(f"ax_{idx_ax}:missing_axis_labels")
+        else:
+            if yt_vis and not yl:
+                # Allow horizontal bar charts where y-ticks are category names and x-axis carries metric label
+                y_are_numeric = all(
+                    re.fullmatch(r"[−\-+]?\d+(\.\d+)?([eE][−\-+]?\d+)?%?", str(t.get_text()).strip()) is not None
+                    for t in yt_vis
+                )
+                if y_are_numeric:
+                    txt_issues.append(f"ax_{idx_ax}:missing_ylabel_on_numeric_yaxis")
+            if yl and yl.lower() in _GENERIC_BARE_AXIS_LABELS:
+                txt_issues.append(f"ax_{idx_ax}:uninformative_bare_ylabel:{yl!r}")
+            if xl and xl.lower() in _GENERIC_BARE_AXIS_LABELS:
+                txt_issues.append(f"ax_{idx_ax}:uninformative_bare_xlabel:{xl!r}")
+
+        for axis_lbl in (xl, yl):
+            if not axis_lbl:
+                continue
+            m_u = _UNIT_OR_METRIC_CUE_RE.findall(axis_lbl)
+            if m_u:
+                for u_hit in m_u:
+                    if u_hit not in units_detected:
+                        units_detected.append(u_hit)
+            else:
+                txt_issues.append(f"ax_{idx_ax}:missing_unit_or_metric_in_label:{axis_lbl!r}")
+
+    joined_corpus = "\n".join(all_rendered_strings)
+    matched_expected_labels: List[str] = []
+    if isinstance(expected_data, Mapping):
+        exp_units: List[str] = []
+        if expected_data.get("unit"):
+            exp_units.append(str(expected_data["unit"]))
+        if expected_data.get("units"):
+            u_val = expected_data["units"]
+            exp_units.extend([str(u_val)] if isinstance(u_val, str) else [str(x) for x in u_val])
+        axis_label_corpus = "\n".join(xlabels + ylabels)
+        for eu in exp_units:
+            if eu in axis_label_corpus or eu in joined_corpus:
+                if eu not in units_detected:
+                    units_detected.append(eu)
+            else:
+                txt_issues.append(f"missing_expected_unit:{eu}")
+
+        for k_axis, corpus_list in (("xlabel", xlabels), ("ylabel", ylabels)):
+            if expected_data.get(k_axis):
+                want_s = str(expected_data[k_axis]).strip()
+                if any(want_s in got_s for got_s in corpus_list):
+                    matched_expected_labels.append(want_s)
+                else:
+                    txt_issues.append(f"missing_expected_{k_axis}:{want_s}")
+
+        for seq_key in ("labels", "cond_names", "series_labels"):
+            if expected_data.get(seq_key) is not None:
+                for item_lbl in expected_data[seq_key]:
+                    want_l = str(item_lbl).strip()
+                    if want_l and want_l in joined_corpus:
+                        matched_expected_labels.append(want_l)
+                    elif want_l:
+                        txt_issues.append(f"missing_expected_label:{want_l}")
+
+    text_and_units = {
+        "passed": len(txt_issues) == 0,
+        "xlabels": xlabels,
+        "ylabels": ylabels,
+        "units_detected": units_detected,
+        "matched_labels": matched_expected_labels,
+        "issues": txt_issues,
+    }
+
+    # -------------------- TRACK 3: VISUAL CLARITY --------------------
+    vis_issues: List[str] = []
+    vis_warnings: List[str] = []
+    overlaps: List[Dict[str, Any]] = []
+    min_fs = float("inf")
+    has_legend = False
+
+    fig_bb = fig.bbox
+    fig_w_pt = float(fig_bb.width) / px_per_pt
+    fig_h_pt = float(fig_bb.height) / px_per_pt
+
+    for idx_ax, ax in enumerate(axes_list):
+        text_boxes: List[Tuple[str, Tuple[float, float, float, float]]] = []
+
+        cand_text_artists: List[Any] = []
+        for t_a in ax.texts:
+            if t_a.get_visible() and str(t_a.get_text() or "").strip():
+                cand_text_artists.append(t_a)
+        for item_l in (ax.xaxis.label, ax.yaxis.label, ax.title):
+            if item_l.get_visible() and str(item_l.get_text() or "").strip():
+                cand_text_artists.append(item_l)
+        xt_in_v, yt_in_v = _in_range_tick_labels(ax)
+        for tk in xt_in_v + yt_in_v:
+            cand_text_artists.append(tk)
+
+        for t_obj in cand_text_artists:
+            fs = float(t_obj.get_fontsize())
+            min_fs = min(min_fs, fs)
+            wbb = t_obj.get_window_extent(renderer)
+            bx0 = float(wbb.x0) / px_per_pt
+            by0 = float(wbb.y0) / px_per_pt
+            bx1 = float(wbb.x1) / px_per_pt
+            by1 = float(wbb.y1) / px_per_pt
+            if (bx1 - bx0) > 1.0 and (by1 - by0) > 1.0:
+                text_boxes.append((str(t_obj.get_text()).strip(), (bx0, by0, bx1, by1)))
+
+        # Pairwise core text collision check (inset by 1.1 pt to avoid glyph ascent/descent kerning false positives)
+        for i in range(len(text_boxes)):
+            ta, (ax0_b, ay0_b, ax1_b, ay1_b) = text_boxes[i]
+            for j in range(i + 1, len(text_boxes)):
+                tb, (bx0_b, by0_b, bx1_b, by1_b) = text_boxes[j]
+                ov_x = min(ax1_b - 1.1, bx1_b - 1.1) - max(ax0_b + 1.1, bx0_b + 1.1)
+                ov_y = min(ay1_b - 1.1, by1_b - 1.1) - max(ay0_b + 1.1, by0_b + 1.1)
+                if ov_x > 0.8 and ov_y > 0.8:
+                    rec = {
+                        "ax": idx_ax,
+                        "text_a": ta[:32],
+                        "text_b": tb[:32],
+                        "overlap_pt": (round(ov_x, 2), round(ov_y, 2)),
+                    }
+                    overlaps.append(rec)
+                    vis_issues.append(f"text_overlap:{ta[:18]!r}<->{tb[:18]!r}")
+
+        leg = ax.get_legend()
+        if leg is not None and leg.get_visible():
+            has_legend = True
+            leg_labels = [str(t.get_text() or "").strip() for t in leg.get_texts()]
+            for lt in leg.get_texts():
+                min_fs = min(min_fs, float(lt.get_fontsize()))
+            if any(not ll for ll in leg_labels):
+                vis_issues.append(f"ax_{idx_ax}:empty_legend_entry")
+            if len(set(leg_labels)) != len(leg_labels):
+                vis_issues.append(f"ax_{idx_ax}:duplicate_legend_labels")
+            lbb = leg.get_window_extent(renderer)
+            lx0, ly0 = float(lbb.x0) / px_per_pt, float(lbb.y0) / px_per_pt
+            lx1, ly1 = float(lbb.x1) / px_per_pt, float(lbb.y1) / px_per_pt
+            if lx0 < -4.0 or ly0 < -4.0 or lx1 > fig_w_pt + 4.0 or ly1 > fig_h_pt + 4.0:
+                vis_issues.append(f"ax_{idx_ax}:legend_clipped_outside_figure")
+        else:
+            named_lines = [
+                str(ln.get_label())
+                for ln in ax.get_lines()
+                if ln.get_visible() and ln.get_label() and not str(ln.get_label()).startswith("_")
+            ]
+            if len(set(named_lines)) >= 2 and len(ax.texts) == 0:
+                vis_warnings.append(f"ax_{idx_ax}:multiple_labeled_series_without_legend_or_direct_labels")
+
+    if min_fs != float("inf") and min_fs < 4.5:
+        vis_issues.append(f"illegible_tiny_font({min_fs:.2f}pt<4.5pt)")
+
+    visual_clarity = {
+        "passed": len(vis_issues) == 0,
+        "text_overlap_count": len(overlaps),
+        "overlaps": overlaps,
+        "min_fontsize_pt": round(min_fs, 2) if min_fs != float("inf") else None,
+        "has_legend": has_legend,
+        "issues": vis_issues,
+        "warnings": vis_warnings,
+    }
+
+    overall_passed = bool(
+        numeric_fidelity["passed"]
+        and text_and_units["passed"]
+        and visual_clarity["passed"]
+    )
+    return {
+        "numeric_fidelity": numeric_fidelity,
+        "text_and_units": text_and_units,
+        "visual_clarity": visual_clarity,
+        "passed": overall_passed,
+    }
+
+
+# Re-export v18/v20 Nature / NeurIPS Oral Pure-Vector Scientific Idioms for single-import convenience
 from scientific_idioms import (  # noqa: E402,F401
     NATURE_NETWORK_7,
     NATURE_PASTEL_4,

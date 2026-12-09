@@ -49,6 +49,10 @@ import numpy as np
 
 SKILL_DIR = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(SKILL_DIR / "scripts"))
+if str(SKILL_DIR / "examples") not in sys.path:
+    sys.path.insert(0, str(SKILL_DIR / "examples"))
+
+from demo_scientific_idioms import make_demo_metadata  # noqa: E402
 
 from composite_figure_toolkit import (  # noqa: E402
     PanelSpec,
@@ -1597,6 +1601,7 @@ def build_showcase_4_medium_and_color(ex_dir: Path) -> Dict[str, Any]:
 
 
 def build_all_v17_showcases(ex_dir: Path | None = None) -> Dict[str, Dict[str, Any]]:
+    _demo_meta = make_demo_metadata()  # Explicit v20 synthetic_demo provenance tag
     target_dir = Path(ex_dir) if ex_dir is not None else Path(__file__).resolve().parent
     target_dir.mkdir(parents=True, exist_ok=True)
 

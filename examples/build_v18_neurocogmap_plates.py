@@ -34,10 +34,16 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 EXAMPLES_DIR = SKILL_DIR / "examples"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+if str(EXAMPLES_DIR) not in sys.path:
+    sys.path.insert(0, str(EXAMPLES_DIR))
 
 from palette_themes import EXP_PALETTE, set_paper_theme
 from exp_plot_toolkit import configure_sigmod_rc
 import scientific_idioms as si
+from demo_scientific_idioms import (
+    demo_correspondence_cards,
+    demo_mirrored_correspondence_bars,
+)
 
 
 def _panel_hdr(fig: plt.Figure, x: float, y: float, letter: str, title: str, fs: float = 8.4) -> None:
@@ -506,14 +512,9 @@ def build_plate2_neurocogmap_hallucination_and_cortex() -> Dict[str, int]:
 
     # e (Right): Mirrored Bi-Directional Correspondence Bar Chart
     ax_mir = fig.add_axes([0.688, 0.364, 0.300, 0.262])
-    nets = ["Vis", "SomMot", "DorsAt", "SalVen", "Limbic", "Cont", "Default"]
     si.plot_mirrored_correspondence_bars(
-        ax_mir, nets,
-        top10_vals=[0.42, 0.41, 0.43, 0.42, 0.37, 0.41, 0.43],
-        bot10_vals=[0.40, 0.41, 0.38, 0.39, 0.38, 0.37, 0.39],
-        judge_scores=[0.16, 0.20, 0.34, 0.40, 0.34, 0.43, 0.46],
-        partial_frac=[0.29, 0.05, 0.60, 0.83, 0.60, 0.85, 0.88],
-        sig_stars=["*", "", "***", "**", "", "**", "***"],
+        ax_mir,
+        demo_mirrored_correspondence_bars(seed=7),
         font_size=5.3,
     )
 
@@ -523,26 +524,7 @@ def build_plate2_neurocogmap_hallucination_and_cortex() -> Dict[str, int]:
 
     # f (Left): 2 Visual-Evidence Correspondence Triads (3D Cortical ROI <-> Null-vs-Obs Sim Gauge <-> LLM L1..L32 Profile!)
     ax_cards = fig.add_axes([0.012, 0.014, 0.460, 0.288])
-    si.plot_correspondence_card_grid(ax_cards, [
-        {
-            "badge": "A", "title": "Dorsal Attention System", "subtitle": "Spatial cognition & layout",
-            "left_hdr": "RH_DorsAttn_Post_3", "left_name": "Visuospatial WM",
-            "right_hdr": "LLM_Parcel_147", "right_name": "Spatial Reason.",
-            "hemisphere": "RH", "roi_centers": [(0.66, 0.67, 0.115)], "roi_accent": "#C8734B",
-            "rank": "1", "sim": "0.734", "null_mean": 0.29, "null_std": 0.085,
-            "layer_peak": 20.5, "layer_width": 4.0, "tier_idx": 2, "tier_color": "#CE8FA0",
-            "concepts": "grid · spatial · shape",
-        },
-        {
-            "badge": "B", "title": "Frontoparietal Control", "subtitle": "Executive & conflict monitor",
-            "left_hdr": "RH_Cont_Par_1", "left_name": "Executive Monitor",
-            "right_hdr": "LLM_Parcel_158", "right_name": "Conflict Detect.",
-            "hemisphere": "RH", "roi_centers": [(0.26, 0.64, 0.105), (0.60, 0.66, 0.092)], "roi_accent": "#B86E84",
-            "rank": "2", "sim": "0.741", "null_mean": 0.30, "null_std": 0.088,
-            "layer_peak": 26.5, "layer_width": 3.6, "tier_idx": 3, "tier_color": "#7BAEB0",
-            "concepts": "premise · conflict · risk",
-        },
-    ], ncols=1, font_size=5.3)
+    si.plot_correspondence_card_grid(ax_cards, demo_correspondence_cards(), ncols=1, font_size=5.3)
 
     # g (Right): 3 Enlarged Matched Pairs of Lower-Triangle RSA Matrices
     rng_r = np.random.default_rng(108)

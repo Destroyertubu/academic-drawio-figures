@@ -40,6 +40,7 @@ from __future__ import annotations
 import argparse
 import base64
 import colorsys
+import inspect
 import json
 import math
 import os
@@ -1020,10 +1021,203 @@ ACADEMIC_PRINT_NEUTRALS = {
     "#E5E7EB", "#F1F5F9", "#F3F4F6", "#F5F6F8", "#F6F7F9", "#F8FAFC", "#FFFFFF",
 }
 
+VALID_ASSET_POLICIES: Tuple[str, ...] = ("hybrid_publication", "vector_only")
+OBLIQUE_EXEMPT_GENRES = {
+    "topology", "geometry", "graph", "projection",
+    "plot", "quantitative_plot", "manifold",
+}
+OBLIQUE_EXEMPT_EDGE_SEMANTICS = {"topology", "geometry", "graph", "projection"}
+MULTI_HUE_COLOR_SEMANTICS = {
+    "categorical_multi", "continuous_colormap", "diverging_plus_context",
+}
+MULTI_HUE_GENRES = {
+    "multi_domain", "multi_domain_plot", "plot", "quantitative_plot",
+    "heatmap", "manifold", "composite",
+}
 
-def audit_svg(svg_source: Path | str) -> Dict[str, Any]:
-    """Audit an SVG file or string for 0 rasters, 0 filters, <=2 hues, and academic-print purity."""
-    if isinstance(svg_source, Path) or (isinstance(svg_source, str) and not svg_source.lstrip().startswith("<") and Path(svg_source).exists()):
+
+def _resolve_asset_policy(
+    asset_policy: Optional[str] = "hybrid_publication",
+    *,
+    strict_pure_vector: Optional[bool] = None,
+) -> str:
+    norm = "hybrid_publication" if asset_policy is None else str(asset_policy).strip().lower()
+    if norm not in VALID_ASSET_POLICIES:
+        raise ValueError(
+            f"Invalid asset_policy={asset_policy!r}; expected one of {VALID_ASSET_POLICIES}."
+        )
+    if strict_pure_vector is True:
+        return "vector_only"
+    return norm
+
+
+def _validate_svg_image_element(elem: ET.Element) -> Optional[str]:
+    """Return None when an `<image>` element has a valid non-empty href and positive bounds, else an error reason."""
+    href = (
+        elem.attrib.get("href")
+        or elem.attrib.get("{http://www.w3.org/1999/xlink}href")
+        or elem.attrib.get("xlink:href")
+        or ""
+    ).strip()
+    if not href:
+        return "empty_href"
+    w_px = _parse_svg_length_px(elem.attrib.get("width"))
+    h_px = _parse_svg_length_px(elem.attrib.get("height"))
+    if w_px is None or h_px is None or w_px <= 0 or h_px <= 0:
+        return "invalid_or_missing_bounds"
+    low = href.lower()
+    if low.startswith("data:image/"):
+        if ";base64," in low:
+            b64_part = href.split(";base64,", 1)[1].strip()
+            if not b64_part:
+                return "empty_data_uri_payload"
+            try:
+                raw = base64.b64decode(b64_part, validate=True)
+            except Exception:
+                return "corrupt_base64_payload"
+            if low.startswith("data:image/png;base64,"):
+                if len(raw) < 24 or not raw.startswith(b"\x89PNG\r\n\x1a\n"):
+                    return "invalid_png_signature"
+            elif low.startswith(("data:image/jpeg;base64,", "data:image/jpg;base64,")):
+                if len(raw) < 4 or not raw.startswith(b"\xff\xd8"):
+                    return "invalid_jpeg_signature"
+            elif low.startswith("data:image/svg+xml;base64,"):
+                txt = raw.decode("utf-8", errors="replace")
+                if "<svg" not in txt.lower():
+                    return "invalid_svg_data_uri"
+            elif len(raw) < 4:
+                return "truncated_image_payload"
+        else:
+            if "," not in href or not href.split(",", 1)[1].strip():
+                return "empty_data_uri"
+    return None
+
+
+def _point_to_bbox_dist(px: float, py: float, bbox: Tuple[float, float, float, float]) -> float:
+    x0, y0, x1, y1 = bbox
+    dx = max(x0 - px, 0.0, px - x1)
+    dy = max(y0 - py, 0.0, py - y1)
+    return math.hypot(dx, dy)
+
+
+def _bbox_strictly_contains(outer: Tuple[float, float, float, float], inner: Tuple[float, float, float, float]) -> bool:
+    ox0, oy0, ox1, oy1 = outer
+    ix0, iy0, ix1, iy1 = inner
+    if (ox1 - ox0) <= (ix1 - ix0) + 1.0 and (oy1 - oy0) <= (iy1 - iy0) + 1.0:
+        return False
+    return ox0 <= ix0 + 1.0 and oy0 <= iy0 + 1.0 and ox1 >= ix1 - 1.0 and oy1 >= iy1 - 1.0
+
+
+def _parse_open_path_points(d_attr: str) -> Tuple[List[Tuple[float, float]], bool]:
+    """Extract ordered waypoint coordinates and whether curve commands exist from an open SVG path."""
+    tokens = re.findall(r"[A-Za-z]|[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?", d_attr)
+    pts: List[Tuple[float, float]] = []
+    has_curves = False
+    cmd = ""
+    i = 0
+    cx, cy = 0.0, 0.0
+    while i < len(tokens):
+        tok = tokens[i]
+        if tok.isalpha():
+            cmd = tok
+            i += 1
+            if cmd in ("Z", "z"):
+                break
+            continue
+        try:
+            if cmd in ("M", "L", "T"):
+                cx, cy = float(tokens[i]), float(tokens[i + 1])
+                pts.append((cx, cy))
+                i += 2
+            elif cmd in ("m", "l", "t"):
+                cx += float(tokens[i])
+                cy += float(tokens[i + 1])
+                pts.append((cx, cy))
+                i += 2
+            elif cmd == "H":
+                cx = float(tokens[i])
+                pts.append((cx, cy))
+                i += 1
+            elif cmd == "h":
+                cx += float(tokens[i])
+                pts.append((cx, cy))
+                i += 1
+            elif cmd == "V":
+                cy = float(tokens[i])
+                pts.append((cx, cy))
+                i += 1
+            elif cmd == "v":
+                cy += float(tokens[i])
+                pts.append((cx, cy))
+                i += 1
+            elif cmd == "C":
+                has_curves = True
+                cx, cy = float(tokens[i + 4]), float(tokens[i + 5])
+                pts.append((cx, cy))
+                i += 6
+            elif cmd == "c":
+                has_curves = True
+                cx += float(tokens[i + 4])
+                cy += float(tokens[i + 5])
+                pts.append((cx, cy))
+                i += 6
+            elif cmd in ("S", "Q"):
+                has_curves = True
+                cx, cy = float(tokens[i + 2]), float(tokens[i + 3])
+                pts.append((cx, cy))
+                i += 4
+            elif cmd in ("s", "q"):
+                has_curves = True
+                cx += float(tokens[i + 2])
+                cy += float(tokens[i + 3])
+                pts.append((cx, cy))
+                i += 4
+            elif cmd == "A":
+                has_curves = True
+                cx, cy = float(tokens[i + 5]), float(tokens[i + 6])
+                pts.append((cx, cy))
+                i += 7
+            elif cmd == "a":
+                has_curves = True
+                cx += float(tokens[i + 5])
+                cy += float(tokens[i + 6])
+                pts.append((cx, cy))
+                i += 7
+            else:
+                i += 1
+        except (IndexError, ValueError):
+            break
+    return pts, has_curves
+
+
+def audit_svg(
+    svg_source: Path | str,
+    *,
+    asset_policy: str = "hybrid_publication",
+    strict_pure_vector: Optional[bool] = None,
+    diagram_genre: str = "systems",
+    genre: Optional[str] = None,
+    color_semantics: str = "accent_focus",
+    edge_semantics: Optional[str] = None,
+    multi_domain: bool = False,
+    expected_relations: Optional[Sequence[Any]] = None,
+    expected_spec: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    Audit an SVG file or string with v20 `asset_policy` (`"hybrid_publication"` | `"vector_only"`),
+    genre- & task-aware hue/oblique checks, and a 3-tier `layered_audit`:
+      - `scientific_correctness`: dangling/reversed/missing edges, active scripts, generated empirical assets
+      - `readability_and_integrity`: vector_only raster rejection, broken `<image>` href/bounds, SVG filter risks, tiny fonts
+      - `style_and_composition`: genre-aware hue count, oblique routing, vivid neon fills, cute Unicode
+    """
+    policy = _resolve_asset_policy(asset_policy, strict_pure_vector=strict_pure_vector)
+    norm_genre = str(genre or diagram_genre or "systems").strip().lower()
+    norm_color_sem = str(color_semantics or "accent_focus").strip().lower()
+    norm_edge_sem = str(edge_semantics or "").strip().lower()
+
+    if isinstance(svg_source, Path) or (
+        isinstance(svg_source, str) and not svg_source.lstrip().startswith("<") and Path(svg_source).exists()
+    ):
         svg_text = Path(svg_source).read_text(encoding="utf-8")
         source_name = Path(svg_source).name
     else:
@@ -1036,15 +1230,38 @@ def audit_svg(svg_source: Path | str) -> Dict[str, Any]:
         raise ValueError(f"{source_name}: root tag must be <svg>, found <{local_root}>")
 
     w_px, h_px, vb = parse_svg_dimensions(svg_text)
+    vx, vy, vw, vh = vb
     images = 0
+    broken_images = 0
+    broken_image_reasons: List[str] = []
+    generated_empirical_images = 0
     scripts = 0
     filters = 0
+    tiny_fonts: List[float] = []
     cute_hits: List[str] = []
 
     for elem in root.iter():
         tag = elem.tag.split("}")[-1].lower()
         if tag == "image":
             images += 1
+            err = _validate_svg_image_element(elem)
+            if err is not None:
+                broken_images += 1
+                broken_image_reasons.append(err)
+            role = (
+                elem.attrib.get("data-role")
+                or elem.attrib.get("role")
+                or elem.attrib.get("asset_role")
+                or ""
+            ).strip().lower()
+            prov = (
+                elem.attrib.get("data-provenance")
+                or elem.attrib.get("provenance")
+                or elem.attrib.get("asset_provenance")
+                or ""
+            ).strip().lower()
+            if role == "empirical_evidence" and prov in ("generated", "ai_generated", "synthetic"):
+                generated_empirical_images += 1
         elif tag == "script":
             scripts += 1
         elif tag == "filter":
@@ -1054,11 +1271,296 @@ def audit_svg(svg_source: Path | str) -> Dict[str, Any]:
             if ch in CUTE_UNICODE_CHARS and ch not in cute_hits:
                 cute_hits.append(ch)
 
+    # Walk drawable elements outside <defs>/<marker> to extract nodes, texts, oblique segments, and edges
+    raw_shapes: List[Dict[str, Any]] = []
+    text_items: List[Dict[str, Any]] = []
+    connectors: List[Dict[str, Any]] = []
+    defined_node_ids: set[str] = set()
+
+    def _walk(el: ET.Element, inh_sem: str = "", inh_node_id: str = "", inh_role: str = "", inh_prov: str = "") -> None:
+        tag = el.tag.split("}")[-1].lower()
+        if tag in ("defs", "marker", "clippath", "mask", "pattern", "symbol", "style", "metadata"):
+            return
+        el_id = (el.attrib.get("data-node-id") or el.attrib.get("id") or "").strip()
+        if el_id:
+            defined_node_ids.add(el_id)
+        cur_sem = (el.attrib.get("data-edge-semantics") or el.attrib.get("edge_semantics") or inh_sem).strip().lower()
+        cur_node_id = el_id or inh_node_id
+        cur_role = (el.attrib.get("data-role") or el.attrib.get("role") or el.attrib.get("asset_role") or inh_role).strip().lower()
+        cur_prov = (el.attrib.get("data-provenance") or el.attrib.get("provenance") or el.attrib.get("asset_provenance") or inh_prov).strip().lower()
+
+        if tag == "image" and cur_role == "empirical_evidence" and cur_prov in ("generated", "ai_generated", "synthetic"):
+            nonlocal generated_empirical_images
+            if generated_empirical_images == 0:
+                generated_empirical_images += 1
+
+        if tag == "text":
+            label_txt = " ".join("".join(el.itertext()).split())
+            tx = _parse_svg_length_px(el.attrib.get("x")) or 0.0
+            ty = _parse_svg_length_px(el.attrib.get("y")) or 0.0
+            fs_attr = el.attrib.get("font-size")
+            if not fs_attr and "style" in el.attrib:
+                m_fs = re.search(r"font-size\s*:\s*([0-9.]+(?:px|pt)?)", el.attrib["style"], re.IGNORECASE)
+                if m_fs:
+                    fs_attr = m_fs.group(1)
+            fs_px = _parse_svg_length_px(fs_attr) if fs_attr else None
+            if fs_px is not None and 0 < fs_px < 5.5 and len(label_txt) >= 2:
+                tiny_fonts.append(round(fs_px, 2))
+            if label_txt:
+                text_items.append({"text": label_txt, "x": tx, "y": ty, "id": cur_node_id})
+
+        elif tag in ("rect", "circle", "ellipse", "polygon", "image"):
+            bbox: Optional[Tuple[float, float, float, float]] = None
+            if tag in ("rect", "image"):
+                rx = _parse_svg_length_px(el.attrib.get("x")) or 0.0
+                ry = _parse_svg_length_px(el.attrib.get("y")) or 0.0
+                rw = _parse_svg_length_px(el.attrib.get("width")) or 0.0
+                rh = _parse_svg_length_px(el.attrib.get("height")) or 0.0
+                if rw > 0 and rh > 0:
+                    is_canvas_bg = (rw >= 0.88 * vw and rh >= 0.88 * vh and tag == "rect")
+                    if not is_canvas_bg:
+                        bbox = (rx, ry, rx + rw, ry + rh)
+            elif tag == "circle":
+                cx = _parse_svg_length_px(el.attrib.get("cx")) or 0.0
+                cy = _parse_svg_length_px(el.attrib.get("cy")) or 0.0
+                r = _parse_svg_length_px(el.attrib.get("r")) or 0.0
+                if r > 0:
+                    bbox = (cx - r, cy - r, cx + r, cy + r)
+            elif tag == "ellipse":
+                cx = _parse_svg_length_px(el.attrib.get("cx")) or 0.0
+                cy = _parse_svg_length_px(el.attrib.get("cy")) or 0.0
+                rx = _parse_svg_length_px(el.attrib.get("rx")) or 0.0
+                ry = _parse_svg_length_px(el.attrib.get("ry")) or 0.0
+                if rx > 0 and ry > 0:
+                    bbox = (cx - rx, cy - ry, cx + rx, cy + ry)
+            elif tag == "polygon":
+                coords = [float(v) for v in re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)", el.attrib.get("points", ""))]
+                if len(coords) >= 6:
+                    xs, ys = coords[0::2], coords[1::2]
+                    bbox = (min(xs), min(ys), max(xs), max(ys))
+            if bbox is not None:
+                cls_attr = (el.attrib.get("class") or "").lower()
+                raw_shapes.append(
+                    {
+                        "id": cur_node_id,
+                        "tag": tag,
+                        "bbox": bbox,
+                        "is_frame_class": "frame" in cls_attr,
+                        "labels": [],
+                    }
+                )
+
+        elif tag in ("line", "polyline", "path"):
+            pts: List[Tuple[float, float]] = []
+            has_curves = False
+            is_connector = False
+            style_str = (el.attrib.get("style") or "").lower()
+            cls_str = (el.attrib.get("class") or "").lower()
+            has_end_m = bool(el.attrib.get("marker-end") and el.attrib.get("marker-end") != "none") or ("marker-end:" in style_str and "marker-end:none" not in style_str.replace(" ", ""))
+            has_start_m = bool(el.attrib.get("marker-start") and el.attrib.get("marker-start") != "none") or ("marker-start:" in style_str and "marker-start:none" not in style_str.replace(" ", ""))
+            src_attr = el.attrib.get("data-source") if "data-source" in el.attrib else el.attrib.get("data-src", el.attrib.get("source"))
+            dst_attr = el.attrib.get("data-target") if "data-target" in el.attrib else el.attrib.get("data-dst", el.attrib.get("target"))
+            explicit_dangling = str(el.attrib.get("data-dangling", "")).strip().lower() in ("1", "true", "yes")
+
+            if tag == "line":
+                x1 = _parse_svg_length_px(el.attrib.get("x1")) or 0.0
+                y1 = _parse_svg_length_px(el.attrib.get("y1")) or 0.0
+                x2 = _parse_svg_length_px(el.attrib.get("x2")) or 0.0
+                y2 = _parse_svg_length_px(el.attrib.get("y2")) or 0.0
+                pts = [(x1, y1), (x2, y2)]
+                is_connector = True
+            elif tag == "polyline":
+                coords = [float(v) for v in re.findall(r"[+-]?(?:\d+\.?\d*|\.\d+)", el.attrib.get("points", ""))]
+                pts = list(zip(coords[0::2], coords[1::2]))
+                is_connector = len(pts) >= 2
+            elif tag == "path":
+                d_raw = (el.attrib.get("d") or "").strip()
+                if d_raw and not d_raw.lower().endswith("z"):
+                    fill_v = (el.attrib.get("fill") or "").strip().lower()
+                    if (
+                        has_end_m
+                        or has_start_m
+                        or bool(cur_sem)
+                        or src_attr is not None
+                        or dst_attr is not None
+                        or explicit_dangling
+                        or fill_v == "none"
+                        or "fill:none" in style_str.replace(" ", "")
+                        or any(k in cls_str for k in ("wire", "edge", "arrow", "conn", "link"))
+                    ):
+                        pts, has_curves = _parse_open_path_points(d_raw)
+                        is_connector = len(pts) >= 2
+
+            if is_connector and len(pts) >= 2:
+                if has_start_m and not has_end_m:
+                    pts = list(reversed(pts))
+                connectors.append(
+                    {
+                        "id": el_id,
+                        "pts": pts,
+                        "has_curves": has_curves,
+                        "directed": has_end_m or has_start_m or (src_attr is not None) or (dst_attr is not None) or explicit_dangling,
+                        "edge_semantics": cur_sem,
+                        "src_attr": src_attr,
+                        "dst_attr": dst_attr,
+                        "explicit_dangling": explicit_dangling,
+                    }
+                )
+
+        for child in el:
+            _walk(child, cur_sem, cur_node_id, cur_role, cur_prov)
+
+    _walk(root)
+
+    # Identify leaf node shapes (exclude outer container frames that strictly contain smaller shapes)
+    leaf_nodes: List[Dict[str, Any]] = []
+    for idx_s, sh in enumerate(raw_shapes):
+        contains_other = any(
+            idx_o != idx_s and _bbox_strictly_contains(sh["bbox"], other["bbox"])
+            for idx_o, other in enumerate(raw_shapes)
+        )
+        if not sh["is_frame_class"] and not contains_other:
+            leaf_nodes.append(sh)
+    if not leaf_nodes:
+        leaf_nodes = list(raw_shapes)
+
+    # Attach nearby text labels to leaf nodes
+    known_tokens: set[str] = {nid.lower() for nid in defined_node_ids if nid}
+    for ti in text_items:
+        known_tokens.add(ti["text"].lower())
+        best_node: Optional[Dict[str, Any]] = None
+        best_d = 24.0
+        for nd in leaf_nodes:
+            d = _point_to_bbox_dist(ti["x"], ti["y"], nd["bbox"])
+            if d <= best_d:
+                best_d = d
+                best_node = nd
+        if best_node is not None:
+            best_node["labels"].append(ti["text"])
+
+    for idx_n, nd in enumerate(leaf_nodes):
+        if not nd["id"]:
+            nd["id"] = nd["labels"][0] if nd["labels"] else f"shape_{idx_n}"
+        known_tokens.add(str(nd["id"]).lower())
+        for lb in nd["labels"]:
+            known_tokens.add(lb.lower())
+
+    # Evaluate oblique lines & directed graph connectivity / dangling / reversed edges
+    oblique_total = 0
+    oblique_unjustified = 0
+    dangling_edges: List[Dict[str, Any]] = []
+    extracted_edges: List[Dict[str, Any]] = []
+
+    for idx_c, conn in enumerate(connectors):
+        pts = conn["pts"]
+        c_sem = conn["edge_semantics"]
+        exempt_oblique = (
+            (norm_genre in OBLIQUE_EXEMPT_GENRES)
+            or (norm_edge_sem in OBLIQUE_EXEMPT_EDGE_SEMANTICS)
+            or (c_sem in OBLIQUE_EXEMPT_EDGE_SEMANTICS)
+        )
+        if not conn["has_curves"]:
+            is_oblique = any(
+                abs(b[0] - a[0]) > 2.0 and abs(b[1] - a[1]) > 2.0
+                for a, b in zip(pts[:-1], pts[1:])
+            )
+            if is_oblique:
+                oblique_total += 1
+                if not exempt_oblique:
+                    oblique_unjustified += 1
+
+        cid = conn["id"] or f"edge_{idx_c}"
+        if conn["explicit_dangling"]:
+            dangling_edges.append({"edge": cid, "reason": "explicit_data_dangling"})
+            continue
+
+        src_a = conn["src_attr"]
+        dst_a = conn["dst_attr"]
+        if src_a is not None or dst_a is not None:
+            s_clean = (src_a or "").strip()
+            t_clean = (dst_a or "").strip()
+            if not s_clean or not t_clean:
+                dangling_edges.append({"edge": cid, "reason": "missing_endpoint_id", "source": s_clean, "target": t_clean})
+                continue
+            if s_clean.lower() not in known_tokens or t_clean.lower() not in known_tokens:
+                dangling_edges.append({"edge": cid, "reason": "unknown_endpoint_id", "source": s_clean, "target": t_clean})
+                continue
+            extracted_edges.append({"edge": cid, "source_tokens": {s_clean.lower()}, "target_tokens": {t_clean.lower()}})
+            continue
+
+        if conn["directed"] and len(leaf_nodes) >= 2:
+            p0, p1 = pts[0], pts[-1]
+            out_of_bounds = (
+                p0[0] < vx - 12.0 or p0[0] > vx + vw + 12.0 or p0[1] < vy - 12.0 or p0[1] > vy + vh + 12.0
+                or p1[0] < vx - 12.0 or p1[0] > vx + vw + 12.0 or p1[1] < vy - 12.0 or p1[1] > vy + vh + 12.0
+            )
+            src_nd = min(leaf_nodes, key=lambda n: _point_to_bbox_dist(p0[0], p0[1], n["bbox"]))
+            dst_nd = min(leaf_nodes, key=lambda n: _point_to_bbox_dist(p1[0], p1[1], n["bbox"]))
+            d0 = _point_to_bbox_dist(p0[0], p0[1], src_nd["bbox"])
+            d1 = _point_to_bbox_dist(p1[0], p1[1], dst_nd["bbox"])
+            t0 = min((math.hypot(p0[0] - t["x"], p0[1] - t["y"]) for t in text_items), default=999.0)
+            t1 = min((math.hypot(p1[0] - t["x"], p1[1] - t["y"]) for t in text_items), default=999.0)
+            if out_of_bounds or (d0 > 45.0 and t0 > 45.0) or (d1 > 45.0 and t1 > 45.0):
+                dangling_edges.append(
+                    {"edge": cid, "reason": "unattached_endpoint", "start": p0, "end": p1}
+                )
+            elif d0 <= 45.0 and d1 <= 45.0:
+                s_toks = {str(src_nd["id"]).lower()} | {lb.lower() for lb in src_nd["labels"]}
+                t_toks = {str(dst_nd["id"]).lower()} | {lb.lower() for lb in dst_nd["labels"]}
+                extracted_edges.append({"edge": cid, "source_tokens": s_toks, "target_tokens": t_toks})
+
+    # Check expected directed relations if supplied via `expected_relations` or `expected_spec`
+    req_rels: List[Tuple[str, str]] = []
+    raw_rels: List[Any] = []
+    if expected_relations:
+        raw_rels.extend(expected_relations)
+    if isinstance(expected_spec, dict) and isinstance(expected_spec.get("relations"), list):
+        raw_rels.extend(expected_spec["relations"])
+    for item in raw_rels:
+        if isinstance(item, (tuple, list)) and len(item) >= 2:
+            req_rels.append((str(item[0]).strip(), str(item[1]).strip()))
+        elif isinstance(item, dict):
+            u = str(item.get("source") or item.get("src") or item.get("from") or "").strip()
+            v = str(item.get("target") or item.get("dst") or item.get("to") or "").strip()
+            if u and v:
+                req_rels.append((u, v))
+
+    def _tok_match(needle: str, tok_set: set[str]) -> bool:
+        nl = needle.lower()
+        return any(nl == tk or nl in tk or tk in nl for tk in tok_set if tk)
+
+    reversed_edges: List[Dict[str, Any]] = []
+    missing_relations: List[Tuple[str, str]] = []
+    for u_exp, v_exp in req_rels:
+        fwd = any(
+            _tok_match(u_exp, e["source_tokens"]) and _tok_match(v_exp, e["target_tokens"])
+            for e in extracted_edges
+        )
+        if fwd:
+            continue
+        rev = any(
+            _tok_match(v_exp, e["source_tokens"]) and _tok_match(u_exp, e["target_tokens"])
+            for e in extracted_edges
+        )
+        if rev:
+            reversed_edges.append({"expected": (u_exp, v_exp), "found": (v_exp, u_exp)})
+        else:
+            missing_relations.append((u_exp, v_exp))
+
     shadow_css = bool(re.search(r"(?:drop-shadow|box-shadow)\s*\(|filter\s*:\s*url\(", svg_text, re.IGNORECASE))
 
     hex_matches = set(re.findall(r"#[0-9A-Fa-f]{6}\b", svg_text))
     hue_sectors: set[str] = set()
     vivid_hexes: List[str] = []
+    multi_hue_allowed = (
+        multi_domain
+        or (norm_color_sem in MULTI_HUE_COLOR_SEMANTICS)
+        or (norm_genre in MULTI_HUE_GENRES)
+    )
+    max_allowed_hues = 12 if multi_hue_allowed else 2
+    vivid_sat_limit = 0.85 if multi_hue_allowed else 0.65
+    vivid_val_limit = 0.85 if multi_hue_allowed else 0.35
+
     for hx in sorted(hex_matches):
         if hx.upper() in ACADEMIC_PRINT_NEUTRALS or is_neutral_hex(hx):
             continue
@@ -1066,34 +1568,118 @@ def audit_svg(svg_source: Path | str) -> Dict[str, Any]:
         if sec:
             hue_sectors.add(sec)
         hsv = _hex_hsv(hx)
-        if hsv and hsv[1] > 0.65 and hsv[2] > 0.35:
+        if hsv and hsv[1] > vivid_sat_limit and hsv[2] > vivid_val_limit:
             vivid_hexes.append(hx)
 
+    raster_blocked = (policy == "vector_only" and images > 0) or (broken_images > 0)
     warnings = {
-        "raster_image_warning": images > 0,
+        "raster_image_warning": raster_blocked,
+        "broken_image_warning": broken_images > 0,
         "script_warning": scripts > 0,
         "filter_raster_risk_warning": (filters > 0) or shadow_css,
         "vivid_color_warning": len(vivid_hexes) > 0,
-        "hue_clutter_warning": len(hue_sectors) > 2,
+        "hue_clutter_warning": len(hue_sectors) > max_allowed_hues,
+        "oblique_line_warning": oblique_unjustified > 0,
         "cute_unicode_warning": len(cute_hits) > 0,
+        "dangling_edge_warning": len(dangling_edges) > 0,
+        "reversed_edge_warning": len(reversed_edges) > 0,
     }
-    hard_pass = not (warnings["raster_image_warning"] or warnings["script_warning"] or warnings["filter_raster_risk_warning"])
-    strict_pass = not any(warnings.values())
+
+    sci_issues: List[str] = []
+    if scripts > 0:
+        sci_issues.append(f"ACTIVE_SCRIPT_TAGS({scripts})")
+    if generated_empirical_images > 0:
+        sci_issues.append(f"FORBIDDEN_GENERATED_EMPIRICAL_ASSET({generated_empirical_images})")
+    if dangling_edges:
+        sci_issues.append(f"DANGLING_EDGES({len(dangling_edges)})")
+    if reversed_edges:
+        sci_issues.append(f"REVERSED_EDGES({len(reversed_edges)})")
+    if missing_relations:
+        sci_issues.append(f"MISSING_EXPECTED_RELATIONS({len(missing_relations)})")
+
+    read_issues: List[str] = []
+    if policy == "vector_only" and images > 0:
+        read_issues.append(f"RASTER_IMAGE_FORBIDDEN_IN_VECTOR_ONLY({images})")
+    if broken_images > 0:
+        read_issues.append(f"BROKEN_IMAGE_ASSET({','.join(broken_image_reasons)})")
+    if (filters > 0) or shadow_css:
+        read_issues.append("SVG_FILTER_OR_DROP_SHADOW_RASTER_RISK")
+    if tiny_fonts:
+        read_issues.append(f"UNREADABLE_TINY_FONT_PX({min(tiny_fonts)})")
+
+    style_warnings: List[str] = []
+    if warnings["hue_clutter_warning"]:
+        style_warnings.append(f"HUE_COUNT_EXCEEDS_BUDGET({len(hue_sectors)}>{max_allowed_hues})")
+    if warnings["vivid_color_warning"]:
+        style_warnings.append(f"VIVID_SATURATED_HEX({len(vivid_hexes)})")
+    if warnings["oblique_line_warning"]:
+        style_warnings.append(f"UNJUSTIFIED_OBLIQUE_LINES({oblique_unjustified})")
+    if warnings["cute_unicode_warning"]:
+        style_warnings.append(f"CUTE_UNICODE_DECORATION({''.join(cute_hits)})")
+
+    layered_audit = {
+        "scientific_correctness": {
+            "passed": len(sci_issues) == 0,
+            "severity": "hard_fail",
+            "issues": sci_issues,
+            "dangling_edges": dangling_edges,
+            "reversed_edges": reversed_edges,
+            "missing_relations": missing_relations,
+        },
+        "readability_and_integrity": {
+            "passed": len(read_issues) == 0,
+            "severity": "hard_fail",
+            "issues": read_issues,
+            "broken_images": broken_images,
+            "tiny_fonts_px": tiny_fonts,
+        },
+        "style_and_composition": {
+            "passed": len(style_warnings) == 0,
+            "severity": "advisory",
+            "warnings": style_warnings,
+            "diagram_genre": norm_genre,
+            "color_semantics": norm_color_sem,
+            "edge_semantics": norm_edge_sem or None,
+            "max_allowed_hues": max_allowed_hues,
+            "oblique_lines_total": oblique_total,
+            "oblique_lines_unjustified": oblique_unjustified,
+        },
+    }
+
+    pure_vector_ok = (images == 0) and (scripts == 0) and not ((filters > 0) or shadow_css)
+    hard_pass = (
+        layered_audit["scientific_correctness"]["passed"]
+        and layered_audit["readability_and_integrity"]["passed"]
+    )
+    strict_pass = hard_pass and layered_audit["style_and_composition"]["passed"]
+    editable_granularity = (
+        "object_level_hybrid" if (images > 0 and broken_images == 0) else "full_vector_paths"
+    )
 
     return {
         "file": source_name,
+        "asset_policy": policy,
+        "editable_granularity": editable_granularity,
+        "diagram_genre": norm_genre,
+        "color_semantics": norm_color_sem,
         "width_px": round(w_px, 1),
         "height_px": round(h_px, 1),
         "viewBox": tuple(round(v, 2) for v in vb),
         "images": images,
+        "broken_images": broken_images,
         "scripts": scripts,
         "filters": filters,
         "shadow_css": shadow_css,
         "hue_sectors": sorted(hue_sectors),
         "vivid_hexes": vivid_hexes,
         "cute_unicode": cute_hits,
+        "oblique_lines": oblique_total,
+        "oblique_lines_unjustified": oblique_unjustified,
         "warnings": warnings,
-        "pure_vector_ok": hard_pass,
+        "layered_audit": layered_audit,
+        "pure_vector_ok": pure_vector_ok,
+        "hard_pass": hard_pass,
+        "passed": hard_pass,
         "pass": strict_pass,
     }
 
@@ -1187,15 +1773,71 @@ def _pdf_to_preview_png(pdf_path: Path, png_path: Path, *, dpi: int = 200) -> in
         doc.close()
 
 
+def _verify_pdf_policy(pdf_path: Path, asset_policy: str = "hybrid_publication") -> Dict[str, Any]:
+    policy = _resolve_asset_policy(asset_policy)
+    if policy == "vector_only":
+        rep = _verify_pdf_pure_vector(pdf_path)
+        rep.update(
+            {
+                "asset_policy": "vector_only",
+                "raster_xobject_count": 0,
+                "editable_granularity": "full_vector_paths",
+                "passed": True,
+            }
+        )
+        return rep
+
+    raw = pdf_path.read_bytes()
+    if not raw.startswith(b"%PDF-"):
+        raise AssertionError(f"{pdf_path.name}: invalid PDF header")
+    raw_img = len(re.findall(rb"/Subtype\s*/Image\b", raw))
+
+    import fitz
+
+    doc = fitz.open(str(pdf_path))
+    try:
+        pages = len(doc)
+        if pages != 1:
+            raise AssertionError(f"{pdf_path.name}: expected 1 page, got {pages}")
+        pg = doc[0]
+        fitz_img = len(pg.get_images(full=True))
+        drawings = len(pg.get_drawings())
+        fonts = len(pg.get_fonts())
+        rect_pt = (round(pg.rect.width, 1), round(pg.rect.height, 1))
+    finally:
+        doc.close()
+
+    raster_count = max(fitz_img, raw_img)
+    if raster_count > 0 and fonts == 0 and drawings <= 1:
+        raise AssertionError(
+            f"{pdf_path.name}: hybrid PDF contains raster XObjects ({raster_count}) but no vector text or drawings!"
+        )
+    return {
+        "asset_policy": "hybrid_publication",
+        "raster_xobject_count": raster_count,
+        "editable_granularity": "object_level_hybrid" if raster_count > 0 else "full_vector_paths",
+        "passed": True,
+        "pdf_bytes": len(raw),
+        "pdf_pages": pages,
+        "pdf_rect_pt": rect_pt,
+        "pdf_drawings": drawings,
+        "pdf_fonts": fonts,
+        "pdf_images": fitz_img,
+        "pure_vector_ok": raster_count == 0,
+    }
+
+
 def svg_to_pdf_and_png(
     svg_path: Path | str,
     *,
     png_path: Optional[Path | str] = None,
     pdf_path: Optional[Path | str] = None,
     scale: int = 2,
-    verify_pure_vector: bool = True,
+    asset_policy: str = "hybrid_publication",
+    verify_pure_vector: Optional[bool] = None,
 ) -> Dict[str, Any]:
-    """Export any standalone `.svg` to 2x Retina PNG preview + tightly cropped 0-raster PDF via Chrome."""
+    """Export any standalone `.svg` to 2x Retina PNG preview + tightly cropped PDF via Chrome."""
+    policy = _resolve_asset_policy(asset_policy, strict_pure_vector=verify_pure_vector)
     svg_p = Path(svg_path)
     svg_text = svg_p.read_text(encoding="utf-8")
     w_px, h_px, (vx, vy, vw, vh) = parse_svg_dimensions(svg_text)
@@ -1282,10 +1924,10 @@ def svg_to_pdf_and_png(
             tmp_pdf_html.unlink(missing_ok=True)
 
         info["pdf_path"] = str(pdf_p)
-        if verify_pure_vector:
-            info.update(_verify_pdf_pure_vector(pdf_p))
-        else:
+        if verify_pure_vector is False:
             info["pdf_bytes"] = pdf_p.stat().st_size
+        else:
+            info.update(_verify_pdf_policy(pdf_p, asset_policy=policy))
 
     return info
 
@@ -1320,6 +1962,10 @@ def render_diagram(
     kroki_url: Optional[str] = None,
     layout: Optional[str] = None,
     theme: Optional[str] = None,
+    asset_policy: str = "hybrid_publication",
+    diagram_genre: str = "systems",
+    color_semantics: str = "accent_focus",
+    edge_semantics: Optional[str] = None,
     check_density: bool = True,
     check_harmony: bool = True,
 ) -> Dict[str, Any]:
@@ -1327,9 +1973,11 @@ def render_diagram(
     Unified render + verify entry point across all supported Diagram-as-Code engines.
       - Local CLI first (`backend="auto"`), optional Kroki fallback (`backend="kroki"`,
         `allow_kroki=True`, or `KROKI_URL` env var for self-hosted Docker Kroki).
-      - Produces SVG (where applicable), 2x PNG preview for visual QA, and 0-raster PDF.
-      - Runs SVG purity audit, `audit_figure_density`, and `audit_paper_color_harmony`.
+      - Produces SVG (where applicable), 2x PNG preview for visual QA, and PDF verified
+        under `asset_policy` (`"hybrid_publication"` default or `"vector_only"`).
+      - Runs genre- & task-aware SVG audit (`layered_audit`), `audit_figure_density`, and `audit_paper_color_harmony`.
     """
+    policy = _resolve_asset_policy(asset_policy)
     src_p = Path(source_path)
     if not src_p.exists():
         raise FileNotFoundError(f"Diagram source not found: {src_p}")
@@ -1337,8 +1985,20 @@ def render_diagram(
     eng = detect_engine(src_p, engine)
     if eng == "drawio":
         from drawio_toolkit import export_drawio
-        res = export_drawio(src_p, png_path=Path(png_path) if png_path else None, pdf_path=Path(pdf_path) if pdf_path else None)
-        out: Dict[str, Any] = {"engine": "drawio", "backend_used": "local_chrome", "export": res}
+
+        exp_kw: Dict[str, Any] = {
+            "png_path": Path(png_path) if png_path else None,
+            "pdf_path": Path(pdf_path) if pdf_path else None,
+        }
+        if "asset_policy" in inspect.signature(export_drawio).parameters:
+            exp_kw["asset_policy"] = policy
+        res = export_drawio(src_p, **exp_kw)
+        out: Dict[str, Any] = {
+            "engine": "drawio",
+            "asset_policy": policy,
+            "backend_used": "local_chrome",
+            "export": res,
+        }
         if check_density and pdf_path and Path(pdf_path).exists():
             out["density"] = audit_figure_density(Path(pdf_path))
         return out
@@ -1346,6 +2006,7 @@ def render_diagram(
     meta = ENGINE_REGISTRY[eng]
     report: Dict[str, Any] = {
         "engine": eng,
+        "asset_policy": policy,
         "source": str(src_p),
         "backend_used": None,
     }
@@ -1359,14 +2020,24 @@ def render_diagram(
         if check_harmony:
             report["harmony"] = audit_paper_color_harmony([p_obj], theme_name=theme or get_active_theme())
 
+    def _run_svg_audit(p_svg: Path) -> Dict[str, Any]:
+        return audit_svg(
+            p_svg,
+            asset_policy=policy,
+            diagram_genre=diagram_genre,
+            color_semantics=color_semantics,
+            edge_semantics=edge_semantics,
+        )
+
     if eng == "svg":
         report["backend_used"] = "local_chrome"
-        report["svg_audit"] = audit_svg(src_p)
+        report["svg_audit"] = _run_svg_audit(src_p)
+        report["layered_audit"] = report["svg_audit"]["layered_audit"]
         if svg_path and Path(svg_path).resolve() != src_p.resolve():
             Path(svg_path).parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(src_p, svg_path)
         if png_path or pdf_path:
-            report["export"] = svg_to_pdf_and_png(src_p, png_path=png_path, pdf_path=pdf_path, verify_pure_vector=True)
+            report["export"] = svg_to_pdf_and_png(src_p, png_path=png_path, pdf_path=pdf_path, asset_policy=policy)
         _attach_pdf_audits(pdf_path)
         return report
 
@@ -1379,7 +2050,7 @@ def render_diagram(
             out_pdf = Path(pdf_path) if pdf_path else Path(td) / f"{src_p.stem}.pdf"
             out_pdf.parent.mkdir(parents=True, exist_ok=True)
             subprocess.run([typst_bin, "compile", str(src_p), str(out_pdf)], check=True, capture_output=True, text=True)
-            exp = _verify_pdf_pure_vector(out_pdf)
+            exp = _verify_pdf_policy(out_pdf, asset_policy=policy)
             exp["pdf_path"] = str(out_pdf)
             if png_path:
                 exp["png_path"] = str(png_path)
@@ -1387,7 +2058,8 @@ def render_diagram(
             if svg_path:
                 Path(svg_path).parent.mkdir(parents=True, exist_ok=True)
                 subprocess.run([typst_bin, "compile", str(src_p), str(svg_path)], check=True, capture_output=True, text=True)
-                report["svg_audit"] = audit_svg(Path(svg_path))
+                report["svg_audit"] = _run_svg_audit(Path(svg_path))
+                report["layered_audit"] = report["svg_audit"]["layered_audit"]
             report["export"] = exp
             _attach_pdf_audits(out_pdf if pdf_path else None)
         return report
@@ -1409,7 +2081,7 @@ def render_diagram(
                 if pdf_path:
                     out_pdf.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(built_pdf, out_pdf)
-                exp = _verify_pdf_pure_vector(out_pdf)
+                exp = _verify_pdf_policy(out_pdf, asset_policy=policy)
                 if png_path:
                     exp["png_path"] = str(png_path)
                     exp["png_bytes"] = _pdf_to_preview_png(out_pdf, Path(png_path), dpi=200)
@@ -1432,9 +2104,10 @@ def render_diagram(
             if svg_path:
                 target_svg.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(gen_svg, target_svg)
-            report["svg_audit"] = audit_svg(target_svg)
+            report["svg_audit"] = _run_svg_audit(target_svg)
+            report["layered_audit"] = report["svg_audit"]["layered_audit"]
             if png_path or pdf_path:
-                report["export"] = svg_to_pdf_and_png(target_svg, png_path=png_path, pdf_path=pdf_path, verify_pure_vector=True)
+                report["export"] = svg_to_pdf_and_png(target_svg, png_path=png_path, pdf_path=pdf_path, asset_policy=policy)
             _attach_pdf_audits(pdf_path)
         return report
 
@@ -1488,9 +2161,10 @@ def render_diagram(
             target_host = (kroki_url or os.environ.get("KROKI_URL") or "https://kroki.io").rstrip("/")
             report["backend_used"] = f"kroki:{target_host}/{kroki_type}/svg"
 
-        report["svg_audit"] = audit_svg(tmp_svg)
+        report["svg_audit"] = _run_svg_audit(tmp_svg)
+        report["layered_audit"] = report["svg_audit"]["layered_audit"]
         if png_path or pdf_path:
-            report["export"] = svg_to_pdf_and_png(tmp_svg, png_path=png_path, pdf_path=pdf_path, verify_pure_vector=True)
+            report["export"] = svg_to_pdf_and_png(tmp_svg, png_path=png_path, pdf_path=pdf_path, asset_policy=policy)
         _attach_pdf_audits(pdf_path)
 
     return report
@@ -1519,20 +2193,28 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     p_emit.add_argument("--canvas-w", type=int, default=None)
     p_emit.add_argument("-o", "--out", default=None, help="Optional file path to write the emitted starter.")
 
-    p_aud = sub.add_parser("audit-svg", help="Audit an SVG file for 0 rasters, 0 filters, <=2 hues, and academic-print purity.")
+    p_aud = sub.add_parser("audit-svg", help="Audit an SVG file under v20 asset_policy with genre-aware 3-tier layered_audit.")
     p_aud.add_argument("svg", help="Path to .svg file")
+    p_aud.add_argument("--asset-policy", default="hybrid_publication", choices=list(VALID_ASSET_POLICIES))
+    p_aud.add_argument("--genre", default="systems", dest="diagram_genre", help="Diagram genre (e.g. systems, topology, geometry, graph, projection, multi_domain)")
+    p_aud.add_argument("--color-semantics", default="accent_focus", help="Color encoding semantics (accent_focus, categorical_multi, continuous_colormap, diverging_plus_context)")
+    p_aud.add_argument("--edge-semantics", default=None, help="Optional edge routing semantics override (dataflow, topology, geometry, projection)")
 
-    p_ren = sub.add_parser("render", help="Render a Diagram-as-Code source to SVG / 2x PNG / 0-raster PDF and run density + harmony audits.")
+    p_ren = sub.add_parser("render", help="Render a Diagram-as-Code source to SVG / 2x PNG / PDF and run density + harmony audits.")
     p_ren.add_argument("source", help="Input diagram source file (.svg, .d2, .mmd, .typ, .dot, .puml, .excalidraw, .dsl, .py, .tex, .drawio)")
     p_ren.add_argument("--engine", default="auto")
     p_ren.add_argument("--svg", default=None, help="Output .svg path")
     p_ren.add_argument("--png", default=None, help="Output 2x preview .png path")
-    p_ren.add_argument("--pdf", default=None, help="Output 0-raster .pdf path")
+    p_ren.add_argument("--pdf", default=None, help="Output .pdf path")
     p_ren.add_argument("--backend", default="auto", choices=["auto", "local", "kroki"])
     p_ren.add_argument("--allow-kroki", action="store_true", help="Permit fallback to public https://kroki.io when local CLI is missing.")
     p_ren.add_argument("--kroki-url", default=None, help="Custom Kroki base URL (e.g., http://localhost:8000).")
     p_ren.add_argument("--layout", default=None, help="Layout engine override (e.g., d2: tala/elk/dagre; graphviz: dot/neato/fdp).")
     p_ren.add_argument("--theme", default="morandi_sigmod", choices=list(THEME_NAMES))
+    p_ren.add_argument("--asset-policy", default="hybrid_publication", choices=list(VALID_ASSET_POLICIES))
+    p_ren.add_argument("--genre", default="systems", dest="diagram_genre")
+    p_ren.add_argument("--color-semantics", default="accent_focus")
+    p_ren.add_argument("--edge-semantics", default=None)
     p_ren.add_argument("--no-density", action="store_true")
     p_ren.add_argument("--no-harmony", action="store_true")
 
@@ -1575,9 +2257,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         return 0
 
     if args.cmd == "audit-svg":
-        rep = audit_svg(Path(args.svg))
+        rep = audit_svg(
+            Path(args.svg),
+            asset_policy=args.asset_policy,
+            diagram_genre=args.diagram_genre,
+            color_semantics=args.color_semantics,
+            edge_semantics=args.edge_semantics,
+        )
         print(json.dumps(rep, indent=2, ensure_ascii=False))
-        return 0 if rep["pure_vector_ok"] else 1
+        return 0 if rep["hard_pass"] else 1
 
     if args.cmd == "render":
         rep = render_diagram(
@@ -1591,6 +2279,10 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
             kroki_url=args.kroki_url,
             layout=args.layout,
             theme=args.theme,
+            asset_policy=args.asset_policy,
+            diagram_genre=args.diagram_genre,
+            color_semantics=args.color_semantics,
+            edge_semantics=args.edge_semantics,
             check_density=not args.no_density,
             check_harmony=not args.no_harmony,
         )

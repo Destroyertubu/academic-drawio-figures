@@ -63,12 +63,14 @@ import math
 import os
 import re
 import shutil
+import struct
 import subprocess
 import tempfile
+import urllib.parse
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Sequence, Tuple
+from typing import Any, Dict, List, Mapping, Optional, Sequence, Set, Tuple, Union
 from xml.dom import minidom
 
 try:
@@ -164,7 +166,299 @@ VALID_FIGURE_GENRES: Tuple[str, ...] = (
     "ai_mechanism",
     "cognitive_composite",
     "talk_slide",
+    "systems",
+    "topology",
+    "geometry",
+    "graph",
+    "projection",
+    "multimodal",
+    "bio_med",
 )
+
+
+class _DefaultPolicyStr(str):
+    """Sentinel str equal to 'hybrid_publication' that detects omitted vs explicit kwargs."""
+
+
+_DEFAULT_ASSET_POLICY: str = _DefaultPolicyStr("hybrid_publication")
+VALID_ASSET_POLICIES: Tuple[str, ...] = ("hybrid_publication", "vector_only")
+VALID_COMPLEXITIES: Tuple[str, ...] = ("flagship", "standard", "auxiliary")
+VALID_EDGE_SEMANTICS: Tuple[str, ...] = (
+    "dataflow",
+    "controlflow",
+    "topology",
+    "geometry",
+    "projection",
+)
+OBLIQUE_EXEMPT_EDGE_SEMANTICS = frozenset(("topology", "geometry", "projection"))
+TOPOLOGY_GEOMETRY_GENRES = frozenset(("topology", "geometry", "graph", "projection"))
+GENERATED_PROVENANCE_VALUES = frozenset((
+    "generated",
+    "ai_generated",
+    "ai",
+    "synthetic",
+    "synthetic_generated",
+    "synthetic_demo",
+))
+STRUCTURAL_VECTOR_ONLY_ROLES = frozenset((
+    "text",
+    "label",
+    "math",
+    "equation",
+    "connector",
+    "edge",
+    "arrow",
+    "structural_box",
+    "container",
+))
+
+_GENRE_CANONICAL_MAP: Dict[str, str] = {
+    "systems_arch": "systems_arch",
+    "systems": "systems_arch",
+    "ai_mechanism": "ai_mechanism",
+    "ai": "ai_mechanism",
+    "cs_ai": "ai_mechanism",
+    "multimodal": "ai_mechanism",
+    "cognitive_composite": "cognitive_composite",
+    "cognitive": "cognitive_composite",
+    "neuro": "cognitive_composite",
+    "bio_med": "cognitive_composite",
+    "talk_slide": "talk_slide",
+    "talk": "talk_slide",
+    "poster": "talk_slide",
+    "social_mobile": "talk_slide",
+    "topology": "ai_mechanism",
+    "geometry": "ai_mechanism",
+    "graph": "ai_mechanism",
+    "projection": "ai_mechanism",
+}
+
+
+def _resolve_asset_policy(
+    asset_policy: Optional[str] = _DEFAULT_ASSET_POLICY,
+    strict_pure_vector: Optional[bool] = None,
+) -> str:
+    """Resolve v20 unified `asset_policy` with 100% `strict_pure_vector=True` backward compatibility."""
+    was_default = (asset_policy is None) or isinstance(asset_policy, _DefaultPolicyStr)
+    if strict_pure_vector is True and was_default:
+        return "vector_only"
+    pol = "hybrid_publication" if asset_policy is None else str(asset_policy).strip().lower()
+    if pol not in VALID_ASSET_POLICIES:
+        raise ValueError(
+            f"Unsupported asset_policy {asset_policy!r}; expected one of {VALID_ASSET_POLICIES}"
+        )
+    return str(pol)
+
+
+def _resolve_genre(figure_genre: str = "systems_arch", genre: Optional[str] = None) -> Tuple[str, str, bool]:
+    """Return `(requested_genre, canonical_figure_genre, is_topology_or_geometry_genre)`."""
+    raw = (genre if genre is not None else figure_genre) or "systems_arch"
+    key = str(raw).strip().lower()
+    if key not in _GENRE_CANONICAL_MAP:
+        raise ValueError(
+            f"Unsupported figure_genre/genre {raw!r}; expected one of {VALID_FIGURE_GENRES}"
+        )
+    return key, _GENRE_CANONICAL_MAP[key], (key in TOPOLOGY_GEOMETRY_GENRES)
+
+
+def _validate_edge_semantics(edge_semantics: str) -> str:
+    if not edge_semantics:
+        return ""
+    sem = str(edge_semantics).strip().lower()
+    if sem not in VALID_EDGE_SEMANTICS:
+        raise ValueError(
+            f"Unsupported edge_semantics {edge_semantics!r}; expected one of {VALID_EDGE_SEMANTICS}"
+        )
+    return sem
+
+
+def _inspect_png_dimensions(raw: bytes) -> Tuple[int, int]:
+    """Extract `(width_px, height_px)` from a PNG IHDR chunk using pure Python stdlib."""
+    if len(raw) < 24 or raw[:8] != b"\x89PNG\r\n\x1a\n" or raw[12:16] != b"IHDR":
+        raise ValueError("Invalid or truncated PNG header")
+    px_w, px_h = struct.unpack(">II", raw[16:24])
+    if px_w <= 0 or px_h <= 0:
+        raise ValueError(f"Invalid PNG pixel dimensions ({px_w}x{px_h})")
+    return int(px_w), int(px_h)
+
+
+def _inspect_jpeg_dimensions(raw: bytes) -> Tuple[int, int]:
+    """Extract `(width_px, height_px)` from JPEG SOF marker segments using pure Python stdlib."""
+    if len(raw) < 4 or raw[:2] != b"\xff\xd8":
+        raise ValueError("Invalid or truncated JPEG SOI header")
+    sof_markers = {
+        0xC0, 0xC1, 0xC2, 0xC3,
+        0xC5, 0xC6, 0xC7,
+        0xC9, 0xCA, 0xCB,
+        0xCD, 0xCE, 0xCF,
+    }
+    idx = 2
+    n = len(raw)
+    while idx < n:
+        if raw[idx] != 0xFF:
+            idx += 1
+            continue
+        while idx < n and raw[idx] == 0xFF:
+            idx += 1
+        if idx >= n:
+            break
+        marker = raw[idx]
+        idx += 1
+        if marker in (0xD8, 0x01) or (0xD0 <= marker <= 0xD7):
+            continue
+        if marker in (0xD9, 0xDA):
+            break
+        if idx + 2 > n:
+            raise ValueError("Truncated JPEG segment length")
+        seg_len = struct.unpack(">H", raw[idx:idx + 2])[0]
+        if seg_len < 2 or idx + seg_len > n:
+            raise ValueError("Corrupt JPEG segment length")
+        if marker in sof_markers:
+            if seg_len < 7:
+                raise ValueError("Truncated JPEG SOF segment")
+            px_h, px_w = struct.unpack(">HH", raw[idx + 3:idx + 7])
+            if px_w <= 0 or px_h <= 0:
+                raise ValueError(f"Invalid JPEG pixel dimensions ({px_w}x{px_h})")
+            return int(px_w), int(px_h)
+        idx += seg_len
+    raise ValueError("Could not locate SOF dimensions in JPEG stream")
+
+
+def _compute_effective_dpi(
+    px_w: int,
+    px_h: int,
+    box_w: float,
+    box_h: float,
+    px_per_inch: float = 96.0,
+) -> float:
+    """Compute effective print DPI against Draw.io cell `(w, h)` (`96 px = 1 print inch`)."""
+    w_in = max(1e-3, float(box_w) / px_per_inch)
+    h_in = max(1e-3, float(box_h) / px_per_inch)
+    return round(min(float(px_w) / w_in, float(px_h) / h_in), 1)
+
+
+def _decode_and_inspect_image_asset(
+    image_uri_or_path: Union[str, Path],
+    box_w: float,
+    box_h: float,
+    *,
+    asset_format_hint: str = "",
+    allow_file_path: bool = True,
+) -> Dict[str, Any]:
+    """Decode/encode SVG, PNG, or JPEG data URIs or local files and compute effective print DPI."""
+    fmt_hint = (asset_format_hint or "").strip().lower().lstrip(".")
+    if fmt_hint == "jpg":
+        fmt_hint = "jpeg"
+
+    def _inspect_svg_text(svg_text: str, preserve_uri: str = "") -> Dict[str, Any]:
+        cleaned = svg_text.strip()
+        root = ET.fromstring(cleaned)
+        has_img = any(
+            el.tag.split("}")[-1].lower() == "image"
+            for el in root.iter()
+        )
+        has_pat = any(
+            el.tag.split("}")[-1].lower() == "pattern"
+            for el in root.iter()
+        )
+        has_flt = any(
+            el.tag.split("}")[-1].lower() == "filter"
+            for el in root.iter()
+        )
+        uri_out = preserve_uri if preserve_uri else svg_to_drawio_uri(cleaned)
+        return {
+            "asset_format": "svg",
+            "uri": uri_out,
+            "is_raster": bool(has_img),
+            "has_embedded_raster": bool(has_img),
+            "has_pattern": bool(has_pat),
+            "has_filter": bool(has_flt),
+            "pixel_width": None,
+            "pixel_height": None,
+            "effective_dpi": None,
+            "editable_granularity": "object_level_hybrid" if has_img else "full_vector_paths",
+        }
+
+    def _inspect_raster_bytes(raw_bytes: bytes, detected_fmt: str) -> Dict[str, Any]:
+        if detected_fmt == "png":
+            px_w, px_h = _inspect_png_dimensions(raw_bytes)
+            mime = "image/png"
+        elif detected_fmt == "jpeg":
+            px_w, px_h = _inspect_jpeg_dimensions(raw_bytes)
+            mime = "image/jpeg"
+        else:
+            raise ValueError(f"Unsupported raster asset format: {detected_fmt!r}")
+        b64_s = base64.b64encode(raw_bytes).decode("ascii")
+        eff_dpi = _compute_effective_dpi(px_w, px_h, box_w, box_h)
+        return {
+            "asset_format": detected_fmt,
+            "uri": f"data:{mime};base64,{b64_s}",
+            "is_raster": True,
+            "has_embedded_raster": True,
+            "has_pattern": False,
+            "has_filter": False,
+            "pixel_width": px_w,
+            "pixel_height": px_h,
+            "effective_dpi": eff_dpi,
+            "editable_granularity": "object_level_hybrid",
+        }
+
+    if isinstance(image_uri_or_path, Path):
+        if not allow_file_path:
+            raise ValueError("File path not permitted in serialized XML URI")
+        if not image_uri_or_path.is_file():
+            raise ValueError(f"Asset image file not found: {image_uri_or_path}")
+        raw_b = image_uri_or_path.read_bytes()
+    else:
+        src_s = str(image_uri_or_path).strip()
+        if not src_s:
+            raise ValueError("Empty image URI or path")
+        if src_s.startswith("data:"):
+            if "," not in src_s:
+                raise ValueError("Malformed data URI: missing comma separator")
+            header, payload = src_s.split(",", 1)
+            h_low = header.lower()
+            if h_low.startswith("data:image/svg+xml"):
+                if ";utf8" in h_low or "%3c" in payload.lower() or payload.lstrip().startswith("<"):
+                    svg_raw = urllib.parse.unquote(payload)
+                else:
+                    svg_raw = base64.b64decode(payload, validate=True).decode("utf-8")
+                # Normalize to base64 URI so _inline_svg_data_uri can always decode cleanly
+                norm_svg_uri = (
+                    src_s
+                    if (src_s.startswith("data:image/svg+xml,") or src_s.startswith("data:image/svg+xml;base64,"))
+                    and not ("%3c" in payload.lower() or payload.lstrip().startswith("<"))
+                    else svg_to_drawio_uri(svg_raw)
+                )
+                return _inspect_svg_text(svg_raw, preserve_uri=norm_svg_uri)
+            if h_low.startswith("data:image/png"):
+                raw_p = base64.b64decode(payload.strip(), validate=True)
+                return _inspect_raster_bytes(raw_p, "png")
+            if h_low.startswith("data:image/jpeg") or h_low.startswith("data:image/jpg"):
+                raw_j = base64.b64decode(payload.strip(), validate=True)
+                return _inspect_raster_bytes(raw_j, "jpeg")
+            raise ValueError(f"Unsupported data URI media type: {header!r}")
+
+        if src_s.startswith("<svg") or src_s.startswith("<?xml"):
+            return _inspect_svg_text(src_s)
+        if allow_file_path and (src_s in ICON_CATALOG or src_s in ICONS):
+            return _inspect_svg_text(resolve_icon_svg(src_s))
+        if not allow_file_path:
+            raise ValueError(f"External or non-data image URI not supported: {src_s[:64]!r}")
+        p_cand = Path(src_s)
+        if not p_cand.is_file():
+            raise ValueError(f"Asset image file does not exist: {src_s!r}")
+        raw_b = p_cand.read_bytes()
+
+    # Auto-detect local file bytes
+    if raw_b[:8] == b"\x89PNG\r\n\x1a\n" or fmt_hint == "png":
+        return _inspect_raster_bytes(raw_b, "png")
+    if raw_b[:2] == b"\xff\xd8" or fmt_hint == "jpeg":
+        return _inspect_raster_bytes(raw_b, "jpeg")
+    txt_try = raw_b.decode("utf-8", errors="strict").lstrip("\ufeff").strip()
+    if txt_try.startswith("<svg") or txt_try.startswith("<?xml") or fmt_hint == "svg":
+        return _inspect_svg_text(txt_try)
+    raise ValueError("Unrecognized image file format; expected SVG, PNG, or JPEG")
 
 _MEDIUM_FALLBACK_PROFILES: Dict[str, Dict[str, float]] = {
     "paper": {
@@ -692,11 +986,22 @@ ICONS: Dict[str, str] = build_default_icons()
 class DrawioBuilder:
     """Build native Draw.io (<mxfile>) diagrams with calm academic styling and natural nesting."""
 
-    def __init__(self, diagram_id: str, name: str, width: int, height: int):
+    def __init__(
+        self,
+        diagram_id: str,
+        name: str,
+        width: int,
+        height: int,
+        *,
+        asset_policy: str = _DEFAULT_ASSET_POLICY,
+        strict_pure_vector: Optional[bool] = None,
+    ):
         self.diagram_id = diagram_id
         self.name = name
         self.width = int(width)
         self.height = int(height)
+        self.asset_policy: str = _resolve_asset_policy(asset_policy, strict_pure_vector)
+        self.asset_manifest: List[Dict[str, Any]] = []
         self.cells: List[ET.Element] = []
         self._cell_boxes: Dict[str, Tuple[float, float, float, float, str]] = {}
         self._seq = 10
@@ -4717,6 +5022,125 @@ class DrawioBuilder:
             st.append(f"role={role}")
         return self._emit_vertex(cid, "", st, x, y, w, h, parent)
 
+    def add_asset_image(
+        self,
+        cell_id: Optional[str],
+        x: float,
+        y: float,
+        w: float,
+        h: float,
+        image_uri_or_path: Union[str, Path],
+        *,
+        role: str = "symbolic_illustration",
+        source: str = "",
+        author: str = "",
+        license: str = "",
+        provenance: str = "curated",
+        asset_format: str = "",
+        target_dpi: float = 300,
+        semantic_check: str = "",
+        parent: str = "1",
+        style_extra: str = "",
+    ) -> str:
+        """
+        v20 Controlled Asset Embedding (`hybrid_publication` | `vector_only`):
+          - Supports SVG data URIs/files AND controlled PNG/JPEG raster assets, auto-encoding
+            local file paths to `data:image/png;base64,...` or `data:image/jpeg;base64,...` and
+            computing effective print DPI from PNG/JPEG headers in pure Python stdlib.
+          - Hard scientific boundary: rejects `role == "empirical_evidence"` with `provenance == "generated"`.
+          - Rejects raster assets (PNG/JPEG or SVG containing `<image>`) when `self.asset_policy == "vector_only"`.
+          - Records asset metadata in `self.asset_manifest` and serializes `asset_role`,
+            `asset_provenance`, and `editable_granularity` attributes on `<mxCell>`.
+        """
+        cid = cell_id or self._next_id("asset")
+        role_str = str(role or "").strip()
+        prov_str = str(provenance or "").strip()
+        role_low = role_str.lower()
+        prov_low = prov_str.lower()
+
+        if role_low == "empirical_evidence" and prov_low in GENERATED_PROVENANCE_VALUES:
+            raise ValueError(
+                f"Scientific integrity violation on asset '{cid}': role='empirical_evidence' "
+                f"(e.g. Grad-CAM, microscopy, real samples) must NEVER use provenance={provenance!r}!"
+            )
+
+        info = _decode_and_inspect_image_asset(
+            image_uri_or_path, w, h, asset_format_hint=asset_format, allow_file_path=True,
+        )
+        is_raster = bool(info["is_raster"])
+        if is_raster and role_low in STRUCTURAL_VECTOR_ONLY_ROLES:
+            raise ValueError(
+                f"Asset '{cid}': role={role!r} must use native editable Draw.io vector cells, not raster images."
+            )
+        if self.asset_policy == "vector_only" and is_raster:
+            raise ValueError(
+                f"asset_policy='vector_only' forbids raster asset ({info['asset_format']}) on cell '{cid}'"
+            )
+
+        granularity = str(info["editable_granularity"])
+        eff_dpi = info["effective_dpi"]
+        tgt_dpi = float(target_dpi)
+        low_dpi = bool(eff_dpi is not None and eff_dpi < tgt_dpi)
+
+        st = [
+            "shape=image",
+            "imageAspect=1",
+            "aspect=fixed",
+            "shadow=0",
+            f"image={info['uri']}",
+            f"editableGranularity={granularity}",
+        ]
+        if role_str:
+            st.append(f"role={role_str}")
+            st.append(f"assetRole={role_str}")
+        if prov_str:
+            st.append(f"assetProvenance={prov_str}")
+        if style_extra:
+            for extra_tok in str(style_extra).split(";"):
+                extra_tok = extra_tok.strip()
+                if extra_tok:
+                    st.append(extra_tok)
+
+        self._emit_vertex(cid, "", st, x, y, w, h, parent)
+        cell = self.cells[-1]
+        if role_str:
+            cell.set("asset_role", role_str)
+        if prov_str:
+            cell.set("asset_provenance", prov_str)
+        cell.set("editable_granularity", granularity)
+        cell.set("asset_format", str(info["asset_format"]))
+        cell.set("target_dpi", f"{tgt_dpi:g}")
+        if eff_dpi is not None:
+            cell.set("effective_dpi", f"{eff_dpi:g}")
+        if source:
+            cell.set("asset_source", str(source))
+        if author:
+            cell.set("asset_author", str(author))
+        if license:
+            cell.set("asset_license", str(license))
+        if semantic_check:
+            cell.set("semantic_check", str(semantic_check))
+
+        self.asset_manifest.append({
+            "cell_id": cid,
+            "role": role_str,
+            "source": str(source),
+            "author": str(author),
+            "license": str(license),
+            "provenance": prov_str,
+            "asset_format": str(info["asset_format"]),
+            "is_raster": is_raster,
+            "editable_granularity": granularity,
+            "pixel_width": info["pixel_width"],
+            "pixel_height": info["pixel_height"],
+            "effective_dpi": eff_dpi,
+            "target_dpi": tgt_dpi,
+            "low_dpi": low_dpi,
+            "semantic_check": str(semantic_check),
+            "bbox": (float(x), float(y), float(w), float(h)),
+        })
+        return cid
+
     def add_curly_brace(
         self,
         x: float,
@@ -4864,8 +5288,10 @@ class DrawioBuilder:
         role: str = "",
         cid: Optional[str] = None,
         parent: str = "1",
+        edge_semantics: str = "",
     ) -> str:
         cid = cid or self._next_id("edge")
+        sem_norm = _validate_edge_semantics(edge_semantics)
         st = [
             "edgeStyle=orthogonalEdgeStyle" if (orthogonal and not curved) else "edgeStyle=none",
             "curved=1" if curved else ("rounded=1" if rounded else "rounded=0"),
@@ -4904,10 +5330,20 @@ class DrawioBuilder:
             ])
         if role:
             st.append(f"role={role}")
-        cell = ET.Element(
-            "mxCell",
-            {"id": cid, "value": edge_label, "style": ";".join(st) + ";", "edge": "1", "parent": parent, "source": source, "target": target},
-        )
+        if sem_norm:
+            st.append(f"edgeSemantics={sem_norm}")
+        cell_attrs: Dict[str, str] = {
+            "id": cid,
+            "value": edge_label,
+            "style": ";".join(st) + ";",
+            "edge": "1",
+            "parent": parent,
+            "source": source,
+            "target": target,
+        }
+        if sem_norm:
+            cell_attrs["data-edge-semantics"] = sem_norm
+        cell = ET.Element("mxCell", cell_attrs)
         geom = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
         if waypoints:
             arr = ET.SubElement(geom, "Array", {"as": "points"})
@@ -4939,8 +5375,10 @@ class DrawioBuilder:
         role: str = "",
         cid: Optional[str] = None,
         parent: str = "1",
+        edge_semantics: str = "",
     ) -> str:
         cid = cid or self._next_id("fedge")
+        sem_norm = _validate_edge_semantics(edge_semantics)
         st = [
             "edgeStyle=none",
             "curved=1" if curved else ("rounded=1" if rounded else "rounded=0"),
@@ -4969,10 +5407,18 @@ class DrawioBuilder:
             ])
         if role:
             st.append(f"role={role}")
-        cell = ET.Element(
-            "mxCell",
-            {"id": cid, "value": edge_label, "style": ";".join(st) + ";", "edge": "1", "parent": parent},
-        )
+        if sem_norm:
+            st.append(f"edgeSemantics={sem_norm}")
+        fcell_attrs: Dict[str, str] = {
+            "id": cid,
+            "value": edge_label,
+            "style": ";".join(st) + ";",
+            "edge": "1",
+            "parent": parent,
+        }
+        if sem_norm:
+            fcell_attrs["data-edge-semantics"] = sem_norm
+        cell = ET.Element("mxCell", fcell_attrs)
         geom = ET.SubElement(cell, "mxGeometry", {"relative": "1", "as": "geometry"})
         ET.SubElement(geom, "mxPoint", {"x": f"{p0[0]:g}", "y": f"{p0[1]:g}", "as": "sourcePoint"})
         ET.SubElement(geom, "mxPoint", {"x": f"{p1[0]:g}", "y": f"{p1[1]:g}", "as": "targetPoint"})
@@ -7471,6 +7917,7 @@ class DrawioBuilder:
         exit_xy: Optional[Tuple[float, float]] = None,
         entry_xy: Optional[Tuple[float, float]] = None,
         role: str = "",
+        edge_semantics: str = "",
     ) -> str:
         """
         v19 Law 23 Strict Straight / 90-Degree Manhattan Orthogonal Connector:
@@ -7857,6 +8304,7 @@ class DrawioBuilder:
             role=role,
             cid=cid or self._next_id("oedge"),
             parent=parent,
+            edge_semantics=edge_semantics,
         )
         self.cells[-1].attrib["style"] += "semanticKind=orthogonal_edge;"
         return eid
@@ -7884,6 +8332,7 @@ class DrawioBuilder:
         label_color: Optional[str] = None,
         label_italic: bool = False,
         role: str = "",
+        edge_semantics: str = "",
     ) -> str:
         """
         v19 Law 23 Priority 3 Fallback — Single Uniform-Curvature Arc Connector:
@@ -8055,6 +8504,7 @@ class DrawioBuilder:
             role=role,
             cid=cid or self._next_id("uarc"),
             parent=parent,
+            edge_semantics=edge_semantics,
         )
         extra_st = "semanticKind=uniform_arc_edge;"
         if use_circular:
@@ -8063,7 +8513,10 @@ class DrawioBuilder:
         return eid
 
     def to_xml_string(self) -> str:
-        mxfile = ET.Element("mxfile", {"host": "app.diagrams.net", "type": "device", "compressed": "false"})
+        mx_attrs: Dict[str, str] = {"host": "app.diagrams.net", "type": "device", "compressed": "false"}
+        if self.asset_policy == "vector_only":
+            mx_attrs["assetPolicy"] = "vector_only"
+        mxfile = ET.Element("mxfile", mx_attrs)
         diag = ET.SubElement(mxfile, "diagram", {"id": self.diagram_id, "name": self.name})
         model = ET.SubElement(
             diag,
@@ -8108,14 +8561,26 @@ class ParsedCell:
     src_pt: Optional[Tuple[float, float]] = None
     tgt_pt: Optional[Tuple[float, float]] = None
     waypoints: List[Tuple[float, float]] = field(default_factory=list)
+    attrib: Dict[str, str] = field(default_factory=dict)
+    dangling_reason: str = ""
+
+
+_DATA_URI_SEMI_RE = re.compile(
+    r"(data:[a-zA-Z0-9.+/-]+);((?:charset=[^;,]+;)?)((?:base64|utf8)),",
+    flags=re.IGNORECASE,
+)
 
 
 def parse_style(style_str: str) -> Dict[str, str]:
     out: Dict[str, str] = {}
-    for tok in style_str.split(";"):
+    if not style_str:
+        return out
+    safe_str = _DATA_URI_SEMI_RE.sub(r"\1__DATA_SEMI__\2\3,", style_str)
+    for tok in safe_str.split(";"):
         tok = tok.strip()
         if not tok:
             continue
+        tok = tok.replace("__DATA_SEMI__", ";")
         if "=" in tok:
             k, v = tok.split("=", 1)
             out[k.strip()] = v.strip()
@@ -8124,14 +8589,33 @@ def parse_style(style_str: str) -> Dict[str, str]:
     return out
 
 
-def parse_drawio(path: Path) -> Tuple[int, int, List[ParsedCell], Dict[str, ParsedCell]]:
-    tree = ET.parse(path)
-    root = tree.getroot()
-    assert root.tag == "mxfile", f"{path.name}: root tag must be <mxfile>"
+def _extract_edge_semantics(c: ParsedCell) -> str:
+    """Extract normalized `edge_semantics` from `<mxCell>` attributes or Draw.io style tokens."""
+    raw = (
+        c.attrib.get("data-edge-semantics")
+        or c.attrib.get("edge_semantics")
+        or c.style.get("edge_semantics")
+        or c.style.get("edgeSemantics")
+        or c.style.get("data-edge-semantics")
+        or ""
+    )
+    return str(raw).strip().lower()
+
+
+def _parse_drawio_root(source: Union[Path, str]) -> Tuple[ET.Element, str]:
+    if isinstance(source, str) and source.lstrip().startswith("<"):
+        return ET.fromstring(source), "<xml_string>"
+    p = Path(source)
+    return ET.parse(p).getroot(), p.name
+
+
+def parse_drawio(path: Union[Path, str]) -> Tuple[int, int, List[ParsedCell], Dict[str, ParsedCell]]:
+    root, src_name = _parse_drawio_root(path)
+    assert root.tag == "mxfile", f"{src_name}: root tag must be <mxfile>"
     diag = root.find("diagram")
-    assert diag is not None, f"{path.name}: missing <diagram>"
+    assert diag is not None, f"{src_name}: missing <diagram>"
     model = diag.find("mxGraphModel")
-    assert model is not None, f"{path.name}: compressed diagrams not supported; set compressed='false'"
+    assert model is not None, f"{src_name}: compressed diagrams not supported; set compressed='false'"
     pw = int(float(model.attrib["pageWidth"]))
     ph = int(float(model.attrib["pageHeight"]))
     groot = model.find("root")
@@ -8139,18 +8623,44 @@ def parse_drawio(path: Path) -> Tuple[int, int, List[ParsedCell], Dict[str, Pars
 
     cells: List[ParsedCell] = []
     by_id: Dict[str, ParsedCell] = {}
-    for el in groot.findall("mxCell"):
-        cid = el.attrib["id"]
+    for raw_el in list(groot):
+        if raw_el.tag == "mxCell":
+            el = raw_el
+            merged_attrib = dict(el.attrib)
+        elif raw_el.tag in ("object", "UserObject"):
+            inner = raw_el.find("mxCell")
+            if inner is None:
+                continue
+            el = inner
+            merged_attrib = {**inner.attrib, **raw_el.attrib}
+            if "label" in raw_el.attrib and "value" not in merged_attrib:
+                merged_attrib["value"] = raw_el.attrib["label"]
+        else:
+            continue
+
+        cid = merged_attrib["id"]
         assert cid not in by_id, f"Duplicate mxCell id: {cid}"
+        raw_src = merged_attrib.get("source")
+        raw_tgt = merged_attrib.get("target")
+        dangling_notes: List[str] = []
+        if raw_src == "":
+            raw_src = None
+            dangling_notes.append("empty_source")
+        if raw_tgt == "":
+            raw_tgt = None
+            dangling_notes.append("empty_target")
+
         pc = ParsedCell(
             cid=cid,
-            value=el.attrib.get("value", ""),
-            style=parse_style(el.attrib.get("style", "")),
-            parent=el.attrib.get("parent", ""),
-            is_vertex=el.attrib.get("vertex") == "1",
-            is_edge=el.attrib.get("edge") == "1",
-            source=el.attrib.get("source"),
-            target=el.attrib.get("target"),
+            value=merged_attrib.get("value", ""),
+            style=parse_style(merged_attrib.get("style", "")),
+            parent=merged_attrib.get("parent", ""),
+            is_vertex=merged_attrib.get("vertex") == "1",
+            is_edge=merged_attrib.get("edge") == "1",
+            source=raw_src,
+            target=raw_tgt,
+            attrib=merged_attrib,
+            dangling_reason=",".join(dangling_notes),
         )
         geom = el.find("mxGeometry")
         if geom is not None:
@@ -8176,7 +8686,7 @@ def parse_drawio(path: Path) -> Tuple[int, int, List[ParsedCell], Dict[str, Pars
 
     def resolve(cid: str) -> Tuple[float, float]:
         c = by_id[cid]
-        if cid in ("0", "1") or c.parent in ("", "0", "1"):
+        if cid in ("0", "1") or c.parent in ("", "0", "1") or c.parent not in by_id:
             return (c.x, c.y)
         px, py = resolve(c.parent)
         return (px + c.x, py + c.y)
@@ -8187,10 +8697,22 @@ def parse_drawio(path: Path) -> Tuple[int, int, List[ParsedCell], Dict[str, Pars
             c.abs_x, c.abs_y = resolve(c.cid)
         if c.is_edge:
             assert c.parent in by_id, f"Edge {c.cid} has invalid parent {c.parent}"
+            reasons = [r for r in c.dangling_reason.split(",") if r]
             if c.source is not None:
-                assert c.source in by_id, f"Edge {c.cid} invalid source {c.source}"
+                if c.source not in by_id:
+                    reasons.append(f"missing_source:{c.source}")
+                elif not by_id[c.source].is_vertex:
+                    reasons.append(f"non_vertex_source:{c.source}")
+            elif c.src_pt is None:
+                reasons.append("missing_source_point")
             if c.target is not None:
-                assert c.target in by_id, f"Edge {c.cid} invalid target {c.target}"
+                if c.target not in by_id:
+                    reasons.append(f"missing_target:{c.target}")
+                elif not by_id[c.target].is_vertex:
+                    reasons.append(f"non_vertex_target:{c.target}")
+            elif c.tgt_pt is None:
+                reasons.append("missing_target_point")
+            c.dangling_reason = ",".join(reasons)
 
     return pw, ph, cells, by_id
 
@@ -8345,30 +8867,802 @@ def _largest_empty_rect_grid(grid: List[List[bool]]) -> Tuple[float, Tuple[int, 
     return best_area / float(H * W), best_box
 
 
+def _clean_plain_label(raw_html: str) -> str:
+    if not raw_html:
+        return ""
+    txt = re.sub(r"<br\s*/?>", " ", str(raw_html), flags=re.IGNORECASE)
+    txt = re.sub(r"<[^>]+>", "", txt)
+    txt = _decode_html_entities(txt)
+    return re.sub(r"\s+", " ", txt).strip()
+
+
+def _resolve_xml_asset_policy(
+    source: Union[Path, str],
+    asset_policy: Optional[str] = _DEFAULT_ASSET_POLICY,
+    strict_pure_vector: Optional[bool] = None,
+) -> str:
+    was_default = (asset_policy is None) or isinstance(asset_policy, _DefaultPolicyStr)
+    if was_default and strict_pure_vector is None:
+        try:
+            root, _ = _parse_drawio_root(source)
+            xml_pol = root.attrib.get("assetPolicy", "").strip().lower()
+            if xml_pol in VALID_ASSET_POLICIES:
+                return xml_pol
+        except Exception:
+            pass
+    return _resolve_asset_policy(asset_policy, strict_pure_vector)
+
+
+def _inspect_drawio_assets_and_policy(
+    pw: int,
+    ph: int,
+    cells: Sequence[ParsedCell],
+    eff_policy: str,
+    *,
+    strict_dpi: bool = False,
+) -> Dict[str, Any]:
+    issues: List[str] = []
+    warnings: List[str] = []
+    broken_assets: List[Dict[str, Any]] = []
+    generated_empirical_assets: List[Dict[str, Any]] = []
+    low_dpi_assets: List[Dict[str, Any]] = []
+    asset_records: List[Dict[str, Any]] = []
+    raster_count = 0
+    vector_count = 0
+    raster_area_sum = 0.0
+    native_vector_elem_count = 0
+
+    for c in cells:
+        if c.cid in ("0", "1"):
+            continue
+        if c.is_edge:
+            native_vector_elem_count += 1
+            continue
+        if not c.is_vertex:
+            continue
+        if c.style.get("shape") != "image":
+            if "group" not in c.style and c.style.get("stackBg") != "1":
+                native_vector_elem_count += 1
+            continue
+
+        asset_role = (
+            c.attrib.get("asset_role")
+            or c.style.get("assetRole")
+            or c.style.get("role", "")
+        ).strip()
+        asset_prov = (
+            c.attrib.get("asset_provenance")
+            or c.style.get("assetProvenance", "")
+        ).strip()
+        role_low = asset_role.lower()
+        prov_low = asset_prov.lower()
+
+        if role_low == "empirical_evidence" and prov_low in GENERATED_PROVENANCE_VALUES:
+            msg = (
+                f"GENERATED_EMPIRICAL_ASSET: {c.cid} has role='empirical_evidence' "
+                f"with forbidden provenance={asset_prov!r}"
+            )
+            issues.append(msg)
+            generated_empirical_assets.append({
+                "cell_id": c.cid,
+                "role": asset_role,
+                "provenance": asset_prov,
+            })
+
+        uri = c.style.get("image", "").strip()
+        is_svg_uri = uri.startswith("data:image/svg+xml,") or uri.startswith("data:image/svg+xml;base64,") or uri.lower().startswith("data:image/svg+xml;")
+
+        if eff_policy == "vector_only":
+            if not (uri.startswith("data:image/svg+xml,") or uri.startswith("data:image/svg+xml;base64,")):
+                issues.append(f"NON_SVG_IMAGE: {c.cid} uses non-SVG image URI")
+                if not uri.startswith("data:image/"):
+                    broken_assets.append({"cell_id": c.cid, "reason": "non_data_or_empty_uri"})
+                continue
+            b64_part = uri.split(",", 1)[1]
+            try:
+                raw_svg = base64.b64decode(b64_part, validate=True).decode("utf-8")
+                ET.fromstring(raw_svg)
+                if "<image" in raw_svg:
+                    issues.append(f"RASTER_IN_SVG: {c.cid} embeds raster <image>")
+                    raster_count += 1
+                else:
+                    vector_count += 1
+                if "<pattern" in raw_svg:
+                    issues.append(f"PATTERN_IN_SVG: {c.cid} uses <pattern> (use <clipPath>+<line> for 0-raster PDF)")
+                if "<filter" in raw_svg:
+                    issues.append(f"FILTER_IN_SVG: {c.cid} uses <filter> (avoid rasterization)")
+                asset_records.append({
+                    "cell_id": c.cid,
+                    "role": asset_role,
+                    "provenance": asset_prov,
+                    "asset_format": "svg",
+                    "is_raster": "<image" in raw_svg,
+                    "editable_granularity": "object_level_hybrid" if "<image" in raw_svg else "full_vector_paths",
+                    "effective_dpi": None,
+                })
+            except Exception as exc:
+                issues.append(f"INVALID_SVG_ICON: {c.cid} failed decode/parse ({exc})")
+                broken_assets.append({"cell_id": c.cid, "reason": str(exc)})
+        else:
+            # hybrid_publication: allow valid SVG (including <image>), PNG, and JPEG assets
+            try:
+                insp = _decode_and_inspect_image_asset(uri, c.w, c.h, allow_file_path=False)
+            except Exception as exc:
+                err_tag = "INVALID_SVG_ICON" if is_svg_uri else "BROKEN_IMAGE_URI"
+                issues.append(f"{err_tag}: {c.cid} failed decode/parse ({exc})")
+                broken_assets.append({"cell_id": c.cid, "reason": str(exc)})
+                continue
+
+            is_rast = bool(insp["is_raster"])
+            if is_rast:
+                raster_count += 1
+                raster_area_sum += max(0.0, c.w * c.h)
+                if role_low in STRUCTURAL_VECTOR_ONLY_ROLES:
+                    issues.append(
+                        f"RASTER_STRUCTURAL_FORBIDDEN: {c.cid} role={asset_role!r} must be a native editable Draw.io vector cell"
+                    )
+            else:
+                vector_count += 1
+                if insp["has_pattern"]:
+                    warnings.append(f"PATTERN_IN_SVG: {c.cid} uses <pattern>")
+                if insp["has_filter"]:
+                    warnings.append(f"FILTER_IN_SVG: {c.cid} uses <filter>")
+
+            try:
+                tgt_dpi = float(c.attrib.get("target_dpi", "300") or 300.0)
+            except ValueError:
+                tgt_dpi = 300.0
+            eff_dpi = insp["effective_dpi"]
+            if eff_dpi is not None and eff_dpi < tgt_dpi:
+                w_msg = (
+                    f"LOW_ASSET_DPI: {c.cid} effective_dpi={eff_dpi:.1f} < {tgt_dpi:g} "
+                    f"({insp['pixel_width']}x{insp['pixel_height']}px in {c.w:g}x{c.h:g}px box)"
+                )
+                warnings.append(w_msg)
+                if strict_dpi:
+                    issues.append(w_msg)
+                low_dpi_assets.append({
+                    "cell_id": c.cid,
+                    "effective_dpi": eff_dpi,
+                    "target_dpi": tgt_dpi,
+                    "pixel_width": insp["pixel_width"],
+                    "pixel_height": insp["pixel_height"],
+                })
+
+            asset_records.append({
+                "cell_id": c.cid,
+                "role": asset_role,
+                "provenance": asset_prov,
+                "asset_format": insp["asset_format"],
+                "is_raster": is_rast,
+                "editable_granularity": insp["editable_granularity"],
+                "pixel_width": insp["pixel_width"],
+                "pixel_height": insp["pixel_height"],
+                "effective_dpi": eff_dpi,
+                "target_dpi": tgt_dpi,
+            })
+
+    if (
+        eff_policy == "hybrid_publication"
+        and raster_count > 0
+        and native_vector_elem_count == 0
+        and pw > 0
+        and ph > 0
+        and raster_area_sum >= 0.75 * float(pw * ph)
+    ):
+        issues.append(
+            "FLATTENED_RASTER_DIAGRAM_FORBIDDEN: hybrid_publication requires native editable Draw.io "
+            "vector text, connectors, and structural shapes (full-canvas raster dump detected)"
+        )
+
+    editable_granularity = "object_level_hybrid" if raster_count > 0 else "full_vector_paths"
+    return {
+        "issues": issues,
+        "warnings": warnings,
+        "broken_assets": broken_assets,
+        "generated_empirical_assets": generated_empirical_assets,
+        "low_dpi_assets": low_dpi_assets,
+        "raster_asset_count": raster_count,
+        "vector_asset_count": vector_count,
+        "native_vector_elem_count": native_vector_elem_count,
+        "editable_granularity": editable_granularity,
+        "assets": asset_records,
+    }
+
+
+class SemanticEdge(dict):
+    """Directed semantic graph edge supporting both dict keys and `(source_id, target_id, label, semantics)` unpacking."""
+
+    def __iter__(self):
+        return iter((
+            super().__getitem__("source_id"),
+            super().__getitem__("target_id"),
+            super().__getitem__("label"),
+            super().__getitem__("semantics"),
+        ))
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            tup = (
+                super().__getitem__("source_id"),
+                super().__getitem__("target_id"),
+                super().__getitem__("label"),
+                super().__getitem__("semantics"),
+            )
+            return tup[key]
+        return super().__getitem__(key)
+
+
+def audit_semantic_graph(
+    xml_source: Union[str, Path, DrawioBuilder],
+    expected_spec: Optional[Dict[str, Any]] = None,
+) -> Dict[str, Any]:
+    """
+    v20 DiagramEval + PaperBanana-Interact Structural Semantic Graph Auditor:
+      - Extracts labeled nodes and directed edges `(source_id, target_id, label, semantics)`
+        from `.drawio` XML (file path, raw XML string, or `DrawioBuilder`).
+      - Detects fork/branch hubs, merge hubs, directed feedback loops, active vs. inactive
+        branches (e.g., MoE top-k routing), dangling/unconnected edges, and reversed arrows.
+      - When `expected_spec` (`entities`, `relations`, `preserve_relations`, `revision_constraints`)
+        is provided, verifies node coverage, directed edge accuracy, reversed vs. missing
+        relations, and multi-turn revision preservation constraints.
+    """
+    if isinstance(xml_source, DrawioBuilder):
+        xml_in: Union[str, Path] = xml_source.to_xml_string()
+    else:
+        xml_in = xml_source
+
+    pw, ph, cells, by_id = parse_drawio(xml_in)
+
+    # Map helper companion labels (`<cid>_lbl`, `<cid>_title`, `<cid>_pill`, or single text child)
+    companion_labels: Dict[str, str] = {}
+    for c in cells:
+        if not c.is_vertex or not c.value:
+            continue
+        pl = _clean_plain_label(c.value)
+        if not pl:
+            continue
+        for suf in ("_lbl", "_title", "_pill"):
+            if c.cid.endswith(suf):
+                base_id = c.cid[: -len(suf)]
+                companion_labels.setdefault(base_id, pl)
+        if c.parent not in ("", "0", "1") and c.parent in by_id:
+            companion_labels.setdefault(c.parent, pl)
+
+    endpoint_ids: Set[str] = set()
+    for c in cells:
+        if c.is_edge:
+            if c.source and c.source in by_id:
+                endpoint_ids.add(c.source)
+            if c.target and c.target in by_id:
+                endpoint_ids.add(c.target)
+
+    nodes: List[Dict[str, Any]] = []
+    node_by_id: Dict[str, Dict[str, Any]] = {}
+    for c in cells:
+        if not c.is_vertex or c.cid in ("0", "1"):
+            continue
+        if c.style.get("stackBg") == "1" or c.style.get("deckBg") == "1" or c.style.get("extrudeBg") == "1":
+            continue
+        if c.style.get("colorbarStep") == "1":
+            continue
+        if "group" in c.style and not _clean_plain_label(c.value) and c.cid not in endpoint_ids:
+            continue
+        role_c = c.style.get("role", "")
+        sh_c = c.style.get("shape", "")
+        sem_c = c.style.get("semanticKind", "")
+        if role_c in ("subcaption", "divider") and c.cid not in endpoint_ids:
+            continue
+        if sh_c in ("curlyBracket", "zoomWedge") and c.cid not in endpoint_ids:
+            continue
+        if any(c.cid.endswith(suf) for suf in ("_lbl", "_title", "_pill")) and c.cid not in endpoint_ids:
+            base_owner = re.sub(r"_(lbl|title|pill)$", "", c.cid)
+            if base_owner in by_id:
+                continue
+        # Skip child decorative icons inside cards unless explicitly registered as an asset or edge endpoint
+        has_asset_meta = ("asset_role" in c.attrib) or ("assetRole" in c.style)
+        if sh_c == "image" and not has_asset_meta and c.cid not in endpoint_ids and c.parent not in ("", "0", "1"):
+            continue
+
+        plain_lbl = _clean_plain_label(c.value)
+        if not plain_lbl:
+            if sem_c == "sine_pe_node":
+                plain_lbl = "~"
+            elif c.cid in companion_labels:
+                plain_lbl = companion_labels[c.cid]
+            elif c.attrib.get("label"):
+                plain_lbl = _clean_plain_label(c.attrib["label"])
+            elif has_asset_meta:
+                plain_lbl = (
+                    c.attrib.get("semantic_check")
+                    or c.attrib.get("asset_source")
+                    or c.attrib.get("asset_role")
+                    or c.cid
+                )
+
+        if role_c == "zone" and not plain_lbl and c.cid not in endpoint_ids:
+            continue
+        if not plain_lbl and not has_asset_meta and c.cid not in endpoint_ids:
+            continue
+
+        sc_up = c.style.get("strokeColor", "").strip().upper()
+        fc_up = c.style.get("fontColor", "").strip().upper()
+        try:
+            op_val = float(c.style.get("opacity", "100"))
+        except ValueError:
+            op_val = 100.0
+        is_inactive = (
+            c.style.get("inactive") == "1"
+            or c.attrib.get("inactive") == "1"
+            or op_val < 65.0
+            or (
+                c.style.get("dashed") == "1"
+                and (sc_up in ("#9CA3AF", "#CBD5E1", "#94A3B8") or fc_up in ("#6B7280", "#9CA3AF", "#94A3B8"))
+            )
+        )
+        eff_role = c.attrib.get("asset_role") or c.style.get("assetRole") or role_c
+        n_rec = {
+            "id": c.cid,
+            "label": plain_lbl or c.cid,
+            "raw_label": c.value or "",
+            "kind": classify_shape(c),
+            "role": eff_role,
+            "parent": c.parent,
+            "active": not is_inactive,
+            "bbox": (round(c.abs_x, 2), round(c.abs_y, 2), round(c.w, 2), round(c.h, 2)),
+        }
+        nodes.append(n_rec)
+        node_by_id[c.cid] = n_rec
+
+    def _snap_point_to_node(pt: Tuple[float, float], tol: float = 8.0) -> Optional[str]:
+        best_id: Optional[str] = None
+        best_d = tol + 1.0
+        px, py = pt
+        for n_it in nodes:
+            bx, by, bw, bh = n_it["bbox"]
+            dx = 0.0 if bx <= px <= bx + bw else min(abs(px - bx), abs(px - (bx + bw)))
+            dy = 0.0 if by <= py <= by + bh else min(abs(py - by), abs(py - (by + bh)))
+            d = math.hypot(dx, dy)
+            if d <= tol and d < best_d:
+                best_d = d
+                best_id = str(n_it["id"])
+        return best_id
+
+    edges: List[SemanticEdge] = []
+    edge_tuples: List[Tuple[str, str, str, str]] = []
+    dangling_edges: List[Dict[str, Any]] = []
+    visual_reversed_edges: List[Dict[str, Any]] = []
+
+    for e in cells:
+        if not e.is_edge:
+            continue
+        role_e = e.style.get("role", "")
+        if role_e == "divider":
+            continue
+        end_arr = e.style.get("endArrow", "block")
+        start_arr = e.style.get("startArrow", "none")
+        if role_e == "decor" and end_arr == "none" and start_arr == "none":
+            continue
+
+        if e.dangling_reason:
+            dangling_edges.append({
+                "edge_id": e.cid,
+                "source": e.source,
+                "target": e.target,
+                "reason": e.dangling_reason,
+            })
+            continue
+
+        if (e.source is not None) != (e.target is not None):
+            if role_e != "decor":
+                dangling_edges.append({
+                    "edge_id": e.cid,
+                    "source": e.source,
+                    "target": e.target,
+                    "reason": "half_connected_edge",
+                })
+            continue
+
+        ox, oy = (
+            (by_id[e.parent].abs_x, by_id[e.parent].abs_y)
+            if e.parent not in ("", "0", "1") and e.parent in by_id
+            else (0.0, 0.0)
+        )
+        raw_u = e.source
+        raw_v = e.target
+        if raw_u is None and raw_v is None:
+            if role_e == "decor":
+                continue
+            p0_abs = (ox + e.src_pt[0], oy + e.src_pt[1]) if e.src_pt is not None else None
+            p1_abs = (ox + e.tgt_pt[0], oy + e.tgt_pt[1]) if e.tgt_pt is not None else None
+            if p0_abs is None or p1_abs is None:
+                dangling_edges.append({"edge_id": e.cid, "source": None, "target": None, "reason": "missing_free_points"})
+                continue
+            if len(nodes) >= 2:
+                snap_u = _snap_point_to_node(p0_abs)
+                snap_v = _snap_point_to_node(p1_abs)
+                if snap_u is None or snap_v is None:
+                    dangling_edges.append({
+                        "edge_id": e.cid,
+                        "source": snap_u,
+                        "target": snap_v,
+                        "reason": "unconnected_free_edge",
+                    })
+                    continue
+                raw_u, raw_v = snap_u, snap_v
+            else:
+                continue
+
+        assert raw_u is not None and raw_v is not None
+        # Ensure endpoint vertices exist in `node_by_id` even if they were minimalist unlabeled shapes
+        for ep_id in (raw_u, raw_v):
+            if ep_id not in node_by_id and ep_id in by_id:
+                ep_c = by_id[ep_id]
+                rec_ep = {
+                    "id": ep_c.cid,
+                    "label": _clean_plain_label(ep_c.value) or companion_labels.get(ep_c.cid, ep_c.cid),
+                    "raw_label": ep_c.value or "",
+                    "kind": classify_shape(ep_c),
+                    "role": ep_c.style.get("role", ""),
+                    "parent": ep_c.parent,
+                    "active": True,
+                    "bbox": (round(ep_c.abs_x, 2), round(ep_c.abs_y, 2), round(ep_c.w, 2), round(ep_c.h, 2)),
+                }
+                nodes.append(rec_ep)
+                node_by_id[ep_id] = rec_ep
+
+        sem = _extract_edge_semantics(e) or ("controlflow" if role_e == "control" else "dataflow")
+        lbl = _clean_plain_label(e.value)
+        explicit_rev = (e.style.get("reversed") == "1" or e.attrib.get("reversed") == "1")
+        arrow_rev = (start_arr != "none" and end_arr == "none")
+        bidirectional = (start_arr != "none" and end_arr != "none")
+        directed = not (start_arr == "none" and end_arr == "none")
+
+        if explicit_rev or arrow_rev:
+            visual_reversed_edges.append({
+                "edge_id": e.cid,
+                "xml_source": raw_u,
+                "xml_target": raw_v,
+                "reason": "explicit_reversed_flag" if explicit_rev else "startArrow_without_endArrow",
+            })
+            src_id, tgt_id = (raw_v, raw_u) if arrow_rev else (raw_u, raw_v)
+        else:
+            src_id, tgt_id = raw_u, raw_v
+
+        sc_e = e.style.get("strokeColor", "").strip().upper()
+        is_idle_e = (
+            "_idle_" in e.cid
+            or e.style.get("inactive") == "1"
+            or (e.style.get("dashed") == "1" and sc_e in ("#9CA3AF", "#CBD5E1", "#94A3B8"))
+        )
+        try:
+            sw_e = float(e.style.get("strokeWidth", "1.0"))
+        except ValueError:
+            sw_e = 1.0
+
+        s_edge = SemanticEdge(
+            id=e.cid,
+            source_id=src_id,
+            target_id=tgt_id,
+            source=src_id,
+            target=tgt_id,
+            source_label=node_by_id[src_id]["label"],
+            target_label=node_by_id[tgt_id]["label"],
+            label=lbl,
+            semantics=sem,
+            directed=directed,
+            bidirectional=bidirectional,
+            active=not is_idle_e,
+            stroke_width=sw_e,
+        )
+        edges.append(s_edge)
+        edge_tuples.append((src_id, tgt_id, lbl, sem))
+
+    # Build adjacency for fork/merge & feedback loop detection
+    out_adj: Dict[str, List[str]] = {n["id"]: [] for n in nodes}
+    in_adj: Dict[str, List[str]] = {n["id"]: [] for n in nodes}
+    active_out_adj: Dict[str, List[str]] = {n["id"]: [] for n in nodes}
+    for ed in edges:
+        u_id, v_id = ed["source_id"], ed["target_id"]
+        out_adj.setdefault(u_id, []).append(v_id)
+        in_adj.setdefault(v_id, []).append(u_id)
+        if ed["active"]:
+            active_out_adj.setdefault(u_id, []).append(v_id)
+        if ed["bidirectional"] or not ed["directed"]:
+            out_adj.setdefault(v_id, []).append(u_id)
+            in_adj.setdefault(u_id, []).append(v_id)
+
+    fork_nodes = sorted(nid for nid, nbrs in out_adj.items() if len(set(nbrs)) >= 2)
+    merge_nodes = sorted(nid for nid, nbrs in in_adj.items() if len(set(nbrs)) >= 2)
+
+    # Detect directed feedback loops (cycles) via DFS
+    feedback_loops: List[List[str]] = []
+    seen_cycle_keys: Set[Tuple[str, ...]] = set()
+    dir_adj: Dict[str, List[str]] = {}
+    for ed in edges:
+        if ed["directed"]:
+            dir_adj.setdefault(ed["source_id"], []).append(ed["target_id"])
+            if ed["bidirectional"]:
+                dir_adj.setdefault(ed["target_id"], []).append(ed["source_id"])
+
+    for start_nid in sorted(dir_adj.keys()):
+        stack_dfs: List[Tuple[str, List[str]]] = [(start_nid, [start_nid])]
+        while stack_dfs:
+            cur_n, path_n = stack_dfs.pop()
+            for nxt_n in dir_adj.get(cur_n, []):
+                if nxt_n == start_nid:
+                    cyc = path_n + [start_nid]
+                    ring = path_n[:]
+                    min_rot = min(range(len(ring)), key=lambda i: ring[i])
+                    canon_key = tuple(ring[min_rot:] + ring[:min_rot])
+                    if canon_key not in seen_cycle_keys:
+                        seen_cycle_keys.add(canon_key)
+                        feedback_loops.append(cyc)
+                elif nxt_n not in path_n and len(path_n) < 12:
+                    stack_dfs.append((nxt_n, path_n + [nxt_n]))
+
+    active_nodes = [n["id"] for n in nodes if n["active"]]
+    inactive_nodes = [n["id"] for n in nodes if not n["active"]]
+
+    # Evaluate against `expected_spec` if supplied
+    matched_entities: List[Any] = []
+    missing_entities: List[Any] = []
+    matched_relations: List[Any] = []
+    missing_relations: List[Any] = []
+    reversed_relations: List[Any] = []
+    violated_preserved: List[Any] = []
+    violated_forbidden: List[Any] = []
+    issues: List[str] = []
+
+    for de in dangling_edges:
+        issues.append(f"DANGLING_EDGE: {de['edge_id']} ({de['reason']})")
+    for vre in visual_reversed_edges:
+        issues.append(f"REVERSED_ARROW_STYLE: {vre['edge_id']} ({vre['reason']})")
+
+    def _norm_key(s: str) -> str:
+        return re.sub(r"[\s_]+", " ", str(s or "").strip().lower())
+
+    def _resolve_entity_candidates(ref: Any) -> Tuple[List[str], Optional[bool]]:
+        req_active: Optional[bool] = None
+        if isinstance(ref, dict):
+            rid = str(ref.get("id", "")).strip()
+            rlbl = str(ref.get("label", ref.get("name", ""))).strip()
+            if "active" in ref and ref["active"] is not None:
+                req_active = bool(ref["active"])
+            cands: List[str] = []
+            if rid and rid in node_by_id:
+                cands.append(rid)
+            if rlbl:
+                nk = _norm_key(rlbl)
+                for n_it in nodes:
+                    if n_it["id"] not in cands and (
+                        _norm_key(n_it["label"]) == nk
+                        or _norm_key(n_it["raw_label"]) == nk
+                        or (len(nk) >= 2 and nk in _norm_key(n_it["label"]))
+                    ):
+                        cands.append(n_it["id"])
+            if not cands and rid:
+                nk_id = _norm_key(rid)
+                for n_it in nodes:
+                    if _norm_key(n_it["label"]) == nk_id or nk_id in _norm_key(n_it["label"]):
+                        cands.append(n_it["id"])
+            return cands, req_active
+
+        ref_s = str(ref).strip()
+        if not ref_s:
+            return [], None
+        cands = []
+        if ref_s in node_by_id:
+            cands.append(ref_s)
+        nk = _norm_key(ref_s)
+        for n_it in nodes:
+            if n_it["id"] in cands:
+                continue
+            nl = _norm_key(n_it["label"])
+            nr = _norm_key(n_it["raw_label"])
+            nrole = _norm_key(n_it["role"])
+            if nl == nk or nr == nk or nrole == nk or (len(nk) >= 2 and nk in nl):
+                cands.append(n_it["id"])
+        return cands, None
+
+    def _parse_rel_item(rel: Any) -> Tuple[Any, Any, str, str, Optional[bool]]:
+        if isinstance(rel, dict):
+            s_ref = rel.get("source", rel.get("src", rel.get("from", rel.get("source_id", ""))))
+            t_ref = rel.get("target", rel.get("dst", rel.get("to", rel.get("target_id", ""))))
+            r_lbl = str(rel.get("label", "") or "").strip()
+            r_sem = str(rel.get("semantics", rel.get("edge_semantics", "")) or "").strip().lower()
+            r_act = bool(rel["active"]) if ("active" in rel and rel["active"] is not None) else None
+            return s_ref, t_ref, r_lbl, r_sem, r_act
+        if isinstance(rel, (tuple, list)) and len(rel) >= 2:
+            s_ref, t_ref = rel[0], rel[1]
+            r_lbl = str(rel[2] or "").strip() if len(rel) >= 3 and rel[2] is not None else ""
+            r_sem = str(rel[3] or "").strip().lower() if len(rel) >= 4 and rel[3] is not None else ""
+            return s_ref, t_ref, r_lbl, r_sem, None
+        raise ValueError(f"Unsupported relation spec entry: {rel!r}")
+
+    def _edge_matches_dir(
+        ed: SemanticEdge, u_set: Set[str], v_set: Set[str], req_lbl: str, req_sem: str, req_act: Optional[bool],
+    ) -> bool:
+        dir_ok = (ed["source_id"] in u_set and ed["target_id"] in v_set) or (
+            (ed["bidirectional"] or (not ed["directed"] and (req_sem == "topology" or ed["semantics"] == "topology")))
+            and ed["source_id"] in v_set
+            and ed["target_id"] in u_set
+        )
+        if not dir_ok:
+            return False
+        if req_lbl and _norm_key(req_lbl) not in _norm_key(ed["label"]):
+            return False
+        if req_sem and ed["semantics"] != req_sem:
+            return False
+        if req_act is not None and bool(ed["active"]) != req_act:
+            return False
+        return True
+
+    node_coverage = 1.0
+    edge_accuracy = 1.0
+
+    if expected_spec is not None:
+        rev_c = expected_spec.get("revision_constraints") or {}
+        spec_entities = list(expected_spec.get("entities") or [])
+        for pe in (expected_spec.get("preserve_entities") or rev_c.get("preserve_entities") or []):
+            if pe not in spec_entities:
+                spec_entities.append(pe)
+
+        for ent in spec_entities:
+            cands, req_act = _resolve_entity_candidates(ent)
+            if req_act is not None:
+                cands = [cid_m for cid_m in cands if bool(node_by_id[cid_m]["active"]) == req_act]
+            if cands:
+                matched_entities.append(ent)
+            else:
+                missing_entities.append(ent)
+                issues.append(f"MISSING_ENTITY: {ent!r}")
+        if spec_entities:
+            node_coverage = round(len(matched_entities) / float(len(spec_entities)), 4)
+
+        spec_relations = list(expected_spec.get("relations") or [])
+        for rel in spec_relations:
+            s_ref, t_ref, r_lbl, r_sem, r_act = _parse_rel_item(rel)
+            u_cands, _ = _resolve_entity_candidates(s_ref)
+            v_cands, _ = _resolve_entity_candidates(t_ref)
+            u_set, v_set = set(u_cands), set(v_cands)
+            if u_set and v_set and any(_edge_matches_dir(ed, u_set, v_set, r_lbl, r_sem, r_act) for ed in edges):
+                matched_relations.append(rel)
+            else:
+                # Check if reversed edge v -> u exists!
+                has_rev = bool(
+                    u_set
+                    and v_set
+                    and any(_edge_matches_dir(ed, v_set, u_set, "", "", None) for ed in edges)
+                )
+                if has_rev:
+                    reversed_relations.append(rel)
+                    issues.append(f"REVERSED_RELATION: expected {s_ref!r} -> {t_ref!r}, found reverse direction")
+                missing_relations.append(rel)
+                if not has_rev:
+                    issues.append(f"MISSING_RELATION: {s_ref!r} -> {t_ref!r}")
+        if spec_relations:
+            edge_accuracy = round(len(matched_relations) / float(len(spec_relations)), 4)
+
+        pres_relations = list(expected_spec.get("preserve_relations") or [])
+        for pr in (rev_c.get("preserve_relations") or []):
+            if pr not in pres_relations:
+                pres_relations.append(pr)
+        for prel in pres_relations:
+            s_ref, t_ref, r_lbl, r_sem, r_act = _parse_rel_item(prel)
+            u_cands, _ = _resolve_entity_candidates(s_ref)
+            v_cands, _ = _resolve_entity_candidates(t_ref)
+            u_set, v_set = set(u_cands), set(v_cands)
+            if not (u_set and v_set and any(_edge_matches_dir(ed, u_set, v_set, r_lbl, r_sem, r_act) for ed in edges)):
+                violated_preserved.append(prel)
+                has_rev = bool(
+                    u_set
+                    and v_set
+                    and any(_edge_matches_dir(ed, v_set, u_set, "", "", None) for ed in edges)
+                )
+                if has_rev and prel not in reversed_relations:
+                    reversed_relations.append(prel)
+                issues.append(
+                    f"VIOLATED_PRESERVED_RELATION: {s_ref!r} -> {t_ref!r} "
+                    f"({'reversed' if has_rev else 'dropped'})"
+                )
+        if not spec_relations and pres_relations:
+            edge_accuracy = round(
+                (len(pres_relations) - len(violated_preserved)) / float(len(pres_relations)), 4
+            )
+
+        for frel in (expected_spec.get("forbid_relations") or []):
+            s_ref, t_ref, r_lbl, r_sem, r_act = _parse_rel_item(frel)
+            u_cands, _ = _resolve_entity_candidates(s_ref)
+            v_cands, _ = _resolve_entity_candidates(t_ref)
+            if u_cands and v_cands and any(
+                _edge_matches_dir(ed, set(u_cands), set(v_cands), r_lbl, r_sem, r_act) for ed in edges
+            ):
+                violated_forbidden.append(frel)
+                issues.append(f"FORBIDDEN_RELATION_PRESENT: {s_ref!r} -> {t_ref!r}")
+
+        if expected_spec.get("require_fork") and not fork_nodes:
+            issues.append("MISSING_FORK_BRANCH: expected >= 1 fork/branch node (out-degree >= 2)")
+        if expected_spec.get("require_merge") and not merge_nodes:
+            issues.append("MISSING_MERGE_NODE: expected >= 1 merge node (in-degree >= 2)")
+        if expected_spec.get("require_feedback_loop") and not feedback_loops:
+            issues.append("MISSING_FEEDBACK_LOOP: expected >= 1 directed cycle / feedback loop")
+
+    passed = len(issues) == 0
+    return {
+        "nodes": nodes,
+        "edges": edges,
+        "edge_tuples": edge_tuples,
+        "node_count": len(nodes),
+        "edge_count": len(edges),
+        "active_nodes": active_nodes,
+        "inactive_nodes": inactive_nodes,
+        "active_edges": [ed["id"] for ed in edges if ed["active"]],
+        "inactive_edges": [ed["id"] for ed in edges if not ed["active"]],
+        "fork_nodes": fork_nodes,
+        "merge_nodes": merge_nodes,
+        "has_fork": len(fork_nodes) > 0,
+        "has_merge": len(merge_nodes) > 0,
+        "feedback_loops": feedback_loops,
+        "has_feedback_loop": len(feedback_loops) > 0,
+        "dangling_edges": dangling_edges,
+        "visual_reversed_edges": visual_reversed_edges,
+        "node_coverage": node_coverage,
+        "edge_accuracy": edge_accuracy,
+        "matched_entities": matched_entities,
+        "missing_entities": missing_entities,
+        "matched_relations": matched_relations,
+        "missing_relations": missing_relations,
+        "reversed_relations": reversed_relations,
+        "preserved_relations_ok": len(violated_preserved) == 0,
+        "violated_preserved_relations": violated_preserved,
+        "violated_forbidden_relations": violated_forbidden,
+        "issues": issues,
+        "passed": passed,
+    }
+
+
 def audit_academic_quality(
-    path: Path,
+    path: Union[Path, str],
     slot_pt: Optional[float] = None,
     figure_genre: str = "systems_arch",
+    *,
+    asset_policy: str = _DEFAULT_ASSET_POLICY,
+    strict_pure_vector: Optional[bool] = None,
+    complexity: str = "flagship",
+    genre: Optional[str] = None,
+    expected_spec: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, object]:
     """
-    v15/v17 Top-Conference Aesthetic, Hue-Harmony, Iconography, Proportion, Text-Budget,
-    Anti-Box-itis, Mechanism-Archetype, Anti-Whitespace-Bloat, Anti-Border-Spam,
-    Anti-Cartoon Print, Anti-Text-Crowding & Anti-Information-Overload Auditor
-    (18 Gates — 100% backward compatible, with v17 genre-aware calibration):
-      - `figure_genre == "systems_arch"` (default): keeps ALL 18 strict gates unchanged
-        (`<= 2` categorical hue sectors, `<= 18` actors, `<= 180` words 2-col).
-      - `figure_genre in ("ai_mechanism", "cognitive_composite", "talk_slide")`:
-        allows verified semantic multi-region / multi-operation legends up to `<= 4`
-        CVD-safe hue sectors (e.g., U-Net arrow legend or NeuroCogMap 4-lobe palette)
-        without false-positive `hue_clutter_warning`, while STILL catching cartoon
-        header bars, bubble corners, neon saturation, border scraping, and cute Unicode.
+    v20 Genre-Aware, Asset-Policy-Aware & Three-Tier Layered Academic Quality Auditor
+    (100% backward compatible with v15–v19 gates):
+      - Supports unified `asset_policy` (`"hybrid_publication"` | `"vector_only"`),
+        `complexity` (`"flagship"` | `"standard"` | `"auxiliary"`), and `genre` / `figure_genre`.
+      - Separates findings into `layered_audit`:
+          1. `scientific_correctness` (hard fail): dangling/unconnected/reversed edges,
+             generated empirical assets, missing required graph relations.
+          2. `readability_and_integrity` (hard fail): severe text/box overlaps, severe
+             text crowding/clipping, tiny unreadable font, broken image data URIs.
+          3. `style_and_composition` (advisory): hue count, border nesting, symmetry/monotony,
+             ink density, spatial balance, with reasoned genre/task exceptions.
     """
-    if figure_genre not in VALID_FIGURE_GENRES:
-        raise ValueError(
-            f"Unsupported figure_genre {figure_genre!r}; expected one of {VALID_FIGURE_GENRES}"
-        )
+    req_genre, canon_genre, is_topo_geom_genre = _resolve_genre(figure_genre=figure_genre, genre=genre)
+    reported_figure_genre = figure_genre if genre is None else req_genre
+    figure_genre = canon_genre
+    comp_norm = str(complexity or "flagship").strip().lower()
+    if comp_norm not in VALID_COMPLEXITIES:
+        raise ValueError(f"Unsupported complexity {complexity!r}; expected one of {VALID_COMPLEXITIES}")
+    eff_policy = _resolve_xml_asset_policy(path, asset_policy, strict_pure_vector)
+
     pw, ph, cells, by_id = parse_drawio(path)
-    eff_slot_pt = float(slot_pt) if slot_pt is not None else (485.0 if pw >= 600 else 236.0)
+    if slot_pt is not None:
+        eff_slot_pt = float(slot_pt)
+    elif pw >= 600:
+        eff_slot_pt = 485.0
+    elif pw >= 445:
+        eff_slot_pt = 380.0
+    else:
+        eff_slot_pt = 236.0
     scale = eff_slot_pt / max(1.0, float(pw))
 
     counts: Dict[str, int] = {}
@@ -8698,7 +9992,9 @@ def audit_academic_quality(
         + (1 if transformer_block_count > 0 else 0)
     )
     box_monotony_warn = bool(
-        total >= 6
+        comp_norm != "auxiliary"
+        and not is_topo_geom_genre
+        and total >= 6
         and (
             box_like_ratio > 0.72
             or (icon_cards >= 5 and icon_card_ratio > 0.50)
@@ -8880,12 +10176,24 @@ def audit_academic_quality(
     if audited_cont_count == 0:
         worst_c_fill = canvas_fg_coverage
 
-    ws_max_margin = 0.36 if figure_genre == "talk_slide" else (0.22 if figure_genre in ("ai_mechanism", "cognitive_composite") else 0.18)
-    ws_min_canvas_fg = 0.22 if figure_genre == "talk_slide" else (0.34 if figure_genre in ("ai_mechanism", "cognitive_composite") else 0.38)
-    whitespace_bloat_warn = bool(
-        (outer_margin_waste > ws_max_margin and (pw * ph) >= 40000)
-        or (len(ws_containers) > 0 and canvas_fg_coverage < ws_min_canvas_fg)
-        or len(ws_bloat_containers) > 0
+    ws_max_margin = (
+        0.65
+        if comp_norm == "auxiliary"
+        else (0.36 if figure_genre == "talk_slide" else (0.22 if figure_genre in ("ai_mechanism", "cognitive_composite") else 0.18))
+    )
+    ws_min_canvas_fg = (
+        0.12
+        if comp_norm == "auxiliary"
+        else (0.22 if figure_genre == "talk_slide" else (0.34 if figure_genre in ("ai_mechanism", "cognitive_composite") else 0.38))
+    )
+    whitespace_bloat_warn = (
+        False
+        if comp_norm == "auxiliary"
+        else bool(
+            (outer_margin_waste > ws_max_margin and (pw * ph) >= 40000)
+            or (len(ws_containers) > 0 and canvas_fg_coverage < ws_min_canvas_fg)
+            or len(ws_bloat_containers) > 0
+        )
     )
 
     # Gate 15 (v14): Anti-Border-Spam & Selective Framing Auditor (Law 13)
@@ -9503,7 +10811,7 @@ def audit_academic_quality(
         )
     information_overload_warn = len(overload_reasons) > 0
 
-    # v18 Positive Visual Craft Check (non-breaking diagnostic field)
+    # v20 De-gamified Primitive Inventory & Explanatory Readiness (retains backward-compatible keys)
     isometric_or_trapezoid_count = (
         counts.get("trapezoid_encoder", 0)
         + counts.get("trapezoid", 0)
@@ -9531,28 +10839,184 @@ def audit_academic_quality(
         + colorbar_count
     )
     box_only_monotony_risk = bool(
-        total >= 4
+        comp_norm != "auxiliary"
+        and not is_topo_geom_genre
+        and total >= 6
         and isometric_or_trapezoid_count == 0
         and operator_or_skip_count == 0
         and rich_structural_idiom_count == 0
-        and (plain_rect_ratio >= 0.65 or box_like_ratio >= 0.70)
+        and (plain_rect_ratio >= 0.72 or box_like_ratio >= 0.75)
     )
+
+    # v19/v20 Gates 19 & 20: Semantics-Aware Connector Geometry (Law 23) & Universal Zero-Overlap (Law 24)
+    v19_gates = _audit_v19_edge_and_overlap_gates(
+        pw, ph, cells, by_id, allow_genre_oblique=is_topo_geom_genre,
+    )
+
+    # Asset policy inspection + Semantic graph audit
+    asset_rep = _inspect_drawio_assets_and_policy(pw, ph, cells, eff_policy)
+    sem_graph = audit_semantic_graph(path, expected_spec=expected_spec)
+
+    # Build v20 3-tier `layered_audit`
+    sci_issues: List[str] = []
+    for de in sem_graph["dangling_edges"]:
+        sci_issues.append(f"dangling_edge:{de['edge_id']}({de['reason']})")
+    for vre in sem_graph["visual_reversed_edges"]:
+        sci_issues.append(f"reversed_edge:{vre['edge_id']}({vre['reason']})")
+    for rrel in sem_graph["reversed_relations"]:
+        sci_issues.append(f"reversed_relation:{rrel!r}")
+    for mrel in sem_graph["missing_relations"]:
+        if mrel not in sem_graph["reversed_relations"]:
+            sci_issues.append(f"missing_relation:{mrel!r}")
+    for ment in sem_graph["missing_entities"]:
+        sci_issues.append(f"missing_entity:{ment!r}")
+    for vpr in sem_graph["violated_preserved_relations"]:
+        sci_issues.append(f"violated_preserved_relation:{vpr!r}")
+    for vfr in sem_graph["violated_forbidden_relations"]:
+        sci_issues.append(f"forbidden_relation:{vfr!r}")
+    for gea in asset_rep["generated_empirical_assets"]:
+        sci_issues.append(f"generated_empirical_asset:{gea['cell_id']}({gea['provenance']})")
+
+    read_issues: List[str] = []
+    if v19_gates["element_overlap_warning"]:
+        read_issues.append(
+            f"element_overlap(text={v19_gates['text_overlap_count']}, "
+            f"box={v19_gates['box_overlap_count']}, "
+            f"border={v19_gates['border_text_collision_count']}, "
+            f"pierce={v19_gates['edge_pierce_count']})"
+        )
+    if len(_v15_severe_cells) > 0:
+        read_issues.append(f"severe_text_clipping_or_crowding({len(_v15_severe_cells)} cells)")
+    if tiny_warn:
+        read_issues.append(f"unreadable_tiny_font(med={med_pt}pt, min={min_pt}pt)")
+    for ba in asset_rep["broken_assets"]:
+        read_issues.append(f"broken_image_uri:{ba['cell_id']}({ba['reason']})")
+    for a_iss in asset_rep["issues"]:
+        if a_iss.startswith(("NON_SVG_IMAGE:", "RASTER_IN_SVG:", "RASTER_STRUCTURAL_FORBIDDEN:", "FLATTENED_RASTER_DIAGRAM_FORBIDDEN:")):
+            read_issues.append(a_iss)
+    for c in cells:
+        if c.is_vertex and (c.abs_x < -0.5 or c.abs_y < -0.5 or c.abs_x + c.w > pw + 0.5 or c.abs_y + c.h > ph + 0.5):
+            read_issues.append(f"out_of_bounds:{c.cid}")
+
+    style_advisories: List[str] = []
+    style_exceptions: List[str] = []
+    if comp_norm == "auxiliary":
+        style_exceptions.append("complexity='auxiliary': decorative 3D primitives and multi-candidate overhead not required")
+    if is_topo_geom_genre:
+        style_exceptions.append(f"genre={req_genre!r}: straight oblique topology/geometry edges permitted")
+    if v19_gates.get("semantic_oblique_edge_count", 0):
+        style_exceptions.append(
+            f"edge_semantics in {{topology, geometry, projection}}: {v19_gates['semantic_oblique_edge_count']} oblique edge(s) permitted"
+        )
+    if figure_genre in ("ai_mechanism", "cognitive_composite", "talk_slide"):
+        style_exceptions.append(f"genre={reported_figure_genre!r}: up to {max_hue_sectors} semantic hue sectors allowed")
+
+    if len(hue_sector_map) > max_hue_sectors:
+        style_advisories.append(f"hue_clutter_warning({len(hue_sector_map)} > {max_hue_sectors} hue sectors)")
+    if len(vivid_fills) > 0 or len(vivid_strokes) > 0:
+        style_advisories.append("vivid_color_warning")
+    if border_spam_warn:
+        style_advisories.append(f"border_spam_warning(max_depth={max_border_nesting_depth})")
+    if whitespace_bloat_warn:
+        style_advisories.append(f"whitespace_bloat_warning(fg_coverage={canvas_fg_coverage:.2f})")
+    if box_monotony_warn:
+        style_advisories.append(f"box_monotony_warning(box_like_ratio={box_like_ratio:.2f})")
+    if cartoon_look_warn:
+        style_advisories.append(f"cartoon_look_warning(score={cartoon_score})")
+    if information_overload_warn:
+        style_advisories.append(f"information_overload_warning({', '.join(overload_reasons)})")
+    if v19_gates["crooked_or_nonuniform_edge_warning"]:
+        style_advisories.append(
+            f"crooked_or_nonuniform_edge_warning(oblique={v19_gates['oblique_edge_count']}, curves={v19_gates['nonuniform_curve_count']})"
+        )
+    if text_crowding_warn and len(_v15_severe_cells) == 0:
+        style_advisories.append("mild_text_crowding_advisory")
+    for aw in asset_rep["warnings"]:
+        style_advisories.append(aw)
+
+    sci_passed = len(sci_issues) == 0
+    read_passed = len(read_issues) == 0
+    hard_gates_passed = sci_passed and read_passed
+
     if rich_structural_idiom_count >= 3 or (isometric_or_trapezoid_count >= 2 and operator_or_skip_count >= 1):
         craft_tier = "high"
+    elif comp_norm == "auxiliary":
+        craft_tier = "concise_clean" if hard_gates_passed else "needs_cleanup"
     elif rich_structural_idiom_count >= 1:
         craft_tier = "moderate"
     else:
-        craft_tier = "flat_boxes"
+        craft_tier = "clean_2d_schematic" if hard_gates_passed else "needs_cleanup"
+
+    primitive_inventory: Dict[str, object] = {
+        "purpose": "neutral_descriptive_inventory",
+        "shape_counts": dict(counts),
+        "actor_count": total,
+        "edge_count": sum(1 for c in cells if c.is_edge and c.style.get("role") != "divider"),
+        "icon_count": icon_cells,
+        "raster_asset_count": asset_rep["raster_asset_count"],
+        "vector_asset_count": asset_rep["vector_asset_count"],
+        "isometric_or_trapezoid_count": isometric_or_trapezoid_count,
+        "operator_or_skip_count": operator_or_skip_count,
+        "rich_structural_idiom_count": rich_structural_idiom_count,
+    }
+    explanatory_readiness: Dict[str, object] = {
+        "ready": bool(hard_gates_passed and not information_overload_warn),
+        "status": "ready" if (hard_gates_passed and not information_overload_warn) else "needs_attention",
+        "complexity": comp_norm,
+        "requires_decorative_3d_primitives": False,
+        "penalized_for_minimalism": False,
+        "hard_gates_passed": hard_gates_passed,
+    }
     visual_craft_metrics: Dict[str, object] = {
         "isometric_or_trapezoid_count": isometric_or_trapezoid_count,
         "operator_or_skip_count": operator_or_skip_count,
         "box_only_monotony_risk": box_only_monotony_risk,
         "rich_structural_idiom_count": rich_structural_idiom_count,
         "craft_tier": craft_tier,
+        "penalized_for_minimalism": False,
+        "primitive_inventory": primitive_inventory,
+        "explanatory_readiness": explanatory_readiness,
     }
 
-    # v19 Gates 19 & 20: Strict Connector Geometry (Law 23) & Universal 2D Element Zero-Overlap (Law 24)
-    v19_gates = _audit_v19_edge_and_overlap_gates(pw, ph, cells, by_id)
+    layered_audit: Dict[str, object] = {
+        "scientific_correctness": {
+            "severity": "hard_fail",
+            "blocking": True,
+            "passed": sci_passed,
+            "issues": sci_issues,
+            "dangling_edges": sem_graph["dangling_edges"],
+            "reversed_edges": sem_graph["visual_reversed_edges"] + [
+                {"relation": r, "reason": "reversed_vs_expected_spec"} for r in sem_graph["reversed_relations"]
+            ],
+            "generated_empirical_assets": asset_rep["generated_empirical_assets"],
+            "missing_relations": sem_graph["missing_relations"],
+            "missing_entities": sem_graph["missing_entities"],
+        },
+        "readability_and_integrity": {
+            "severity": "hard_fail",
+            "blocking": True,
+            "passed": read_passed,
+            "issues": read_issues,
+            "element_overlap_warning": v19_gates["element_overlap_warning"],
+            "severe_crowded_count": len(_v15_severe_cells),
+            "tiny_font_warning": tiny_warn,
+            "broken_assets": asset_rep["broken_assets"],
+        },
+        "style_and_composition": {
+            "severity": "advisory",
+            "blocking": False,
+            "passed": len(style_advisories) == 0,
+            "clean": len(style_advisories) == 0,
+            "genre": reported_figure_genre,
+            "complexity": comp_norm,
+            "advisories": style_advisories,
+            "warnings": style_advisories,
+            "issues": style_advisories,
+            "exceptions_applied": style_exceptions,
+        },
+        "hard_gates_passed": hard_gates_passed,
+        "passed": hard_gates_passed,
+    }
 
     return {
         "actor_count": total,
@@ -9593,7 +11057,21 @@ def audit_academic_quality(
         "contrastive_matrix_count": contrastive_matrix_count,
         "moe_routing_fan_count": moe_routing_fan_count,
         "colorbar_count": colorbar_count,
-        "figure_genre": figure_genre,
+        "figure_genre": reported_figure_genre,
+        "genre": req_genre,
+        "complexity": comp_norm,
+        "asset_policy": eff_policy,
+        "editable_granularity": asset_rep["editable_granularity"],
+        "raster_asset_count": asset_rep["raster_asset_count"],
+        "vector_asset_count": asset_rep["vector_asset_count"],
+        "asset_warnings": asset_rep["warnings"],
+        "low_asset_dpi_assets": asset_rep["low_dpi_assets"],
+        "low_asset_dpi_warning": len(asset_rep["low_dpi_assets"]) > 0,
+        "scientific_correctness_warning": not sci_passed,
+        "primitive_inventory": primitive_inventory,
+        "explanatory_readiness": explanatory_readiness,
+        "semantic_graph": sem_graph,
+        "layered_audit": layered_audit,
         "max_allowed_hue_sectors": max_hue_sectors,
         "overloaded_code_snippets": overloaded_code_snippets,
         "pictorial_icon_count": pictorial_icon_count,
@@ -9674,6 +11152,8 @@ def audit_academic_quality(
         # v19 Gate 19 & Gate 20 metrics & warnings
         "oblique_edge_count": v19_gates["oblique_edge_count"],
         "oblique_edges": v19_gates["oblique_edges"],
+        "semantic_oblique_edge_count": v19_gates["semantic_oblique_edge_count"],
+        "semantic_oblique_edges": v19_gates["semantic_oblique_edges"],
         "nonuniform_curve_count": v19_gates["nonuniform_curve_count"],
         "nonuniform_curves": v19_gates["nonuniform_curves"],
         "crooked_or_nonuniform_edge_warning": v19_gates["crooked_or_nonuniform_edge_warning"],
@@ -9694,6 +11174,8 @@ def _audit_v19_edge_and_overlap_gates(
     ph: int,
     cells: Sequence[ParsedCell],
     by_id: Dict[str, ParsedCell],
+    *,
+    allow_genre_oblique: bool = False,
 ) -> Dict[str, object]:
     """
     v19 Gates 19 & 20 Geometric Auditor:
@@ -9761,6 +11243,8 @@ def _audit_v19_edge_and_overlap_gates(
     # ---- Gate 19: Crooked / Oblique Polyline Segments & Non-Uniform Curved Edges ----
     oblique_edges: List[Dict[str, object]] = []
     oblique_edge_ids = set()
+    semantic_oblique_edges: List[Dict[str, object]] = []
+    semantic_oblique_edge_ids = set()
     nonuniform_curves: List[Dict[str, object]] = []
     edge_samples_cache: Dict[str, List[Tuple[float, float]]] = {}
 
@@ -9768,14 +11252,21 @@ def _audit_v19_edge_and_overlap_gates(
         if not e.is_edge:
             continue
         raw_pts = compute_edge_polyline(e, by_id)
+        if len(raw_pts) < 2:
+            edge_samples_cache[e.cid] = raw_pts
+            continue
+        e_sem = _extract_edge_semantics(e)
+        oblique_exempt = (
+            e_sem in OBLIQUE_EXEMPT_EDGE_SEMANTICS
+            or (allow_genre_oblique and e_sem not in ("dataflow", "controlflow"))
+        )
         if e.style.get("curved") != "1":
             edge_samples_cache[e.cid] = raw_pts
             for k in range(len(raw_pts) - 1):
                 dx = raw_pts[k + 1][0] - raw_pts[k][0]
                 dy = raw_pts[k + 1][1] - raw_pts[k][1]
                 if abs(dx) > 2.0 and abs(dy) > 2.0:
-                    oblique_edge_ids.add(e.cid)
-                    oblique_edges.append({
+                    rec_ob = {
                         "edge_id": e.cid,
                         "source": e.source,
                         "target": e.target,
@@ -9784,7 +11275,14 @@ def _audit_v19_edge_and_overlap_gates(
                         "p1": (round(raw_pts[k + 1][0], 2), round(raw_pts[k + 1][1], 2)),
                         "dx": round(dx, 2),
                         "dy": round(dy, 2),
-                    })
+                        "edge_semantics": e_sem or "dataflow",
+                    }
+                    if oblique_exempt:
+                        semantic_oblique_edge_ids.add(e.cid)
+                        semantic_oblique_edges.append(rec_ob)
+                    else:
+                        oblique_edge_ids.add(e.cid)
+                        oblique_edges.append(rec_ob)
         else:
             arc_sag = float(e.style["arcSagitta"]) if "arcSagitta" in e.style else None
             _, samps = _build_edge_path_and_samples(
@@ -10262,6 +11760,8 @@ def _audit_v19_edge_and_overlap_gates(
     return {
         "oblique_edge_count": oblique_edge_count,
         "oblique_edges": oblique_edges,
+        "semantic_oblique_edge_count": len(semantic_oblique_edge_ids),
+        "semantic_oblique_edges": semantic_oblique_edges,
         "nonuniform_curve_count": nonuniform_curve_count,
         "nonuniform_curves": nonuniform_curves,
         "crooked_or_nonuniform_edge_warning": crooked_or_nonuniform_edge_warning,
@@ -10433,31 +11933,37 @@ def _orthogonalize_point_chain(
 
 
 def compute_edge_polyline(edge: ParsedCell, by_id: Dict[str, ParsedCell]) -> List[Tuple[float, float]]:
-    ox, oy = (by_id[edge.parent].abs_x, by_id[edge.parent].abs_y) if edge.parent not in ("", "0", "1") else (0.0, 0.0)
-    if edge.source is not None:
+    ox, oy = (
+        (by_id[edge.parent].abs_x, by_id[edge.parent].abs_y)
+        if edge.parent not in ("", "0", "1") and edge.parent in by_id
+        else (0.0, 0.0)
+    )
+    if edge.source is not None and edge.source in by_id and by_id[edge.source].is_vertex:
         s = by_id[edge.source]
         ex, ey = float(edge.style.get("exitX", "0.5")), float(edge.style.get("exitY", "0.5"))
         p0 = _shape_anchor(s, ex, ey)
-    else:
-        assert edge.src_pt is not None, f"Free edge {edge.cid} missing sourcePoint"
+    elif edge.src_pt is not None:
         ex, ey = 0.5, 0.5
         p0 = (ox + edge.src_pt[0], oy + edge.src_pt[1])
+    else:
+        return []
 
-    if edge.target is not None:
+    if edge.target is not None and edge.target in by_id and by_id[edge.target].is_vertex:
         t = by_id[edge.target]
         nx, ny = float(edge.style.get("entryX", "0.5")), float(edge.style.get("entryY", "0.5"))
         p1 = _shape_anchor(t, nx, ny)
-    else:
-        assert edge.tgt_pt is not None, f"Free edge {edge.cid} missing targetPoint"
+    elif edge.tgt_pt is not None:
         nx, ny = 0.5, 0.5
         p1 = (ox + edge.tgt_pt[0], oy + edge.tgt_pt[1])
+    else:
+        return [p0]
 
     pts = [p0] + [(ox + wx, oy + wy) for wx, wy in edge.waypoints] + [p1]
     if edge.style.get("edgeStyle") == "orthogonalEdgeStyle" and edge.style.get("curved") != "1":
-        ex_dir = _port_axis_dir(ex, ey, p0, p1) if edge.source is not None else (
+        ex_dir = _port_axis_dir(ex, ey, p0, p1) if (edge.source is not None and edge.source in by_id) else (
             "h" if abs(p1[0] - p0[0]) >= abs(p1[1] - p0[1]) else "v"
         )
-        en_dir = _port_axis_dir(nx, ny, p1, p0) if edge.target is not None else ex_dir
+        en_dir = _port_axis_dir(nx, ny, p1, p0) if (edge.target is not None and edge.target in by_id) else ex_dir
         pts = _orthogonalize_point_chain(pts, exit_dir=ex_dir, entry_dir=en_dir)
     return pts
 
@@ -10490,13 +11996,23 @@ def _seg_intersects_box(
     return t0 < t1 - 1e-6
 
 
-def validate_drawio(path: Path) -> List[str]:
-    """Validate XML, SVG icons (no raster/pattern/filter), OOB, sibling overlaps, and edge crossings."""
+def validate_drawio(
+    path: Union[Path, str],
+    *,
+    asset_policy: str = _DEFAULT_ASSET_POLICY,
+    strict_pure_vector: Optional[bool] = None,
+    strict_dpi: bool = False,
+    return_report: bool = False,
+) -> Union[List[str], Dict[str, Any]]:
+    """Validate XML, asset policy (`hybrid_publication` | `vector_only`), OOB, overlaps, and edge crossings."""
+    eff_policy = _resolve_xml_asset_policy(path, asset_policy, strict_pure_vector)
     pw, ph, cells, by_id = parse_drawio(path)
     issues: List[str] = []
 
     for c in cells:
         if c.is_edge:
+            if c.dangling_reason:
+                issues.append(f"DANGLING_EDGE: {c.cid} ({c.dangling_reason})")
             for side in ("start", "end"):
                 try:
                     _edge_marker_spec(c, side)
@@ -10509,23 +12025,9 @@ def validate_drawio(path: Path) -> List[str]:
             issues.append(f"OOB: {c.cid} ({c.abs_x:.1f},{c.abs_y:.1f},{c.w:.1f},{c.h:.1f}) > ({pw},{ph})")
         if c.style.get("shadow") == "1":
             issues.append(f"SHADOW_FORBIDDEN: {c.cid} has shadow=1")
-        if c.style.get("shape") == "image":
-            uri = c.style.get("image", "")
-            if not (uri.startswith("data:image/svg+xml,") or uri.startswith("data:image/svg+xml;base64,")):
-                issues.append(f"NON_SVG_IMAGE: {c.cid} uses non-SVG image URI")
-            else:
-                b64 = uri.split(",", 1)[1]
-                try:
-                    raw = base64.b64decode(b64).decode("utf-8")
-                    ET.fromstring(raw)
-                    if "<image" in raw:
-                        issues.append(f"RASTER_IN_SVG: {c.cid} embeds raster <image>")
-                    if "<pattern" in raw:
-                        issues.append(f"PATTERN_IN_SVG: {c.cid} uses <pattern> (use <clipPath>+<line> for 0-raster PDF)")
-                    if "<filter" in raw:
-                        issues.append(f"FILTER_IN_SVG: {c.cid} uses <filter> (avoid rasterization)")
-                except Exception as exc:
-                    issues.append(f"INVALID_SVG_ICON: {c.cid} failed decode/parse ({exc})")
+
+    asset_rep = _inspect_drawio_assets_and_policy(pw, ph, cells, eff_policy, strict_dpi=strict_dpi)
+    issues.extend(asset_rep["issues"])
 
     # Sibling overlap check (grouped by parent; skips decor/badge/zone/subcaption/overlay/text)
     by_parent: Dict[str, List[ParsedCell]] = {}
@@ -10581,6 +12083,18 @@ def validate_drawio(path: Path) -> List[str]:
                     issues.append(f"EDGE_CROSSES_SHAPE: edge {e.cid} seg {k} crosses {b.cid}")
                     break
 
+    if return_report:
+        return {
+            "ok": len(issues) == 0,
+            "issues": issues,
+            "warnings": asset_rep["warnings"],
+            "asset_policy": eff_policy,
+            "editable_granularity": asset_rep["editable_granularity"],
+            "raster_asset_count": asset_rep["raster_asset_count"],
+            "vector_asset_count": asset_rep["vector_asset_count"],
+            "low_dpi_assets": asset_rep["low_dpi_assets"],
+            "assets": asset_rep["assets"],
+        }
     return issues
 
 
@@ -10939,7 +12453,26 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
             return ""
         sh = c.style.get("shape", "")
         if sh == "image" and "image" in c.style:
-            return _inline_svg_data_uri(c.style["image"], c.abs_x, c.abs_y, c.w, c.h, c.cid)
+            uri_img = c.style["image"].strip()
+            if uri_img.startswith("data:image/svg+xml"):
+                return _inline_svg_data_uri(uri_img, c.abs_x, c.abs_y, c.w, c.h, c.cid)
+            if uri_img.startswith("data:image/") and "," in uri_img:
+                hdr_i, pay_i = uri_img.split(",", 1)
+                norm_uri = uri_img if ";base64" in hdr_i.lower() else f"{hdr_i};base64,{pay_i}"
+            else:
+                norm_uri = _xml_escape_text(uri_img)
+            par = "xMidYMid meet" if c.style.get("imageAspect", "1") != "0" else "none"
+            a_role = (c.attrib.get("asset_role") or c.style.get("assetRole") or c.style.get("role", "")).strip()
+            a_prov = (c.attrib.get("asset_provenance") or c.style.get("assetProvenance", "")).strip()
+            meta_attrs = ""
+            if a_role:
+                meta_attrs += f' data-role="{_xml_escape_text(a_role)}"'
+            if a_prov:
+                meta_attrs += f' data-provenance="{_xml_escape_text(a_prov)}"'
+            return (
+                f'<image id="img_{c.cid}" x="{c.abs_x:g}" y="{c.abs_y:g}" '
+                f'width="{c.w:g}" height="{c.h:g}" preserveAspectRatio="{par}"{meta_attrs} href="{norm_uri}"/>'
+            )
         if sh == "curlyBracket":
             bdir = c.style.get("braceDir", "down")
             stroke = c.style.get("strokeColor", PALETTE["stroke"])
@@ -11511,10 +13044,12 @@ def build_master_svg(drawio_path: Path) -> Tuple[int, int, Tuple[int, int, int, 
         start_spec = _edge_marker_spec(c, "start")
         end_m = f' marker-end="url(#{marker_ids[end_spec]})"' if end_spec is not None else ""
         start_m = f' marker-start="url(#{marker_ids[start_spec]})"' if start_spec is not None else ""
+        e_sem_svg = _extract_edge_semantics(c)
+        sem_attr = f' data-edge-semantics="{_xml_escape_text(e_sem_svg)}"' if e_sem_svg else ""
         svg_parts = [
             f'<path d="{path_d}" fill="none" stroke="{col}" '
             f'stroke-width="{sw:.2f}" stroke-linecap="round" stroke-linejoin="round"'
-            f'{dash_attr}{start_m}{end_m}/>'
+            f'{dash_attr}{start_m}{end_m}{sem_attr}/>'
         ]
         if c.value:
             lpos = float(c.style.get("labelPos", "0.5"))
@@ -11625,24 +13160,47 @@ def export_drawio(
     png_path: Optional[Path] = None,
     pdf_path: Optional[Path] = None,
     tight_crop_pdf: bool = True,
-    verify_pdf_pure_vector: bool = True,
+    verify_pdf_pure_vector: Optional[bool] = None,
     strict_quality: bool = False,
     figure_genre: str = "systems_arch",
+    *,
+    asset_policy: str = _DEFAULT_ASSET_POLICY,
+    strict_pure_vector: Optional[bool] = None,
+    complexity: str = "flagship",
+    genre: Optional[str] = None,
 ) -> Dict[str, object]:
     """Export through toolkit SVG; report heuristic warnings, not publication-quality approval.
 
     With strict_quality, any triggered *_warning blocks export before browser discovery
     or output writes. Density auditing and human visual review are separate steps.
     """
-    issues = validate_drawio(drawio_path)
+    drawio_path = Path(drawio_path)
+    eff_strict_vec = True if (strict_pure_vector is True or verify_pdf_pure_vector is True) else strict_pure_vector
+    eff_policy = _resolve_xml_asset_policy(drawio_path, asset_policy, eff_strict_vec)
+
+    val_rep = validate_drawio(drawio_path, asset_policy=eff_policy, return_report=True)
+    assert isinstance(val_rep, dict)
+    issues = val_rep["issues"]
     if issues:
         raise AssertionError(f"{drawio_path.name} failed validation:\n  - " + "\n  - ".join(issues))
 
-    quality = (
-        audit_academic_quality(drawio_path)
-        if figure_genre == "systems_arch"
-        else audit_academic_quality(drawio_path, figure_genre=figure_genre)
-    )
+    if (
+        figure_genre == "systems_arch"
+        and genre is None
+        and complexity == "flagship"
+        and eff_policy == "hybrid_publication"
+    ):
+        quality = audit_academic_quality(drawio_path)
+    else:
+        aq_kwargs: Dict[str, Any] = {"figure_genre": figure_genre}
+        if genre is not None:
+            aq_kwargs["genre"] = genre
+        if complexity != "flagship":
+            aq_kwargs["complexity"] = complexity
+        if eff_policy != "hybrid_publication":
+            aq_kwargs["asset_policy"] = eff_policy
+        quality = audit_academic_quality(drawio_path, **aq_kwargs)
+
     quality_warnings = sorted(k for k, value in quality.items() if k.endswith("_warning") and value)
     if strict_quality and quality_warnings:
         raise ValueError(
@@ -11654,6 +13212,10 @@ def export_drawio(
         "width": pw,
         "height": ph,
         "crop": (vx, vy, cw, ch),
+        "asset_policy": eff_policy,
+        "editable_granularity": val_rep["editable_granularity"],
+        "raster_asset_count": val_rep["raster_asset_count"],
+        "asset_warnings": val_rep["warnings"],
         "academic_quality": quality,
         "quality_warnings": quality_warnings,
         "quality_status": "warnings_require_review" if quality_warnings else "no_heuristic_warnings",
@@ -11728,7 +13290,7 @@ def export_drawio(
         assert raw.startswith(b"%PDF-"), f"{pdf_path.name}: invalid PDF header"
         info["pdf_bytes"] = len(raw)
 
-        if verify_pdf_pure_vector:
+        if verify_pdf_pure_vector is not False:
             import fitz
             doc = fitz.open(str(pdf_path))
             try:
@@ -11736,13 +13298,23 @@ def export_drawio(
                 pg = doc[0]
                 n_img = len(pg.get_images())
                 raw_img = len(re.findall(rb"/Subtype\s*/Image\b", raw))
-                assert n_img == 0 and raw_img == 0, (
-                    f"{pdf_path.name}: raster image detected (fitz={n_img}, raw /Image={raw_img})!"
-                )
+                n_drawings = len(pg.get_drawings())
+                n_fonts = len(pg.get_fonts())
+                if eff_policy == "vector_only":
+                    assert n_img == 0 and raw_img == 0, (
+                        f"{pdf_path.name}: raster image detected under asset_policy='vector_only' "
+                        f"(fitz={n_img}, raw /Image={raw_img})!"
+                    )
+                else:
+                    if val_rep["raster_asset_count"] > 0 or n_img > 0 or raw_img > 0:
+                        info["editable_granularity"] = "object_level_hybrid"
+                    else:
+                        info["editable_granularity"] = "full_vector_paths"
                 info["pdf_rect_pt"] = (round(pg.rect.width, 1), round(pg.rect.height, 1))
-                info["pdf_drawings"] = len(pg.get_drawings())
-                info["pdf_fonts"] = len(pg.get_fonts())
-                info["pdf_images"] = 0
+                info["pdf_drawings"] = n_drawings
+                info["pdf_fonts"] = n_fonts
+                info["pdf_images"] = n_img
+                info["raw_image_xobjects"] = raw_img
             finally:
                 doc.close()
 
@@ -11995,7 +13567,15 @@ def main() -> int:
     )
     ap.add_argument(
         "--figure-genre", type=str, default="systems_arch", choices=VALID_FIGURE_GENRES,
-        help="Genre profile for 18-Gate auditor ('systems_arch' strict <=2-hue default; 'ai_mechanism'/'cognitive_composite'/'talk_slide' allow <=4 verified semantic hues).",
+        help="Genre profile for v20 auditor ('systems_arch'/'systems' <=2-hue default; 'ai_mechanism'/'cognitive_composite'/'talk_slide'/'topology'/'geometry' genre-calibrated).",
+    )
+    ap.add_argument(
+        "--asset-policy", type=str, default="hybrid_publication", choices=VALID_ASSET_POLICIES,
+        help="Asset embedding policy ('hybrid_publication' allows controlled raster empirical/symbolic assets with vector text/edges; 'vector_only' enforces 0 raster).",
+    )
+    ap.add_argument(
+        "--complexity", type=str, default="flagship", choices=VALID_COMPLEXITIES,
+        help="Diagram complexity tier ('flagship' | 'standard' | 'auxiliary' concise fast-path).",
     )
     ap.add_argument("--theme", type=str, default=None, help=f"Select whole-paper color theme ({', '.join(THEME_NAMES)}).")
     ap.add_argument("--list-themes", action="store_true", help="Print all 6 curated whole-paper color themes & 12 color families.")
@@ -12047,6 +13627,10 @@ def main() -> int:
         }
         if args.figure_genre != "systems_arch":
             exp_kwargs["figure_genre"] = args.figure_genre
+        if args.asset_policy != "hybrid_publication":
+            exp_kwargs["asset_policy"] = args.asset_policy
+        if args.complexity != "flagship":
+            exp_kwargs["complexity"] = args.complexity
         res = export_drawio(args.validate_and_export, **exp_kwargs)  # type: ignore[arg-type]
         _print_export_report(args.validate_and_export.name, res, args.png is not None or args.pdf is not None)
         return 0

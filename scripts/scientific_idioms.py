@@ -1,30 +1,16 @@
 #!/usr/bin/env python3
 """
-scientific_idioms.py (v18) — Nature / Science / NeurIPS Oral Pure-Vector Scientific
-Visualization Idiom Engine for `academic-drawio-figures`.
+scientific_idioms.py (v20) — Nature / Science / NeurIPS Oral Scientific
+Visualization Idiom Engine for `academic-drawio-figures` (Real-Data Isolated).
 
-Every single function produces 100% pure-vector Matplotlib graphics (`0` raster
-`/Image` XObjects in PDF and `0` `<image>` tags in SVG) calibrated directly against
-landmark Nature / NeurIPS Oral / ICML / PLOS / Distill publications:
-  - NeuroCogMap (arXiv:2607.00397, Figs. 1, 3, 5):
-      * `plot_3d_inflated_cortex`           — 3D Blinn-Phong sulcal-shaded inflated human cortex
-      * `plot_circular_chord_connectome`    — Circuit-level circular Bezier chord connectome
-      * `plot_alluvial_sankey_flow`         — Multi-stage cubic-Bezier alluvial/Sankey ribbons
-      * `plot_layer_parcel_bubble_matrix`   — Layer x Parcel proportional-area bubble matrix + arcs
-      * `plot_radial_polar_grouped_bars`    — Polar grouped benchmark bars + center inset average
-      * `plot_ci_forest_shift`              — Shaded half-plane 95% CI forest shift plot
-      * `plot_mirrored_correspondence_bars` — Mirrored paired top-10/bottom-10 + stacked judge bars
-      * `plot_split_lower_triangle_rsa_pair`— Paired Human <-> Model lower-triangle RSA matrices
-      * `plot_correspondence_card_grid`     — Nature paired human-LLM correspondence case cards
-      * `plot_isometric_layer_stack`        — 3D tilted isometric LLM layer planes
-      * `plot_isometric_hierarchy_pyramid`  — 4-tier tilted isometric cognitive hierarchy pyramid
-  - NeurIPS 2025 Oral MoE (arXiv:2505.22323, Fig. 1):
-      * `plot_venn_specialization_contrast` — Conceptual Venn overlap -> repulsion contrast
-      * `plot_dense_3arm_tsne`              — High-density 2,500+ pt 3-expert t-SNE arm separation
-      * `plot_moe_routing_dynamics`         — 64-expert token balance + variance spectrum + training
-  - Rougier (PLOS Comp Biol 2014, Fig. 3) & Grad-CAM (ICCV 2017, Fig. 1):
-      * `plot_rougier_paper_vs_talk_dynamical` — 220-trajectory Paper vs 7-exemplar Talk + inset
-      * `plot_gradcam_attribution_grid`        — Fixed-input Cat x Dog controlled attribution grid
+P0 SCIENTIFIC INTEGRITY CONTRACT:
+  - Production plotters NEVER synthesize fake point clouds, curves, trajectories,
+    `"Our Train"` / `"W/O Train"` logs, or analytic Gaussian Grad-CAM blobs.
+  - Every empirical plotter requires real observed/logged experimental data and
+    raises `ValueError` if required data is `None`/empty or tagged
+    `provenance="generated"`.
+  - Illustrative synthetic showcase data builders live exclusively in
+    `examples/demo_scientific_idioms.py` with explicit `provenance="synthetic_demo"`.
 """
 
 from __future__ import annotations
@@ -98,7 +84,48 @@ def _catmull_rom(pts: Sequence[Tuple[float, float]], closed: bool = False, n_seg
     return np.vstack(out)
 
 
+_FORBIDDEN_EMPIRICAL_PROVENANCE = frozenset({
+    "generated",
+    "ai_generated",
+    "llm_generated",
+    "fabricated",
+    "hallucinated",
+})
+
+
+def _validate_empirical_provenance(
+    fn_name: str,
+    provenance: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
+    payload: Optional[Mapping[str, Any]] = None,
+) -> str:
+    """Reject AI-generated / fabricated provenance on empirical scientific plotters."""
+    candidates: List[str] = []
+    if provenance is not None:
+        candidates.append(str(provenance))
+    if isinstance(data_meta, Mapping) and data_meta.get("provenance") is not None:
+        candidates.append(str(data_meta["provenance"]))
+    if isinstance(payload, Mapping):
+        if payload.get("provenance") is not None:
+            candidates.append(str(payload["provenance"]))
+        nested = payload.get("data_meta") or payload.get("meta")
+        if isinstance(nested, Mapping) and nested.get("provenance") is not None:
+            candidates.append(str(nested["provenance"]))
+    for cand in candidates:
+        cl = cand.strip().lower()
+        if cl in _FORBIDDEN_EMPIRICAL_PROVENANCE:
+            raise ValueError(
+                f"{fn_name}: empirical plots strictly reject provenance={cand!r}. "
+                "Provide real observed/logged experimental data (or explicit "
+                "'synthetic_demo' in standalone layout demo scripts)."
+            )
+    resolved = candidates[-1].strip() if candidates else "observed"
+    return resolved or "observed"
+
+
 def _resolve_cmap(cmap: Any) -> mcolors.Colormap:
+    if isinstance(cmap, Mapping):
+        cmap = cmap.get("cmap_obj") or cmap.get("name") or cmap.get("cmap") or "batlow"
     if isinstance(cmap, mcolors.Colormap):
         return cmap
     if isinstance(cmap, str):
@@ -373,15 +400,34 @@ def plot_3d_inflated_cortex(
     sulcal_strength: float = 0.21,
     field_fn: Optional[Callable[[np.ndarray, np.ndarray], np.ndarray]] = None,
     callout_labels: Optional[Sequence[Tuple[str, Tuple[float, float], Tuple[float, float]]]] = None,
-    seed: int = 42,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Nature-Neuroscience-grade 3D analytic-Phong sulcal-shaded inflated human cortical
     hemisphere rendered as a 100% pure-vector triangulated `PolyCollection` (`0` rasters!).
 
-    Matches the luminous sculpted FreeSurfer `fsaverage` aesthetic of NeuroCogMap Fig. 5a
-    with zero triangular faceting while remaining infinitely sharp vector geometry in PDF/SVG.
+    Requires real `region_scores` or an explicit `field_fn` (raises `ValueError` if both
+    are missing/empty or if `provenance="generated"`).
     """
+    resolved_prov = _validate_empirical_provenance(
+        "plot_3d_inflated_cortex", provenance=provenance, data_meta=data_meta
+    )
+    norm_scores: Dict[str, float] = {}
+    if region_scores:
+        for k, val in region_scores.items():
+            if k in ("provenance", "is_demo", "demo_notice", "data_meta", "meta"):
+                continue
+            if val is not None and np.isfinite(float(val)):
+                norm_scores[re.sub(r"[\s\-/]+", "_", str(k).strip().lower())] = float(val)
+    if field_fn is None and not norm_scores:
+        raise ValueError(
+            "plot_3d_inflated_cortex requires non-empty `region_scores` or `field_fn`; "
+            "refusing to synthesize default cortical activation scores."
+        )
+
     bp = _cortex_anatomical_blueprint(view)
     mirror = str(hemisphere or "LH").strip().upper().startswith("R")
     outer = bp["outer"].copy()
@@ -462,19 +508,14 @@ def plot_3d_inflated_cortex(
     shade = (0.68 + 0.26 * diff1 + 0.12 * diff2) * rim_shade * (1.0 - sulcal_strength * np.clip(tri_ao, 0.0, 1.0))
 
     # 4. Compute smooth continuous cortical scalar field on triangle centroids
-    norm_scores: Dict[str, float] = {}
-    if region_scores:
-        for k, val in region_scores.items():
-            if val is not None and np.isfinite(float(val)):
-                norm_scores[re.sub(r"[\s\-/]+", "_", str(k).strip().lower())] = float(val)
-
     if field_fn is not None:
         scalar = np.asarray(field_fn(cx, cy), dtype=float)
+        if scalar.shape != cx.shape or not np.all(np.isfinite(scalar)):
+            raise ValueError("field_fn(cx, cy) must return a finite 1D array matching triangle centroids.")
     else:
         anchor_vals: List[Tuple[float, float, float, float]] = []
-        default_vals = [0.42, 0.31, 0.18, 0.14, 0.36, 0.46, 0.08]
-        for idx, (aid, (ax0, ay0), rad, aliases) in enumerate(anchors):
-            matched = None
+        for aid, (ax0, ay0), rad, aliases in anchors:
+            matched: Optional[float] = None
             aid_l = aid.lower()
             if aid_l in norm_scores:
                 matched = norm_scores[aid_l]
@@ -488,7 +529,7 @@ def plot_3d_inflated_cortex(
                         if aid_l in nk or any(len(al) >= 4 and al in nk for al in aliases):
                             matched = nv
                             break
-            val = matched if matched is not None else default_vals[idx % len(default_vals)]
+            val = matched if matched is not None else 0.0
             anchor_vals.append((ax0, ay0, rad, float(val)))
 
         num = np.zeros_like(cx)
@@ -498,12 +539,6 @@ def plot_3d_inflated_cortex(
             num += w * val
             den += w
         scalar = num / den
-        rng_mod = (
-            0.060 * np.sin(14.5 * cx + 8.0 * cy) * np.cos(10.5 * cy - 4.0 * cx)
-            + 0.038 * np.cos(21.0 * cx - 15.0 * cy + 0.7)
-        )
-        span = max(0.25, float(np.ptp([v[3] for v in anchor_vals])) if len(anchor_vals) > 1 else 0.5)
-        scalar = scalar + rng_mod * span
 
     cmap_obj = _resolve_cmap(cmap)
     lo_v = float(vmin) if vmin is not None else float(np.percentile(scalar, 2))
@@ -601,6 +636,8 @@ def plot_3d_inflated_cortex(
         "n_triangles": int(len(simplices)),
         "vmin": lo_v,
         "vmax": hi_v,
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
     }
 
 
@@ -620,12 +657,18 @@ def plot_circular_chord_connectome(
     node_radius: float = 0.052,
     font_size: float = 5.5,
     title_fontsize: float = 7.2,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 3b Circuit-Level Hallucination / Functional Connectome.
-    Goldilocks visual weight: substantial ring radius (`0.76`), confident Bezier
-    chord strokes (`0.95..2.75 pt`), and crisp compact radial framing.
+    Requires explicit `nodes` and `edges`.
     """
+    _validate_empirical_provenance(
+        "plot_circular_chord_connectome", provenance=provenance, data_meta=data_meta
+    )
+    if nodes is None or len(nodes) == 0 or edges is None or len(edges) == 0:
+        raise ValueError("plot_circular_chord_connectome requires non-empty `nodes` and `edges`.")
     n = len(nodes)
     angles = np.linspace(np.pi / 2.0, np.pi / 2.0 - 2.0 * np.pi, n, endpoint=False)
     nx = ring_radius * np.cos(angles)
@@ -709,6 +752,8 @@ def plot_alluvial_sankey_flow(
     node_gap: float = 0.012,
     ribbon_alpha: float = 0.50,
     font_size: float = 5.6,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 1d Internal Structure Multi-Stage Alluvial Ribbon Flow.
@@ -716,6 +761,11 @@ def plot_alluvial_sankey_flow(
     - `stage_nodes[s]` is a list of `(label, weight, hex_color)` ordered bottom-to-top.
     - `stage_flows[s]` connects `stage_nodes[s][i] -> stage_nodes[s+1][j]` with `(i, j, flow_val, optional_hex)`.
     """
+    _validate_empirical_provenance(
+        "plot_alluvial_sankey_flow", provenance=provenance, data_meta=data_meta
+    )
+    if stage_nodes is None or len(stage_nodes) < 2 or stage_flows is None or len(stage_flows) != len(stage_nodes) - 1:
+        raise ValueError("plot_alluvial_sankey_flow requires >=2 stages in `stage_nodes` and `len(stage_flows) == len(stage_nodes) - 1`.")
     n_stages = len(stage_nodes)
     xs = list(stage_x) if stage_x is not None else list(np.linspace(0.06, 0.84, n_stages))
 
@@ -833,11 +883,21 @@ def plot_layer_parcel_bubble_matrix(
     title_left: str = "Structural Connectome",
     title_right: str = "Extract Parcels from LLM Layers",
     font_size: float = 5.4,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 1d Left Half: Left semicircular activation/inhibition arc connectome
     paired flush against a sparse Layer x Parcel proportional-area bubble matrix!
     """
+    _validate_empirical_provenance(
+        "plot_layer_parcel_bubble_matrix", provenance=provenance, data_meta=data_meta
+    )
+    if counts is None:
+        raise ValueError("plot_layer_parcel_bubble_matrix requires a 2D `counts` array.")
+    counts = np.asarray(counts, dtype=float)
+    if counts.ndim != 2 or counts.size == 0 or not row_colors:
+        raise ValueError("plot_layer_parcel_bubble_matrix requires a non-empty 2D `counts` matrix and `row_colors`.")
     n_parcels, n_layers = counts.shape
     ys = np.linspace(0.86, 0.12, n_parcels)
 
@@ -913,11 +973,18 @@ def plot_radial_polar_grouped_bars(
     title: str = "",
     r_inner: float = 0.62,
     font_size: float = 5.4,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 3f Polar Grouped AUROC Chart with Nested Center `Overall Average`
     Bar Inset cleanly separated inside a generous white center donut!
     """
+    _validate_empirical_provenance(
+        "plot_radial_polar_grouped_bars", provenance=provenance, data_meta=data_meta
+    )
+    if not benchmarks or not scores_by_method or not method_colors:
+        raise ValueError("plot_radial_polar_grouped_bars requires non-empty `benchmarks`, `scores_by_method`, and `method_colors`.")
     ax_p = fig.add_axes(list(rect), projection="polar")
     ax_p.set_theta_zero_location("N")
     ax_p.set_theta_direction(-1)
@@ -1040,11 +1107,20 @@ def plot_ci_forest_shift(
     ylabel: str = "Activation diff.\n(Truthful − Halluc.)",
     legend_labels: Tuple[str, str] = ("Truthful > Halluc.", "Halluc. > Truthful"),
     font_size: float = 5.4,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """NeuroCogMap Fig. 3c–d shaded positive/negative half-plane 95% CI forest plot."""
+    _validate_empirical_provenance(
+        "plot_ci_forest_shift", provenance=provenance, data_meta=data_meta
+    )
+    if not labels or means is None or ci_half is None:
+        raise ValueError("plot_ci_forest_shift requires non-empty `labels`, `means`, and `ci_half`.")
     x = np.arange(len(labels))
     m = np.asarray(means, dtype=float)
     e = np.asarray(ci_half, dtype=float)
+    if len(m) != len(labels) or len(e) != len(labels):
+        raise ValueError("plot_ci_forest_shift: `labels`, `means`, and `ci_half` must have equal length.")
     ymin = min(-10.0, float(np.min(m - e)) * 1.28)
     ymax = max(10.0, float(np.max(m + e)) * 1.32)
 
@@ -1096,23 +1172,64 @@ def plot_ci_forest_shift(
 
 def plot_mirrored_correspondence_bars(
     ax,
-    groups: Sequence[str],
-    top10_vals: Sequence[float],
-    bot10_vals: Sequence[float],
-    judge_scores: Sequence[float],
-    partial_frac: Sequence[float],
+    groups: Optional[Any] = None,
+    top10_vals: Optional[Sequence[float]] = None,
+    bot10_vals: Optional[Sequence[float]] = None,
+    judge_scores: Optional[Sequence[float]] = None,
+    partial_frac: Optional[Sequence[float]] = None,
     *,
+    paired_parcels: Optional[Sequence[Sequence[Tuple[float, float]]]] = None,
     sig_stars: Optional[Sequence[str]] = None,
     font_size: float = 5.2,
-    seed: int = 7,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 5c Mirrored Up-Down Chart:
-      - Upper half (+y): Top-10 (teal) vs Bottom-10 (ochre) Semantic Similarity + paired parcel lines + stars
+      - Upper half (+y): Top-10 (teal) vs Bottom-10 (ochre) Semantic Similarity + optional explicit paired parcel lines + stars
       - Lower half (-y): Inverted Mean LLM Judge Score stacked into Partial-match % vs None-match %
+
+    Weissgerber honesty rule: NEVER fabricates synthetic paired parcel trajectories when
+    `paired_parcels` is omitted; draws paired trajectories only when real paired data is passed.
     """
-    rng = np.random.default_rng(seed)
+    payload: Optional[Mapping[str, Any]] = groups if isinstance(groups, Mapping) else None
+    if payload is not None:
+        groups = payload.get("groups")
+        top10_vals = top10_vals if top10_vals is not None else payload.get("top10_vals")
+        bot10_vals = bot10_vals if bot10_vals is not None else payload.get("bot10_vals")
+        judge_scores = judge_scores if judge_scores is not None else payload.get("judge_scores")
+        partial_frac = partial_frac if partial_frac is not None else payload.get("partial_frac")
+        paired_parcels = paired_parcels if paired_parcels is not None else payload.get("paired_parcels")
+        sig_stars = sig_stars if sig_stars is not None else payload.get("sig_stars")
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
+
+    resolved_prov = _validate_empirical_provenance(
+        "plot_mirrored_correspondence_bars",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
+    )
+    if (
+        groups is None
+        or len(groups) == 0
+        or top10_vals is None
+        or bot10_vals is None
+        or judge_scores is None
+        or partial_frac is None
+    ):
+        raise ValueError(
+            "plot_mirrored_correspondence_bars requires non-empty `groups`, `top10_vals`, "
+            "`bot10_vals`, `judge_scores`, and `partial_frac`."
+        )
     n = len(groups)
+    if any(len(seq) != n for seq in (top10_vals, bot10_vals, judge_scores, partial_frac)):
+        raise ValueError("plot_mirrored_correspondence_bars: all input value sequences must match `len(groups)`.")
+    if paired_parcels is not None and len(paired_parcels) != n:
+        raise ValueError("plot_mirrored_correspondence_bars: `paired_parcels` length must equal `len(groups)`.")
+
     x = np.arange(n, dtype=float)
     bw = 0.33
     c_top = "#6A9E9F"
@@ -1129,12 +1246,11 @@ def plot_mirrored_correspondence_bars(
                label="Top-10" if i == 0 else None)
         ax.bar(x[i] + 0.5 * bw, b_v, width=bw, color=c_bot, edgecolor="#1F2937", lw=0.55, zorder=3,
                label="Bottom-10" if i == 0 else None)
-        # Subtle paired parcel trajectories behind/above bar tops
-        for _ in range(7):
-            p1 = t_v + rng.normal(0.0, 0.032)
-            p2 = b_v + rng.normal(0.0, 0.032)
-            ax.plot([x[i] - 0.5 * bw, x[i] + 0.5 * bw], [p1, p2],
-                    color="#94A3B8", lw=0.40, alpha=0.45, zorder=2)
+        # Only plot paired parcel trajectories when explicit paired observations are provided
+        if paired_parcels is not None:
+            for p1, p2 in paired_parcels[i]:
+                ax.plot([x[i] - 0.5 * bw, x[i] + 0.5 * bw], [float(p1), float(p2)],
+                        color="#94A3B8", lw=0.40, alpha=0.45, zorder=2)
         if sig_stars and sig_stars[i]:
             y_br = max(t_v, b_v) + 0.048
             ax.plot([x[i] - 0.5 * bw, x[i] - 0.5 * bw, x[i] + 0.5 * bw, x[i] + 0.5 * bw],
@@ -1184,7 +1300,12 @@ def plot_mirrored_correspondence_bars(
     ax.spines["bottom"].set_visible(False)
     ax.spines["left"].set_linewidth(0.70)
     ax.grid(False)
-    return {"n_groups": n}
+    return {
+        "n_groups": n,
+        "has_paired_parcels": paired_parcels is not None,
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
+    }
 
 
 # ==============================================================================
@@ -1205,11 +1326,18 @@ def plot_split_lower_triangle_rsa_pair(
     vmin: float = -0.15,
     vmax: float = 1.0,
     font_size: float = 5.1,
+    provenance: str = "observed",
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     NeuroCogMap Fig. 5e Paired Human (top) <-> NeuroCogMap (bottom) lower-triangle
     RSA matrices with hierarchical anatomical left brackets and vertical `↕ r, P` arrows!
     """
+    _validate_empirical_provenance(
+        "plot_split_lower_triangle_rsa_pair", provenance=provenance, data_meta=data_meta
+    )
+    if not network_titles or not human_mats or not model_mats or len(human_mats) != len(model_mats):
+        raise ValueError("plot_split_lower_triangle_rsa_pair requires matching non-empty `human_mats` and `model_mats`.")
     cmap_obj = _resolve_cmap(cmap)
     for idx, (ax_t, ax_b, net_name, hm, mm, rv, pv) in enumerate(
         zip(axes_top, axes_bot, network_titles, human_mats, model_mats, r_vals, p_vals)
@@ -1438,89 +1566,218 @@ def plot_venn_specialization_contrast(ax, *, font_size: float = 5.6) -> Dict[str
 
 def plot_dense_3arm_tsne(
     ax,
+    coords: Optional[Any] = None,
+    labels: Optional[Sequence[Any]] = None,
     *,
-    n_per_expert: int = 800,
-    seed: int = 2025,
+    baseline_coords: Optional[Any] = None,
+    baseline_labels: Optional[Sequence[Any]] = None,
+    palette: Optional[Any] = None,
+    overlap_ellipse: Optional[Mapping[str, Any]] = None,
+    overlap_annotation: Optional[str] = None,
+    transition_arrow: Optional[Tuple[Tuple[float, float], Tuple[float, float]]] = None,
+    transition_annotation: Optional[str] = None,
+    transition_text_xy: Tuple[float, float] = (-0.55, -0.15),
+    point_size: float = 1.9,
+    point_alpha: float = 0.62,
+    baseline_alpha: float = 0.52,
+    xlabel: str = "t-SNE Dimension 1",
+    ylabel: str = "t-SNE Dimension 2",
+    xlim: Optional[Tuple[float, float]] = None,
+    ylim: Optional[Tuple[float, float]] = None,
+    expert_names: Optional[Sequence[Any]] = None,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
     font_size: float = 5.6,
 ) -> Dict[str, Any]:
     """
-    NeurIPS'25 Oral MoE Fig. 1 High-Density 2,400-Point 3-Expert t-SNE Token Embedding:
-    Bottom overlapping collapsed cloud (`OVERLAP`) morphing into top 3 sweeping
-    radially separated specialization arms (`Expert 29`, `Expert 44`, `Expert 61`).
+    Multi-expert / multi-cluster 2D token embedding specialization scatter plot.
+
+    Requires real 2D `coords` (shape `(N, >=2)`) and `labels` (length `N`).
+    Optionally renders a pre-training `baseline_coords` cloud on the same axes
+    when explicitly supplied. Raises `ValueError` if `coords` or `labels` is
+    `None`/empty or tagged `provenance="generated"`.
     """
-    rng = np.random.default_rng(seed)
-    c_e29, c_e44, c_e61 = "#B85D68", "#DFB35B", "#5A7D8C"
+    payload: Optional[Mapping[str, Any]] = coords if isinstance(coords, Mapping) else None
+    if payload is not None:
+        coords = payload.get("coords")
+        labels = labels if labels is not None else payload.get("labels")
+        baseline_coords = baseline_coords if baseline_coords is not None else payload.get("baseline_coords")
+        baseline_labels = baseline_labels if baseline_labels is not None else payload.get("baseline_labels")
+        palette = palette if palette is not None else payload.get("palette")
+        overlap_ellipse = overlap_ellipse if overlap_ellipse is not None else payload.get("overlap_ellipse")
+        overlap_annotation = overlap_annotation if overlap_annotation is not None else payload.get("overlap_annotation")
+        transition_arrow = transition_arrow if transition_arrow is not None else payload.get("transition_arrow")
+        transition_annotation = (
+            transition_annotation if transition_annotation is not None else payload.get("transition_annotation")
+        )
+        if "transition_text_xy" in payload and payload["transition_text_xy"] is not None:
+            transition_text_xy = tuple(payload["transition_text_xy"])
+        xlim = xlim if xlim is not None else payload.get("xlim")
+        ylim = ylim if ylim is not None else payload.get("ylim")
+        expert_names = expert_names if expert_names is not None else payload.get("expert_names")
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
 
-    # Bottom collapsed overlap cloud centered at (0.08, -0.58)
-    b_cx, b_cy = 0.08, -0.56
-    for idx, (col, ang, spread_r) in enumerate((
-        (c_e29, np.deg2rad(165), 0.28),
-        (c_e44, np.deg2rad(35), 0.26),
-        (c_e61, np.deg2rad(-72), 0.30),
-    )):
-        t = rng.beta(1.5, 2.8, size=n_per_expert // 2)
-        bx = b_cx + spread_r * t * np.cos(ang) + rng.normal(0.0, 0.13, size=n_per_expert // 2)
-        by = b_cy + spread_r * t * np.sin(ang) + rng.normal(0.0, 0.12, size=n_per_expert // 2)
-        ax.scatter(bx, by, s=1.8, color=col, alpha=0.52, edgecolors="none", zorder=2, rasterized=False)
-
-    # Dashed burgundy OVERLAP ellipse
-    ax.add_patch(mpatches.Ellipse(
-        (b_cx, b_cy + 0.02), width=0.74, height=0.38, angle=-8,
-        facecolor="none", edgecolor="#7C1D2E", lw=1.25, ls="--", zorder=4,
-    ))
-    ax.text(
-        -0.56, -0.84, "OVERLAP", ha="center", va="center",
-        fontsize=font_size + 0.8, fontweight="bold", color="#7C1D2E",
-        bbox=dict(boxstyle="round,pad=0.08", fc="#FFFFFF", ec="none", alpha=0.95),
-        zorder=6,
+    resolved_prov = _validate_empirical_provenance(
+        "plot_dense_3arm_tsne",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
     )
-    ax.annotate(
-        "", xy=(b_cx - 0.34, b_cy - 0.04), xytext=(-0.44, -0.76),
-        arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=0.95, connectionstyle="arc3,rad=-0.22"),
-        zorder=5,
-    )
+    if coords is None or labels is None:
+        raise ValueError(
+            "plot_dense_3arm_tsne requires real 2D embedding `coords` and `labels`; "
+            "refusing to synthesize fake 3-arm point clouds. For visual layout demos, "
+            "use `examples/demo_scientific_idioms.py:demo_dense_3arm_tsne()`."
+        )
 
-    # Top 3 sweeping separated specialization arms emerging from (0.04, 0.18)
-    t_cx, t_cy = 0.05, 0.16
-    arm_specs = [
-        ("Expert 29", c_e29, np.deg2rad(145), 0.86, 0.14),
-        ("Expert 44", c_e44, np.deg2rad(42),  0.78, -0.10),
-        ("Expert 61", c_e61, np.deg2rad(-48), 0.52, 0.06),
-    ]
-    for ename, col, base_ang, length, curve_k in arm_specs:
-        r = rng.beta(1.8, 1.4, size=n_per_expert) * length
-        # Curved fan wing + slight angular widening at tip
-        ang = base_ang + curve_k * (r / length) + rng.normal(0.0, 0.065 + 0.05 * (r / length), size=n_per_expert)
-        tx = t_cx + r * np.cos(ang) + rng.normal(0.0, 0.024, size=n_per_expert)
-        ty = t_cy + r * np.sin(ang) + rng.normal(0.0, 0.024, size=n_per_expert)
-        ax.scatter(tx, ty, s=1.9, color=col, alpha=0.62, edgecolors="none", label=ename, zorder=3, rasterized=False)
+    xy = np.asarray(coords, dtype=float)
+    if xy.ndim != 2 or xy.shape[0] == 0 or xy.shape[1] < 2:
+        raise ValueError(f"plot_dense_3arm_tsne: `coords` must have shape (N, >=2) with N > 0, got {xy.shape}.")
+    xy = xy[:, :2]
+    if not np.all(np.isfinite(xy)):
+        raise ValueError("plot_dense_3arm_tsne: `coords` contains NaN or Inf values.")
 
-    # Bold curved transition arrow from OVERLAP cloud up to 3 specialized arms
-    ax.annotate(
-        "", xy=(-0.03, 0.06), xytext=(0.02, -0.34),
-        arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=2.3, mutation_scale=13,
-                        connectionstyle="arc3,rad=-0.12"),
-        zorder=6,
-    )
-    ax.text(
-        -0.55, -0.15, "Specialize Token\nAssignment (ℒo)",
-        ha="center", va="center", fontsize=font_size - 0.1, fontweight="bold", fontstyle="italic",
-        color="#7C1D2E",
-        bbox=dict(boxstyle="round,pad=0.22", fc="#FAF4F5", ec="#D4B5BA", lw=0.65, alpha=0.96),
-        zorder=7,
-    )
+    lbl_list = list(labels)
+    if len(lbl_list) != xy.shape[0]:
+        raise ValueError(
+            f"plot_dense_3arm_tsne: `labels` length ({len(lbl_list)}) must match `coords` N ({xy.shape[0]})."
+        )
+    lbl_arr = np.asarray(lbl_list, dtype=object)
 
-    ax.set_xlim(-1.02, 0.96)
-    ax.set_ylim(-1.02, 0.96)
-    ax.set_xticks([-1.0, -0.5, 0.0, 0.5])
-    ax.set_yticks([-1.0, -0.5, 0.0, 0.5, 1.0])
+    unique_cats: List[Any] = []
+    if expert_names is not None:
+        for nm in expert_names:
+            if nm not in unique_cats and any(x == nm for x in lbl_list):
+                unique_cats.append(nm)
+    for item in lbl_list:
+        if item not in unique_cats:
+            unique_cats.append(item)
+
+    default_stops = list(SCIENTIFIC_COLORMAPS.get("okabe_ito", {}).get("stops", ("#0072B2", "#D55E00", "#009E73", "#CC79A7")))
+    color_map: Dict[Any, str] = {}
+    if isinstance(palette, Mapping):
+        for idx, cat in enumerate(unique_cats):
+            color_map[cat] = str(palette.get(cat, default_stops[idx % len(default_stops)]))
+    elif palette is not None:
+        pal_seq = list(palette)
+        if not pal_seq:
+            raise ValueError("plot_dense_3arm_tsne: `palette` sequence cannot be empty.")
+        for idx, cat in enumerate(unique_cats):
+            color_map[cat] = str(pal_seq[idx % len(pal_seq)])
+    else:
+        for idx, cat in enumerate(unique_cats):
+            color_map[cat] = str(default_stops[idx % len(default_stops)])
+
+    n_base_points = 0
+    all_xy = [xy]
+    if baseline_coords is not None:
+        b_xy = np.asarray(baseline_coords, dtype=float)
+        if b_xy.ndim != 2 or b_xy.shape[0] == 0 or b_xy.shape[1] < 2 or not np.all(np.isfinite(b_xy[:, :2])):
+            raise ValueError("plot_dense_3arm_tsne: `baseline_coords` must be a finite (M, >=2) array.")
+        b_xy = b_xy[:, :2]
+        n_base_points = int(b_xy.shape[0])
+        all_xy.append(b_xy)
+        if baseline_labels is not None:
+            b_lbl_list = list(baseline_labels)
+            if len(b_lbl_list) != n_base_points:
+                raise ValueError("plot_dense_3arm_tsne: `baseline_labels` length must match `baseline_coords`.")
+            b_lbl_arr = np.asarray(b_lbl_list, dtype=object)
+            for cat in unique_cats:
+                mask = (b_lbl_arr == cat)
+                if np.any(mask):
+                    ax.scatter(
+                        b_xy[mask, 0], b_xy[mask, 1],
+                        s=max(1.2, point_size * 0.95),
+                        color=color_map[cat], alpha=baseline_alpha,
+                        edgecolors="none", zorder=2, rasterized=False,
+                    )
+        else:
+            ax.scatter(
+                b_xy[:, 0], b_xy[:, 1],
+                s=max(1.2, point_size * 0.95),
+                color="#94A3B8", alpha=baseline_alpha,
+                edgecolors="none", zorder=2, rasterized=False,
+            )
+
+    if overlap_ellipse is not None:
+        ec = overlap_ellipse.get("center", (0.0, 0.0))
+        ew = float(overlap_ellipse.get("width", 0.74))
+        eh = float(overlap_ellipse.get("height", 0.38))
+        ea = float(overlap_ellipse.get("angle", -8.0))
+        ax.add_patch(mpatches.Ellipse(
+            ec, width=ew, height=eh, angle=ea,
+            facecolor="none", edgecolor="#7C1D2E", lw=1.25, ls="--", zorder=4,
+        ))
+        if overlap_annotation:
+            tx_o, ty_o = overlap_ellipse.get("text_xy", (ec[0] - 0.5, ec[1] - 0.25))
+            ax.text(
+                tx_o, ty_o, str(overlap_annotation), ha="center", va="center",
+                fontsize=font_size + 0.8, fontweight="bold", color="#7C1D2E",
+                bbox=dict(boxstyle="round,pad=0.08", fc="#FFFFFF", ec="none", alpha=0.95),
+                zorder=6,
+            )
+            if "arrow_xy" in overlap_ellipse and "arrow_text_xy" in overlap_ellipse:
+                ax.annotate(
+                    "", xy=tuple(overlap_ellipse["arrow_xy"]),
+                    xytext=tuple(overlap_ellipse["arrow_text_xy"]),
+                    arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=0.95, connectionstyle="arc3,rad=-0.22"),
+                    zorder=5,
+                )
+
+    for cat in unique_cats:
+        mask = (lbl_arr == cat)
+        if not np.any(mask):
+            continue
+        ax.scatter(
+            xy[mask, 0], xy[mask, 1],
+            s=point_size, color=color_map[cat], alpha=point_alpha,
+            edgecolors="none", label=str(cat), zorder=3, rasterized=False,
+        )
+
+    if transition_arrow is not None:
+        xy_dst, xy_src = transition_arrow
+        ax.annotate(
+            "", xy=tuple(xy_dst), xytext=tuple(xy_src),
+            arrowprops=dict(
+                arrowstyle="-|>", color="#7C1D2E", lw=2.3, mutation_scale=13,
+                connectionstyle="arc3,rad=-0.12",
+            ),
+            zorder=6,
+        )
+    if transition_annotation:
+        ax.text(
+            transition_text_xy[0], transition_text_xy[1], str(transition_annotation),
+            ha="center", va="center", fontsize=font_size - 0.1, fontweight="bold", fontstyle="italic",
+            color="#7C1D2E",
+            bbox=dict(boxstyle="round,pad=0.22", fc="#FAF4F5", ec="#D4B5BA", lw=0.65, alpha=0.96),
+            zorder=7,
+        )
+
+    stacked = np.vstack(all_xy)
+    if xlim is not None:
+        ax.set_xlim(float(xlim[0]), float(xlim[1]))
+    else:
+        x_lo, x_hi = float(stacked[:, 0].min()), float(stacked[:, 0].max())
+        x_pad = 0.12 * max(1e-3, x_hi - x_lo)
+        ax.set_xlim(x_lo - x_pad, x_hi + x_pad)
+    if ylim is not None:
+        ax.set_ylim(float(ylim[0]), float(ylim[1]))
+    else:
+        y_lo, y_hi = float(stacked[:, 1].min()), float(stacked[:, 1].max())
+        y_pad = 0.12 * max(1e-3, y_hi - y_lo)
+        ax.set_ylim(y_lo - y_pad, y_hi + y_pad)
+
     ax.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
-    ax.set_xlabel("t-SNE Dimension 1", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"], labelpad=2.0)
-    ax.set_ylabel("t-SNE Dimension 2", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"], labelpad=2.0)
+    ax.set_xlabel(xlabel, fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"], labelpad=2.0)
+    ax.set_ylabel(ylabel, fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"], labelpad=2.0)
     ax.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
     ax.legend(
         loc="upper right", frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
-        fontsize=font_size - 0.5, markerscale=3.2, handletextpad=0.25, borderpad=0.28,
+        fontsize=font_size - 0.5, markerscale=max(1.2, 4.4 / max(1.0, math.sqrt(point_size))),
+        handletextpad=0.25, borderpad=0.28,
     )
     for sp in ("top", "right"):
         ax.spines[sp].set_linewidth(0.55)
@@ -1528,276 +1785,421 @@ def plot_dense_3arm_tsne(
     for sp in ("left", "bottom"):
         ax.spines[sp].set_linewidth(0.75)
         ax.spines[sp].set_edgecolor("#4B5563")
-    return {"n_points": int(n_per_expert * 3 + (n_per_expert // 2) * 3)}
+    return {
+        "n_points": int(xy.shape[0] + n_base_points),
+        "n_primary_points": int(xy.shape[0]),
+        "n_baseline_points": n_base_points,
+        "categories": [str(c) for c in unique_cats],
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
+    }
 
 
 # ==============================================================================
 # 11. AUTHENTIC ROUGIER FIG. 3 DYNAMICAL SYSTEM: PAPER vs. TALK REDESIGN
 # ==============================================================================
 
+def _normalize_trajectory_entry(entry: Any, default_color: str = "#2B5B84") -> Dict[str, Any]:
+    if isinstance(entry, Mapping):
+        xs = np.asarray(entry["x"], dtype=float)
+        ys = np.asarray(entry["y"], dtype=float)
+        col = str(entry.get("color", default_color))
+        ls = str(entry.get("ls", "-"))
+        hi = bool(entry.get("highlight_origin", False))
+    elif isinstance(entry, np.ndarray) and entry.ndim == 2 and entry.shape[1] >= 2:
+        xs = np.asarray(entry[:, 0], dtype=float)
+        ys = np.asarray(entry[:, 1], dtype=float)
+        col, ls, hi = default_color, "-", False
+    elif isinstance(entry, (list, tuple)) and len(entry) >= 2:
+        first = np.asarray(entry[0], dtype=float)
+        second = np.asarray(entry[1], dtype=float)
+        if first.ndim == 1 and second.ndim == 1 and len(first) == len(second) and len(first) >= 2:
+            xs, ys = first, second
+            col = str(entry[2]) if len(entry) >= 3 else default_color
+            ls = str(entry[3]) if len(entry) >= 4 else "-"
+            hi = False
+        else:
+            arr = np.asarray(entry, dtype=float)
+            if arr.ndim != 2 or arr.shape[1] < 2:
+                raise ValueError("Trajectory entry must be {'x':..., 'y':...}, (xs, ys), or (T, 2) array.")
+            xs, ys = arr[:, 0], arr[:, 1]
+            col, ls, hi = default_color, "-", False
+    else:
+        raise ValueError("Trajectory entry must be {'x':..., 'y':...}, (xs, ys), or (T, 2) array.")
+    if xs.ndim != 1 or ys.ndim != 1 or len(xs) < 2 or len(xs) != len(ys):
+        raise ValueError("Each trajectory must have 1D x and y arrays of matching length >= 2.")
+    if not (np.all(np.isfinite(xs)) and np.all(np.isfinite(ys))):
+        raise ValueError("Trajectory coordinates must be finite.")
+    return {"x": xs, "y": ys, "color": col, "ls": ls, "highlight_origin": hi}
+
+
 def plot_rougier_paper_vs_talk_dynamical(
     ax_paper,
     ax_talk,
+    paper_trajectories: Optional[Any] = None,
+    talk_exemplars: Optional[Sequence[Any]] = None,
     *,
-    n_trajectories: int = 210,
-    seed: int = 14,
+    paper_inset_bounds: Optional[Tuple[float, float, float, float]] = None,
+    talk_inset_bounds: Optional[Tuple[float, float, float, float]] = None,
+    xlabel: str = "x position",
+    ylabel: str = "y position",
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
     font_size: float = 5.6,
 ) -> Dict[str, Any]:
     """
-    Faithful Rougier et al. (PLOS Comp Biol 2014, Rule 3 / Fig. 3) Paper vs. Talk:
-      - Left (`Paper`): 210 fine trajectories separating between two attractors + dense ticks + small origin zoom inset
-      - Right (`Talk` / `Mobile`): 7 bold exemplar trajectories + dashed separatrix + enlarged cream zoom inset + minimal 0/1 ticks!
+    Rougier et al. (PLOS Comp Biol 2014, Rule 3 / Fig. 3) Paper vs. Talk trajectory comparison.
+
+    Requires real `paper_trajectories` and `talk_exemplars`; raises `ValueError` if
+    either is `None`/empty or tagged `provenance="generated"`.
     """
-    rng = np.random.default_rng(seed)
+    payload: Optional[Mapping[str, Any]] = (
+        paper_trajectories if isinstance(paper_trajectories, Mapping) else None
+    )
+    if payload is not None:
+        paper_trajectories = payload.get("paper_trajectories")
+        talk_exemplars = talk_exemplars if talk_exemplars is not None else payload.get("talk_exemplars")
+        paper_inset_bounds = (
+            paper_inset_bounds if paper_inset_bounds is not None else payload.get("paper_inset_bounds")
+        )
+        talk_inset_bounds = (
+            talk_inset_bounds if talk_inset_bounds is not None else payload.get("talk_inset_bounds")
+        )
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
 
-    def _sim_traj(x0: float, y0: float, n_steps: int = 80) -> Tuple[np.ndarray, np.ndarray]:
-        # Faithful Rougier Fig. 3 dual-attractor saddle sweeping toward (0,1), (1,1), (1,0)
-        t = np.linspace(0.0, 1.0, n_steps)
-        s = x0 - y0
-        if abs(s) < 1e-4:
-            prog = t ** 0.78
-            return x0 + (1.0 - x0) * prog, y0 + (1.0 - y0) * prog
-        # Progress along diagonal before sharply peeling out toward (0, 1) or (1, 0)
-        peel = np.clip((abs(s) / 0.042) ** 0.58, 0.06, 1.15)
-        u = 0.5 * (x0 + y0) + (0.98 - 0.5 * (x0 + y0)) * (t ** 0.76)
-        div = np.sign(s) * peel * (0.35 * (t ** 1.8) + 0.68 * (t ** 3.6))
-        xs = u + div * 0.92
-        ys = u - div * 0.92
-        xs[0], ys[0] = x0, y0
-        # Stop trajectory smoothly where it leaves [0, 1]^2 instead of sliding along border
-        inside = (xs >= 0.0) & (xs <= 1.0) & (ys >= 0.0) & (ys <= 1.0)
-        if not np.all(inside):
-            first_out = int(np.argmax(~inside))
-            if first_out > 1:
-                xs = xs[:first_out + 1]
-                ys = ys[:first_out + 1]
-        return np.clip(xs, 0.0, 1.0), np.clip(ys, 0.0, 1.0)
+    resolved_prov = _validate_empirical_provenance(
+        "plot_rougier_paper_vs_talk_dynamical",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
+    )
+    if paper_trajectories is None or talk_exemplars is None:
+        raise ValueError(
+            "plot_rougier_paper_vs_talk_dynamical requires explicit `paper_trajectories` and "
+            "`talk_exemplars`; refusing to synthesize dynamical trajectories."
+        )
+    p_list = [_normalize_trajectory_entry(tr, "#2B5B84") for tr in paper_trajectories]
+    t_list = [_normalize_trajectory_entry(tr, "#2B5B84") for tr in talk_exemplars]
+    if not p_list or not t_list:
+        raise ValueError("`paper_trajectories` and `talk_exemplars` must both be non-empty.")
 
-    c_blue = "#2B5B84"
-    c_red = "#B84A55"
+    # ---- LEFT: JOURNAL PAPER MODE (dense trajectories + detailed axes + small inset) ----
+    in_pts_x = [float(tr["x"][0]) for tr in p_list]
+    in_pts_y = [float(tr["y"][0]) for tr in p_list]
+    in_cols = [tr["color"] for tr in p_list]
+    for tr in p_list:
+        ax_paper.plot(tr["x"], tr["y"], color=tr["color"], lw=0.45, alpha=0.38, ls=tr["ls"], zorder=2)
 
-    # ---- LEFT: JOURNAL PAPER MODE (210 fine trajectories + detailed axes + small inset) ----
-    in_pts_x, in_pts_y, in_cols = [], [], []
-    for k in range(n_trajectories):
-        u0 = rng.uniform(0.08, 0.22)
-        d0 = rng.uniform(-0.045, 0.045)
-        x0, y0 = u0 + d0, u0 - d0
-        xs, ys = _sim_traj(x0, y0)
-        col = c_red if abs(d0) < 0.011 else c_blue
-        ax_paper.plot(xs, ys, color=col, lw=0.45, alpha=0.38, zorder=2)
-        in_pts_x.append(x0)
-        in_pts_y.append(y0)
-        in_cols.append(col)
-
-    ax_paper.set_xlim(0.0, 1.0)
-    ax_paper.set_ylim(0.0, 1.0)
-    ax_paper.set_xticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
-    ax_paper.set_yticks([0.0, 0.2, 0.4, 0.6, 0.8, 1.0])
+    all_px = np.concatenate([tr["x"] for tr in p_list])
+    all_py = np.concatenate([tr["y"] for tr in p_list])
+    x_min, x_max = min(0.0, float(all_px.min())), max(1.0, float(all_px.max()))
+    y_min, y_max = min(0.0, float(all_py.min())), max(1.0, float(all_py.max()))
+    ax_paper.set_xlim(x_min, x_max)
+    ax_paper.set_ylim(y_min, y_max)
     ax_paper.tick_params(labelsize=font_size - 0.3, length=2.2, width=0.6)
-    ax_paper.set_xlabel("x position", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_paper.set_ylabel("y position", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_paper.text(0.50, 1.03, f"{n_trajectories} trajectories (dense paper view)",
-                  transform=ax_paper.transAxes, ha="center", va="bottom",
-                  fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_paper.set_xlabel(xlabel, fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_paper.set_ylabel(ylabel, fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_paper.text(
+        0.50, 1.03, f"{len(p_list)} trajectories (dense paper view)",
+        transform=ax_paper.transAxes, ha="center", va="bottom",
+        fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"],
+    )
     ax_paper.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
 
-    # Small bottom-left zoom inset on Paper plot
     ins_p = ax_paper.inset_axes([0.05, 0.05, 0.28, 0.28])
     ins_p.set_facecolor("#FFFFFF")
-    for k in range(0, n_trajectories, 2):
-        xs, ys = _sim_traj(in_pts_x[k], in_pts_y[k])
-        ins_p.plot(xs, ys, color=in_cols[k], lw=0.45, alpha=0.45)
-    ins_p.scatter(in_pts_x[::3], in_pts_y[::3], s=5.0, c=in_cols[::3], edgecolors="#FFFFFF", linewidths=0.25, zorder=4)
-    ins_p.set_xlim(0.06, 0.24)
-    ins_p.set_ylim(0.06, 0.24)
+    step_p = max(1, len(p_list) // 110)
+    for k in range(0, len(p_list), step_p):
+        ins_p.plot(p_list[k]["x"], p_list[k]["y"], color=p_list[k]["color"], lw=0.45, alpha=0.45)
+    step_sc = max(1, len(p_list) // 75)
+    ins_p.scatter(
+        in_pts_x[::step_sc], in_pts_y[::step_sc],
+        s=5.0, c=in_cols[::step_sc], edgecolors="#FFFFFF", linewidths=0.25, zorder=4,
+    )
+    if paper_inset_bounds is not None:
+        ins_p.set_xlim(paper_inset_bounds[0], paper_inset_bounds[1])
+        ins_p.set_ylim(paper_inset_bounds[2], paper_inset_bounds[3])
+    else:
+        ox0, ox1 = min(in_pts_x), max(in_pts_x)
+        oy0, oy1 = min(in_pts_y), max(in_pts_y)
+        pad_o = max(0.02, 0.25 * max(ox1 - ox0, oy1 - oy0))
+        ins_p.set_xlim(ox0 - pad_o, ox1 + pad_o)
+        ins_p.set_ylim(oy0 - pad_o, oy1 + pad_o)
     ins_p.set_xticks([])
     ins_p.set_yticks([])
     for sp in ins_p.spines.values():
         sp.set_linewidth(0.65)
         sp.set_edgecolor("#374151")
 
-    # ---- RIGHT: ORAL TALK / MOBILE MODE (7 bold exemplars + separatrix + large warm inset) ----
-    exemplars = [
-        (0.11, 0.17, c_blue, "-"),
-        (0.13, 0.16, c_blue, "-"),
-        (0.145, 0.155, c_red, "-"),
-        (0.15, 0.15, c_red, "--"),  # Critical separatrix!
-        (0.16, 0.148, c_red, "-"),
-        (0.175, 0.14, c_blue, "-"),
-        (0.19, 0.13, c_blue, "-"),
-    ]
-    for x0, y0, col, ls in exemplars:
-        xs, ys = _sim_traj(x0, y0)
-        ax_talk.plot(xs, ys, color=col, lw=1.65 if ls == "-" else 1.45, ls=ls, zorder=3)
+    # ---- RIGHT: ORAL TALK / MOBILE MODE (bold exemplars + large warm zoom inset) ----
+    for tr in t_list:
+        lw_t = 1.65 if tr["ls"] == "-" else 1.45
+        ax_talk.plot(tr["x"], tr["y"], color=tr["color"], lw=lw_t, ls=tr["ls"], zorder=3)
 
-    ax_talk.set_xlim(0.0, 1.0)
-    ax_talk.set_ylim(0.0, 1.0)
-    ax_talk.set_xticks([0.0, 1.0])
-    ax_talk.set_yticks([0.0, 1.0])
-    ax_talk.set_xticklabels(["0", "1"], fontsize=font_size + 1.4, fontweight="bold")
-    ax_talk.set_yticklabels(["0", "1"], fontsize=font_size + 1.4, fontweight="bold")
-    ax_talk.set_xlabel("x position", fontsize=font_size + 1.6, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_talk.set_ylabel("y position", fontsize=font_size + 1.6, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_talk.text(0.50, 1.03, "7 exemplars + separatrix (talk / mobile)",
-                 transform=ax_talk.transAxes, ha="center", va="bottom",
-                 fontsize=font_size + 0.6, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_talk.set_xlim(x_min, x_max)
+    ax_talk.set_ylim(y_min, y_max)
+    ax_talk.set_xticks([x_min, x_max])
+    ax_talk.set_yticks([y_min, y_max])
+    ax_talk.set_xticklabels([f"{x_min:g}", f"{x_max:g}"], fontsize=font_size + 1.4, fontweight="bold")
+    ax_talk.set_yticklabels([f"{y_min:g}", f"{y_max:g}"], fontsize=font_size + 1.4, fontweight="bold")
+    ax_talk.set_xlabel(xlabel, fontsize=font_size + 1.6, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_talk.set_ylabel(ylabel, fontsize=font_size + 1.6, fontweight="bold", color=EXP_PALETTE["ink"])
+    ax_talk.text(
+        0.50, 1.03, f"{len(t_list)} exemplars (talk / mobile)",
+        transform=ax_talk.transAxes, ha="center", va="bottom",
+        fontsize=font_size + 0.6, fontweight="bold", color=EXP_PALETTE["ink"],
+    )
     ax_talk.spines["top"].set_visible(False)
     ax_talk.spines["right"].set_visible(False)
     ax_talk.spines["left"].set_linewidth(1.1)
     ax_talk.spines["bottom"].set_linewidth(1.1)
     ax_talk.grid(False)
 
-    # Large warm-cream zoom inset highlighting the initial-condition separation!
     ins_t = ax_talk.inset_axes([0.04, 0.04, 0.48, 0.48])
     ins_t.set_facecolor("#FAF6E6")
-    for x0, y0, col, ls in exemplars:
-        xs, ys = _sim_traj(x0, y0)
-        ins_t.plot(xs, ys, color=col, lw=1.45, ls=ls, zorder=3)
-        if col == c_red:
-            ins_t.scatter([x0], [y0], s=26, color=c_red, edgecolors="#FFFFFF", linewidths=0.6, zorder=5)
-    ins_t.set_xlim(0.09, 0.22)
-    ins_t.set_ylim(0.09, 0.22)
+    t_ox = [float(tr["x"][0]) for tr in t_list]
+    t_oy = [float(tr["y"][0]) for tr in t_list]
+    for tr in t_list:
+        ins_t.plot(tr["x"], tr["y"], color=tr["color"], lw=1.45, ls=tr["ls"], zorder=3)
+        if tr["highlight_origin"]:
+            ins_t.scatter(
+                [float(tr["x"][0])], [float(tr["y"][0])],
+                s=26, color=tr["color"], edgecolors="#FFFFFF", linewidths=0.6, zorder=5,
+            )
+    if talk_inset_bounds is not None:
+        ins_t.set_xlim(talk_inset_bounds[0], talk_inset_bounds[1])
+        ins_t.set_ylim(talk_inset_bounds[2], talk_inset_bounds[3])
+    else:
+        tox0, tox1 = min(t_ox), max(t_ox)
+        toy0, toy1 = min(t_oy), max(t_oy)
+        pad_t = max(0.02, 0.25 * max(tox1 - tox0, toy1 - toy0))
+        ins_t.set_xlim(tox0 - pad_t, tox1 + pad_t)
+        ins_t.set_ylim(toy0 - pad_t, toy1 + pad_t)
     ins_t.set_xticks([])
     ins_t.set_yticks([])
     for sp in ins_t.spines.values():
         sp.set_linewidth(0.85)
         sp.set_edgecolor("#374151")
 
-    return {"n_paper_traj": n_trajectories, "n_talk_exemplars": len(exemplars)}
+    return {
+        "n_paper_traj": len(p_list),
+        "n_talk_exemplars": len(t_list),
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
+    }
 
 
 # ==============================================================================
-# 12. GRAD-CAM CONTROLLED `CATEGORY x METHOD` ATTRIBUTION GRID (Grad-CAM Fig. 1)
+# 12. CONTROLLED `CATEGORY x METHOD` ATTRIBUTION GRID (REAL IMAGES & ATTRIBUTIONS)
 # ==============================================================================
-
-def _draw_cat_dog_scene_contours(ax, *, alpha: float = 0.78, color: str = "#1F2937") -> None:
-    """Clean pure-vector dual-subject scene (Cat left, Dog right) for controlled attribution."""
-    # Cat head + pointed ears (left: x in [0.16, 0.44], y in [0.22, 0.66])
-    cat_outline = _catmull_rom([
-        (0.20, 0.26), (0.17, 0.40), (0.18, 0.58), (0.24, 0.51),
-        (0.30, 0.52), (0.37, 0.59), (0.40, 0.44), (0.39, 0.26), (0.29, 0.21),
-    ], closed=True, n_seg=8)
-    ax.plot(cat_outline[:, 0], cat_outline[:, 1], color=color, lw=0.85, alpha=alpha, zorder=5)
-    # Cat eyes & nose
-    ax.scatter([0.245, 0.335], [0.41, 0.41], s=5.5, color=color, alpha=alpha, zorder=5)
-    ax.plot([0.28, 0.29, 0.30], [0.35, 0.33, 0.35], color=color, lw=0.65, alpha=alpha, zorder=5)
-
-    # Dog head + floppy ears + snout (right: x in [0.54, 0.88], y in [0.22, 0.80])
-    dog_outline = _catmull_rom([
-        (0.58, 0.25), (0.54, 0.45), (0.56, 0.68), (0.64, 0.78),
-        (0.75, 0.77), (0.84, 0.66), (0.87, 0.44), (0.81, 0.26), (0.69, 0.22),
-    ], closed=True, n_seg=8)
-    ax.plot(dog_outline[:, 0], dog_outline[:, 1], color=color, lw=0.85, alpha=alpha, zorder=5)
-    # Dog floppy ear folds + eyes + muzzle
-    ax.plot([0.58, 0.55, 0.58], [0.68, 0.52, 0.42], color=color, lw=0.70, alpha=alpha, zorder=5)
-    ax.plot([0.81, 0.84, 0.81], [0.66, 0.50, 0.41], color=color, lw=0.70, alpha=alpha, zorder=5)
-    ax.scatter([0.655, 0.745], [0.58, 0.58], s=6.5, color=color, alpha=alpha, zorder=5)
-    ax.add_patch(mpatches.Ellipse((0.70, 0.44), 0.08, 0.055, facecolor=color, edgecolor="none", alpha=alpha * 0.75, zorder=5))
-
 
 def plot_gradcam_attribution_grid(
     axes_grid: np.ndarray,
+    attributions: Optional[Any] = None,
     *,
+    images: Optional[Sequence[Any]] = None,
+    row_labels: Optional[Sequence[str]] = None,
+    col_labels: Optional[Sequence[str]] = None,
+    target_boxes: Optional[Sequence[Optional[Tuple[float, float, float, float]]]] = None,
+    overlay_contours_fn: Optional[Callable[..., None]] = None,
+    render_mode: str = "pcolormesh",
     cmap: Any = "batlow",
+    vmin: float = 0.0,
+    vmax: float = 1.0,
+    include_input_col: Optional[bool] = None,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
     font_size: float = 5.6,
-    include_input_col: bool = False,
 ) -> Dict[str, Any]:
     """
-    Grad-CAM Fig. 1 Controlled Category ('Cat' vs 'Dog') x Method attribution matrix
-    using 0-raster `pcolormesh` + Crameri colormap!
-    When `include_input_col=True`, expects a `2x4` axes array whose column 0 shows
-    the fixed dual-object input scene (`Cat & Dog`) with target highlight box,
-    followed by `Guided Backprop`, `Grad-CAM`, and `Guided Grad-CAM` (eliminating
-    horizontal dead strips and matching authentic Grad-CAM Fig. 1!).
+    Controlled Category x Method Attribution Matrix using real `attributions` (and
+    optional real `images`), rendered with a shared monotonic Crameri scale.
+
+    Requires real 2D attribution maps (`attributions[row_idx][method_idx]`); NEVER
+    synthesizes analytic Gaussian class-attribution blobs in production.
+    Raises `ValueError` if `attributions` is `None`/empty or tagged
+    `provenance="generated"`.
     """
-    cmap_obj = _resolve_cmap(cmap)
-    n = 34
-    xe = np.linspace(0.0, 1.0, n + 1)
-    ye = np.linspace(0.0, 1.0, n + 1)
-    xc = 0.5 * (xe[:-1] + xe[1:])
-    yc = 0.5 * (ye[:-1] + ye[1:])
-    X, Y = np.meshgrid(xc, yc)
-
-    cat_blob = np.exp(-(((X - 0.29) / 0.13) ** 2 + ((Y - 0.41) / 0.15) ** 2))
-    dog_blob = np.exp(-(((X - 0.70) / 0.15) ** 2 + ((Y - 0.54) / 0.20) ** 2))
-    cat_edges = np.exp(-((np.hypot(X - 0.29, Y - 0.40) - 0.12) / 0.032) ** 2)
-    dog_edges = np.exp(-((np.hypot(X - 0.70, Y - 0.52) - 0.15) / 0.034) ** 2)
-
-    rows = [
-        ("Target: Cat", (0.14, 0.19, 0.30, 0.43), [
-            0.55 * cat_edges + 0.52 * dog_edges,
-            0.96 * cat_blob + 0.06 * dog_blob,
-            0.98 * cat_edges * (0.25 + 0.85 * cat_blob),
-        ]),
-        ("Target: Dog", (0.52, 0.20, 0.37, 0.60), [
-            0.52 * cat_edges + 0.58 * dog_edges,
-            0.05 * cat_blob + 0.96 * dog_blob,
-            0.98 * dog_edges * (0.25 + 0.85 * dog_blob),
-        ]),
-    ]
-    col_titles = (
-        ["Input Scene\n(Fixed Cat & Dog)", "Guided Backprop\n(non-discriminative)", "Grad-CAM\n(class-localized)", "Guided Grad-CAM\n(sharp + localized)"]
-        if include_input_col else
-        ["Guided Backprop\n(non-discriminative)", "Grad-CAM\n(class-localized)", "Guided Grad-CAM\n(sharp + localized)"]
+    payload: Optional[Mapping[str, Any]] = (
+        attributions if isinstance(attributions, Mapping) else None
     )
+    if payload is not None:
+        attributions = payload.get("attributions")
+        images = images if images is not None else payload.get("images")
+        row_labels = row_labels if row_labels is not None else payload.get("row_labels")
+        col_labels = col_labels if col_labels is not None else payload.get("col_labels")
+        target_boxes = target_boxes if target_boxes is not None else payload.get("target_boxes")
+        overlay_contours_fn = (
+            overlay_contours_fn if overlay_contours_fn is not None else payload.get("overlay_contours_fn")
+        )
+        if include_input_col is None and "include_input_col" in payload:
+            include_input_col = bool(payload["include_input_col"])
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
 
-    for r_idx, (r_lbl, tgt_box, mats) in enumerate(rows):
-        col_offset = 1 if include_input_col else 0
-        if include_input_col:
-            ax0 = axes_grid[r_idx, 0]
-            # Crisp warm-neutral daylight studio backdrop showing the fixed input scene!
-            ax0.set_facecolor("#F4F6F9")
-            # Subtle ground horizon band
-            ax0.axhspan(0.0, 0.24, facecolor="#E6EAEF", edgecolor="none", zorder=0)
-            _draw_cat_dog_scene_contours(ax0, alpha=0.92, color="#1F2937")
-            # Dashed target query bounding box
-            bx, by, bw, bh = tgt_box
-            ax0.add_patch(mpatches.Rectangle(
-                (bx, by), bw, bh, facecolor="none", edgecolor="#9E2A2B",
-                linewidth=1.15, linestyle="--", zorder=6,
-            ))
-            ax0.text(0.29, 0.06, "Cat", ha="center", va="bottom", fontsize=font_size - 0.5,
-                     fontweight="bold", color="#1F2937", zorder=7)
-            ax0.text(0.70, 0.06, "Dog", ha="center", va="bottom", fontsize=font_size - 0.5,
-                     fontweight="bold", color="#1F2937", zorder=7)
-            ax0.set_xlim(0.0, 1.0); ax0.set_ylim(0.0, 1.0); ax0.set_aspect("equal")
-            ax0.set_xticks([]); ax0.set_yticks([])
+    resolved_prov = _validate_empirical_provenance(
+        "plot_gradcam_attribution_grid",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
+    )
+    if attributions is None:
+        raise ValueError(
+            "plot_gradcam_attribution_grid requires real 2D `attributions` matrices; "
+            "refusing to fabricate analytic Gaussian Grad-CAM blobs. For layout demos, "
+            "use `examples/demo_scientific_idioms.py:demo_gradcam_attribution_grid()`."
+        )
+
+    rows_attr: List[List[np.ndarray]] = []
+    for r_entry in attributions:
+        row_mats = [np.asarray(m, dtype=float) for m in r_entry]
+        if not row_mats:
+            raise ValueError("plot_gradcam_attribution_grid: each row in `attributions` must contain >=1 2D array.")
+        for mat in row_mats:
+            if mat.ndim != 2 or mat.shape[0] < 2 or mat.shape[1] < 2 or not np.all(np.isfinite(mat)):
+                raise ValueError(
+                    f"plot_gradcam_attribution_grid: each attribution map must be a finite 2D array (>=2x2), got {mat.shape}."
+                )
+        rows_attr.append(row_mats)
+    if not rows_attr:
+        raise ValueError("plot_gradcam_attribution_grid: `attributions` cannot be empty.")
+
+    n_rows = len(rows_attr)
+    n_methods = len(rows_attr[0])
+    if any(len(rm) != n_methods for rm in rows_attr):
+        raise ValueError("plot_gradcam_attribution_grid: all attribution rows must have the same number of methods.")
+
+    inc_in = (images is not None) if include_input_col is None else bool(include_input_col)
+    if inc_in and images is None and overlay_contours_fn is None:
+        raise ValueError(
+            "plot_gradcam_attribution_grid: `include_input_col=True` requires real `images` "
+            "(or explicit demo `overlay_contours_fn`)."
+        )
+    if images is not None and len(images) not in (1, n_rows):
+        raise ValueError(
+            f"plot_gradcam_attribution_grid: `images` must have length 1 or {n_rows}, got {len(images)}."
+        )
+
+    ax_arr = np.asarray(axes_grid, dtype=object)
+    if ax_arr.ndim == 1:
+        ax_arr = ax_arr[None, :]
+    total_cols = n_methods + (1 if inc_in else 0)
+    if ax_arr.shape[0] < n_rows or ax_arr.shape[1] < total_cols:
+        raise ValueError(
+            f"plot_gradcam_attribution_grid: `axes_grid` shape {ax_arr.shape} is smaller than required ({n_rows}, {total_cols})."
+        )
+
+    eff_row_labels = (
+        [str(x) for x in row_labels]
+        if row_labels is not None
+        else [f"Target {i + 1}" for i in range(n_rows)]
+    )
+    if col_labels is not None:
+        eff_col_labels = [str(x) for x in col_labels]
+    else:
+        eff_col_labels = (["Input"] if inc_in else []) + [f"Method {j + 1}" for j in range(n_methods)]
+
+    cmap_obj = _resolve_cmap(cmap)
+    mode_low = str(render_mode or "pcolormesh").strip().lower()
+
+    for r_idx, row_mats in enumerate(rows_attr):
+        r_lbl = eff_row_labels[r_idx] if r_idx < len(eff_row_labels) else f"Target {r_idx + 1}"
+        col_offset = 1 if inc_in else 0
+
+        if inc_in:
+            ax0 = ax_arr[r_idx, 0]
+            if images is not None:
+                img = np.asarray(images[0 if len(images) == 1 else r_idx])
+                if img.ndim == 2 and mode_low == "pcolormesh":
+                    ih, iw = img.shape
+                    ixe = np.linspace(0.0, 1.0, iw + 1)
+                    iye = np.linspace(0.0, 1.0, ih + 1)
+                    ax0.pcolormesh(
+                        ixe, iye, np.asarray(img, dtype=float),
+                        cmap="gray", shading="flat", edgecolors="face",
+                        linewidth=0.0, rasterized=False, zorder=1,
+                    )
+                else:
+                    ax0.imshow(img, extent=(0.0, 1.0, 0.0, 1.0), origin="upper", aspect="equal", zorder=1)
+            if overlay_contours_fn is not None:
+                overlay_contours_fn(ax0, role="input", row_idx=r_idx, font_size=font_size)
+            if target_boxes is not None and r_idx < len(target_boxes) and target_boxes[r_idx] is not None:
+                bx, by, bw, bh = target_boxes[r_idx]  # type: ignore[misc]
+                ax0.add_patch(mpatches.Rectangle(
+                    (bx, by), bw, bh, facecolor="none", edgecolor="#9E2A2B",
+                    linewidth=1.15, linestyle="--", zorder=6,
+                ))
+            ax0.set_xlim(0.0, 1.0)
+            ax0.set_ylim(0.0, 1.0)
+            ax0.set_aspect("equal")
+            ax0.set_xticks([])
+            ax0.set_yticks([])
             for sp in ax0.spines.values():
-                sp.set_linewidth(0.70); sp.set_edgecolor("#374151")
-            if r_idx == 0:
-                ax0.text(0.50, 1.05, col_titles[0], transform=ax0.transAxes,
-                         ha="center", va="bottom", fontsize=font_size - 0.1, fontweight="bold",
-                         color=EXP_PALETTE["ink"])
-            ax0.text(-0.11, 0.50, r_lbl, transform=ax0.transAxes, rotation=90,
-                     ha="center", va="center", fontsize=font_size, fontweight="bold",
-                     color=EXP_PALETTE["ink"])
-
-        for m_idx, mat in enumerate(mats):
-            c_idx = m_idx + col_offset
-            ax = axes_grid[r_idx, c_idx]
-            ax.pcolormesh(
-                xe, ye, np.clip(mat, 0.0, 1.0), cmap=cmap_obj, vmin=0.0, vmax=1.0,
-                shading="flat", edgecolors="face", linewidth=0.45, rasterized=False, zorder=1,
+                sp.set_linewidth(0.70)
+                sp.set_edgecolor("#374151")
+            if r_idx == 0 and len(eff_col_labels) > 0:
+                ax0.text(
+                    0.50, 1.05, eff_col_labels[0], transform=ax0.transAxes,
+                    ha="center", va="bottom", fontsize=font_size - 0.1, fontweight="bold",
+                    color=EXP_PALETTE["ink"],
+                )
+            ax0.text(
+                -0.11, 0.50, r_lbl, transform=ax0.transAxes, rotation=90,
+                ha="center", va="center", fontsize=font_size, fontweight="bold",
+                color=EXP_PALETTE["ink"],
             )
-            _draw_cat_dog_scene_contours(ax, alpha=0.84, color="#FFFFFF")
-            ax.text(0.29, 0.06, "Cat", ha="center", va="bottom", fontsize=font_size - 0.5,
-                    fontweight="bold", color="#FFFFFF", zorder=6)
-            ax.text(0.70, 0.06, "Dog", ha="center", va="bottom", fontsize=font_size - 0.5,
-                    fontweight="bold", color="#FFFFFF", zorder=6)
-            ax.set_xlim(0.0, 1.0); ax.set_ylim(0.0, 1.0); ax.set_aspect("equal")
-            ax.set_xticks([]); ax.set_yticks([])
-            for sp in ax.spines.values():
-                sp.set_linewidth(0.70); sp.set_edgecolor("#374151")
-            if r_idx == 0:
-                ax.text(0.50, 1.05, col_titles[c_idx], transform=ax.transAxes,
-                        ha="center", va="bottom", fontsize=font_size - 0.1, fontweight="bold",
-                        color=EXP_PALETTE["ink"])
-            if not include_input_col and c_idx == 0:
-                ax.text(-0.10, 0.50, r_lbl, transform=ax.transAxes, rotation=90,
-                        ha="center", va="center", fontsize=font_size, fontweight="bold",
-                        color=EXP_PALETTE["ink"])
 
-    return {"rows": 2, "cols": 4 if include_input_col else 3, "cmap": str(cmap)}
+        for m_idx, mat in enumerate(row_mats):
+            c_idx = m_idx + col_offset
+            ax = ax_arr[r_idx, c_idx]
+            mh, mw = mat.shape
+            if mode_low == "imshow":
+                ax.imshow(
+                    np.clip(mat, vmin, vmax), cmap=cmap_obj, vmin=vmin, vmax=vmax,
+                    extent=(0.0, 1.0, 0.0, 1.0), origin="lower", aspect="equal", zorder=1,
+                )
+            else:
+                xe = np.linspace(0.0, 1.0, mw + 1)
+                ye = np.linspace(0.0, 1.0, mh + 1)
+                ax.pcolormesh(
+                    xe, ye, np.clip(mat, vmin, vmax), cmap=cmap_obj, vmin=vmin, vmax=vmax,
+                    shading="flat", edgecolors="face", linewidth=0.45, rasterized=False, zorder=1,
+                )
+            if overlay_contours_fn is not None:
+                overlay_contours_fn(ax, role="attribution", row_idx=r_idx, font_size=font_size)
+            ax.set_xlim(0.0, 1.0)
+            ax.set_ylim(0.0, 1.0)
+            ax.set_aspect("equal")
+            ax.set_xticks([])
+            ax.set_yticks([])
+            for sp in ax.spines.values():
+                sp.set_linewidth(0.70)
+                sp.set_edgecolor("#374151")
+            if r_idx == 0 and c_idx < len(eff_col_labels):
+                ax.text(
+                    0.50, 1.05, eff_col_labels[c_idx], transform=ax.transAxes,
+                    ha="center", va="bottom", fontsize=font_size - 0.1, fontweight="bold",
+                    color=EXP_PALETTE["ink"],
+                )
+            if not inc_in and c_idx == 0:
+                ax.text(
+                    -0.10, 0.50, r_lbl, transform=ax.transAxes, rotation=90,
+                    ha="center", va="center", fontsize=font_size, fontweight="bold",
+                    color=EXP_PALETTE["ink"],
+                )
+
+    return {
+        "rows": n_rows,
+        "cols": total_cols,
+        "cmap": getattr(cmap_obj, "name", str(cmap)),
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
+    }
 
 
 # ==============================================================================
@@ -1824,6 +2226,10 @@ def plot_correspondence_card_grid(
     *,
     ncols: int = 1,
     font_size: float = 5.2,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
 ) -> Dict[str, Any]:
     """
     Nature-grade **Visual-Evidence** Human <-> LLM Correspondence Triads (Anti-Prose-Box Standard!).
@@ -1834,12 +2240,23 @@ def plot_correspondence_card_grid(
       2. Center: Observed alignment similarity vs. shuffled null distribution + Rank badge
       3. Right:  LLM parcel layer-depth activation profile (`L1..L32`) + 4-tier cognitive
                  hierarchy indicator strip & concise concept chips
-
-    Backward-compatible with legacy card dicts (`badge`, `title`, `subtitle`, `left_hdr`,
-    `left_name`, `right_hdr`, `right_name`, `rank`, `sim`) while accepting optional visual
-    fields (`hemisphere`, `roi_centers`, `roi_accent`, `null_mean`, `null_std`,
-    `layer_peak`, `layer_width`, `tier_idx`, `tier_color`, `concepts`).
     """
+    payload: Optional[Mapping[str, Any]] = cards if isinstance(cards, Mapping) else None
+    if payload is not None:
+        cards = payload.get("cards", ())
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
+
+    resolved_prov = _validate_empirical_provenance(
+        "plot_correspondence_card_grid",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
+    )
+    if cards is None or len(cards) == 0:
+        raise ValueError("plot_correspondence_card_grid requires a non-empty sequence of `cards`.")
+    for c_item in cards:
+        _validate_empirical_provenance("plot_correspondence_card_grid", payload=c_item)
     n = len(cards)
     nrows = int(math.ceil(n / max(1, ncols)))
     cw = 0.99 / ncols
@@ -2044,6 +2461,8 @@ def plot_correspondence_card_grid(
         "n_cards": n,
         "visual_elements": visual_elements,
         "has_prose_only_cards": False,
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
     }
 
 
@@ -2053,127 +2472,335 @@ def plot_correspondence_card_grid(
 
 def plot_moe_routing_dynamics(
     ax_load,
-    ax_spec,
-    ax_train,
+    ax_spec=None,
+    ax_train=None,
+    data: Optional[Mapping[str, Any]] = None,
     *,
-    seed: int = 2025,
+    expert_loads: Optional[Mapping[str, Sequence[float]]] = None,
+    expert_indices: Optional[Sequence[float]] = None,
+    load_variance_lines: Optional[Mapping[str, float]] = None,
+    feature_dims: Optional[Sequence[float]] = None,
+    spectrum_series: Optional[Mapping[str, Sequence[float]]] = None,
+    steps: Optional[Sequence[float]] = None,
+    series_dict: Optional[Mapping[str, Any]] = None,
+    series_bands: Optional[Mapping[str, Tuple[Sequence[float], Sequence[float]]]] = None,
+    reference_hline: Optional[float] = None,
+    annotations: Optional[Mapping[str, Any]] = None,
+    colors: Optional[Mapping[str, str]] = None,
+    provenance: str = "observed",
+    is_demo: bool = False,
+    demo_notice: Optional[str] = None,
+    data_meta: Optional[Mapping[str, Any]] = None,
     font_size: float = 5.4,
 ) -> Dict[str, Any]:
     """
-    NeurIPS'25 Oral MoE Fig. 1 quantitative dynamics panels:
-      1. `ax_load`: 64-Expert Token Balance dual-axis plot with horizontal dashed
-         `W/O Train Variance` vs `Our Train Variance` + bold variance-drop arrow.
-      2. `ax_spec`: Sorted Feature-Dimension Routing Variance spectrum (`Our Train`
-         vs `W/O Train`) with shaded delta bars and upward gain arrows.
-      3. `ax_train`: 500-Step Training Weight Variance divergence (`Ours` climbing
-         vs `Baseline` collapsing with shaded error bars).
-    """
-    rng = np.random.default_rng(seed)
-    c_ours = "#8C2D40"
-    c_ours_lt = "#C87A88"
-    c_base = "#5A7D95"
-    c_base_lt = "#93AEBF"
+    Quantitative MoE routing dynamics plotter:
+      1. `ax_load`: Expert token load balance across experts (`expert_loads`).
+      2. `ax_spec`: Sorted feature-dimension routing variance spectrum (`spectrum_series`).
+      3. `ax_train`: Training-step routing variance curves (`steps` & `series_dict`).
 
-    # 1. 64-Expert Token Load Balance
-    ex = np.arange(64)
-    tok_base = rng.lognormal(mean=5.85, sigma=0.52, size=64)
-    tok_base = np.clip(tok_base, 80, 1380)
-    tok_ours = np.clip(410 + rng.normal(0, 72, size=64), 220, 630)
-    ax_load.plot(ex, tok_base, color=c_base, lw=0.95, marker="o", markersize=1.6, alpha=0.88, label="W/O Train")
-    ax_load.plot(ex, tok_ours, color=c_ours, lw=1.05, marker="^", markersize=1.8, alpha=0.94, label="Our Train")
-    ax_load.axhline(920, color=c_base, lw=0.95, ls="-.", alpha=0.85, label="W/O Var.")
-    ax_load.axhline(200, color=c_ours, lw=1.05, ls="--", alpha=0.90, label="Ours Var.")
-    ax_load.annotate(
-        "", xy=(38, 225), xytext=(38, 900),
-        arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=2.3, mutation_scale=12), zorder=6,
+    Also supports single-axis training dynamics calls `plot_moe_routing_dynamics(ax, steps=..., series_dict=...)`.
+    Strictly requires real logged experimental arrays; NEVER fabricates `"Our Train"` /
+    `"W/O Train"` curves or random logs when data is omitted. Raises `ValueError` if
+    required data is `None`/empty or tagged `provenance="generated"`.
+    """
+    payload = data if isinstance(data, Mapping) else None
+    if payload is not None:
+        expert_loads = expert_loads if expert_loads is not None else payload.get("expert_loads")
+        expert_indices = expert_indices if expert_indices is not None else payload.get("expert_indices")
+        load_variance_lines = (
+            load_variance_lines if load_variance_lines is not None else payload.get("load_variance_lines")
+        )
+        feature_dims = feature_dims if feature_dims is not None else payload.get("feature_dims")
+        spectrum_series = spectrum_series if spectrum_series is not None else payload.get("spectrum_series")
+        steps = steps if steps is not None else payload.get("steps")
+        series_dict = series_dict if series_dict is not None else payload.get("series_dict")
+        series_bands = series_bands if series_bands is not None else payload.get("series_bands")
+        reference_hline = reference_hline if reference_hline is not None else payload.get("reference_hline")
+        annotations = annotations if annotations is not None else payload.get("annotations")
+        colors = colors if colors is not None else payload.get("colors")
+        is_demo = bool(is_demo or payload.get("is_demo", False))
+        demo_notice = demo_notice or payload.get("demo_notice")
+
+    resolved_prov = _validate_empirical_provenance(
+        "plot_moe_routing_dynamics",
+        provenance=provenance,
+        data_meta=data_meta,
+        payload=payload,
     )
-    ax_load.text(
-        19, 760, "Experts Load\nVariance Drop", ha="center", va="center",
-        fontsize=font_size - 0.1, fontweight="bold", fontstyle="italic", color="#7C1D2E",
-        bbox=dict(boxstyle="round,pad=0.20", fc="#FAF4F5", ec="#D4B5BA", lw=0.55, alpha=0.94), zorder=7,
-    )
-    ax_load.set_xlim(-1, 64)
-    ax_load.set_ylim(0, 1480)
-    ax_load.set_xlabel("Expert Index (0..63)", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_load.set_ylabel("Token Count", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_load.text(0.50, 1.03, "Experts Token Balance", transform=ax_load.transAxes,
-                 ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_load.legend(loc="upper right", ncol=2, frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
-                   fontsize=font_size - 0.9, handlelength=1.4, columnspacing=0.6, borderpad=0.22)
-    ax_load.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
-    ax_load.spines["top"].set_visible(False)
-    ax_load.spines["right"].set_visible(False)
-    ax_load.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
+
+    # Support ergonomic 1-axis call `plot_moe_routing_dynamics(ax, steps=..., series_dict=...)`
+    if ax_load is not None and ax_spec is None and ax_train is None:
+        if steps is not None and series_dict is not None and expert_loads is None:
+            ax_train = ax_load
+            ax_load = None
+
+    has_any_data = bool(expert_loads) or bool(spectrum_series) or (steps is not None and bool(series_dict))
+    if not has_any_data:
+        raise ValueError(
+            "plot_moe_routing_dynamics requires real experimental routing logs "
+            "(`expert_loads`, `spectrum_series`, and/or `steps` + `series_dict`); "
+            "refusing to synthesize fake 'Our Train' / 'W/O Train' curves. For layout demos, "
+            "use `examples/demo_scientific_idioms.py:demo_moe_routing_dynamics()`."
+        )
+    if ax_load is not None and not expert_loads:
+        raise ValueError("plot_moe_routing_dynamics: `expert_loads` is required when `ax_load` is provided.")
+    if ax_spec is not None and not spectrum_series:
+        raise ValueError("plot_moe_routing_dynamics: `spectrum_series` is required when `ax_spec` is provided.")
+    if ax_train is not None and (steps is None or not series_dict):
+        raise ValueError("plot_moe_routing_dynamics: `steps` and `series_dict` are required when `ax_train` is provided.")
+
+    default_cycle = ["#8C2D40", "#5A7D95", "#C87A88", "#93AEBF", "#009E73", "#E69F00", "#0072B2", "#CC79A7"]
+    ann = dict(annotations) if isinstance(annotations, Mapping) else {}
+    col_lookup = dict(colors) if isinstance(colors, Mapping) else {}
+
+    def _color_for(name: str, idx: int) -> str:
+        return str(col_lookup.get(name, default_cycle[idx % len(default_cycle)]))
+
+    n_experts_out = 0
+    n_steps_out = 0
+
+    # 1. Expert Token Load Balance
+    if ax_load is not None and expert_loads:
+        load_items = [(str(k), np.asarray(v, dtype=float)) for k, v in expert_loads.items()]
+        for k, arr in load_items:
+            if arr.ndim != 1 or len(arr) == 0 or not np.all(np.isfinite(arr)):
+                raise ValueError(f"plot_moe_routing_dynamics: `expert_loads[{k!r}]` must be a non-empty finite 1D array.")
+        n_experts_out = len(load_items[0][1])
+        if any(len(arr) != n_experts_out for _, arr in load_items):
+            raise ValueError("plot_moe_routing_dynamics: all `expert_loads` series must have equal expert count.")
+        ex = (
+            np.asarray(expert_indices, dtype=float)
+            if expert_indices is not None
+            else np.arange(n_experts_out, dtype=float)
+        )
+        if len(ex) != n_experts_out:
+            raise ValueError("plot_moe_routing_dynamics: `expert_indices` length must match `expert_loads`.")
+
+        markers = ("o", "^", "s", "D")
+        for idx, (lbl, arr) in enumerate(load_items):
+            ax_load.plot(
+                ex, arr, color=_color_for(lbl, idx),
+                lw=1.05 if idx == 1 else 0.95,
+                marker=markers[idx % len(markers)],
+                markersize=1.7, alpha=0.92, label=lbl,
+            )
+        if load_variance_lines:
+            lstyles = ("-.", "--", ":")
+            for v_idx, (vlbl, vval) in enumerate(load_variance_lines.items()):
+                ax_load.axhline(
+                    float(vval), color=_color_for(str(vlbl), v_idx),
+                    lw=1.0, ls=lstyles[v_idx % len(lstyles)], alpha=0.88, label=str(vlbl),
+                )
+        if "load_drop_arrow" in ann:
+            xy_dst, xy_src = ann["load_drop_arrow"]
+            ax_load.annotate(
+                "", xy=tuple(xy_dst), xytext=tuple(xy_src),
+                arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=2.3, mutation_scale=12), zorder=6,
+            )
+        if "load_drop_text" in ann:
+            tx, ty, tstr = ann["load_drop_text"]
+            ax_load.text(
+                tx, ty, str(tstr), ha="center", va="center",
+                fontsize=font_size - 0.1, fontweight="bold", fontstyle="italic", color="#7C1D2E",
+                bbox=dict(boxstyle="round,pad=0.20", fc="#FAF4F5", ec="#D4B5BA", lw=0.55, alpha=0.94), zorder=7,
+            )
+        ax_load.set_xlim(float(ex.min()) - 1.0, float(ex.max()) + 1.0)
+        if "load_ylim" in ann:
+            ax_load.set_ylim(*ann["load_ylim"])
+        else:
+            max_load = max(float(arr.max()) for _, arr in load_items)
+            if load_variance_lines:
+                max_load = max(max_load, max(float(v) for v in load_variance_lines.values()))
+            ax_load.set_ylim(0.0, max_load * 1.15)
+        ax_load.set_xlabel(
+            f"Expert Index (0..{n_experts_out - 1})",
+            fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"],
+        )
+        ax_load.set_ylabel("Token Count", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+        ax_load.text(
+            0.50, 1.03, "Experts Token Balance", transform=ax_load.transAxes,
+            ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"],
+        )
+        ax_load.legend(
+            loc="upper right", ncol=2, frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
+            fontsize=font_size - 0.9, handlelength=1.4, columnspacing=0.6, borderpad=0.22,
+        )
+        ax_load.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
+        ax_load.spines["top"].set_visible(False)
+        ax_load.spines["right"].set_visible(False)
+        ax_load.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
 
     # 2. Sorted Feature-Dimension Routing Variance Spectrum
-    dims = np.linspace(4200, 4740, 82)
-    t_norm = (dims - 4200) / 540.0
-    var_base = 0.0112 * np.exp(-1.55 * t_norm) + 0.0004 * rng.normal(0, 0.35, size=len(dims))
-    var_ours = 0.0124 * np.exp(-0.98 * t_norm) + 0.0012 + 0.0005 * rng.normal(0, 0.55, size=len(dims))
-    var_base = np.clip(var_base, 0.0005, 0.0125)
-    var_ours = np.clip(np.maximum(var_ours, var_base + 0.0012), 0.0015, 0.0132)
-    ax_spec.bar(dims, var_ours, width=4.8, color="#EBD6DA", edgecolor="none", alpha=0.80, zorder=1)
-    ax_spec.bar(dims, var_base, width=4.8, color="#DDE5EC", edgecolor="none", alpha=0.88, zorder=2)
-    ax_spec.plot(dims, var_ours, color=c_ours, lw=1.10, label="Our Train", zorder=4)
-    ax_spec.plot(dims, var_base, color=c_base, lw=0.95, ls="-.", label="W/O Train", zorder=4)
-    for idx_a in (16, 44, 66):
-        ax_spec.annotate(
-            "", xy=(dims[idx_a], var_ours[idx_a] - 0.0003), xytext=(dims[idx_a], var_base[idx_a] + 0.0002),
-            arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=1.55, mutation_scale=9), zorder=5,
+    if ax_spec is not None and spectrum_series:
+        spec_items = [(str(k), np.asarray(v, dtype=float)) for k, v in spectrum_series.items()]
+        for k, arr in spec_items:
+            if arr.ndim != 1 or len(arr) == 0 or not np.all(np.isfinite(arr)):
+                raise ValueError(f"plot_moe_routing_dynamics: `spectrum_series[{k!r}]` must be a non-empty finite 1D array.")
+        n_dims = len(spec_items[0][1])
+        if any(len(arr) != n_dims for _, arr in spec_items):
+            raise ValueError("plot_moe_routing_dynamics: all `spectrum_series` must have equal length.")
+        dims = (
+            np.asarray(feature_dims, dtype=float)
+            if feature_dims is not None
+            else np.arange(n_dims, dtype=float)
         )
-    ax_spec.text(
-        4365, 0.0024, "Discriminative\nRouting Variance", ha="center", va="center",
-        fontsize=font_size - 0.2, fontweight="bold", fontstyle="italic", color="#7C1D2E",
-        bbox=dict(boxstyle="round,pad=0.18", fc="#FAF4F5", ec="#D4B5BA", lw=0.55, alpha=0.94), zorder=6,
-    )
-    ax_spec.set_xlim(4195, 4745)
-    ax_spec.set_ylim(0.0, 0.0138)
-    ax_spec.set_xlabel("Feature Dimension (Sorted)", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_spec.set_ylabel("Variance", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_spec.text(0.50, 1.03, "Routing Output Diverse", transform=ax_spec.transAxes,
-                 ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_spec.legend(loc="upper right", frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
-                   fontsize=font_size - 0.8, borderpad=0.22)
-    ax_spec.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
-    ax_spec.spines["top"].set_visible(False)
-    ax_spec.spines["right"].set_visible(False)
-    ax_spec.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
+        if len(dims) != n_dims:
+            raise ValueError("plot_moe_routing_dynamics: `feature_dims` length must match `spectrum_series`.")
 
-    # 3. 500-Step Training Weight Variance Divergence
-    steps = np.linspace(1, 500, 34)
-    u = steps / 500.0
-    o_ds = 0.0020 + 0.00145 * (1.0 - np.exp(-3.2 * u)) + rng.normal(0, 0.00014, size=len(steps))
-    o_v2 = 0.0021 + 0.00105 * (1.0 - np.exp(-2.8 * u)) + rng.normal(0, 0.00016, size=len(steps))
-    b_ds = 0.0022 - 0.00145 * (1.0 - np.exp(-3.4 * u)) + rng.normal(0, 0.00014, size=len(steps))
-    b_v2 = 0.0020 - 0.00142 * (1.0 - np.exp(-4.0 * u)) + rng.normal(0, 0.00012, size=len(steps))
-    ax_train.axhline(0.0020, color="#4B5563", lw=0.70, ls="--", zorder=1)
-    ax_train.fill_between(steps, o_ds - 0.00018, o_ds + 0.00018, color=c_ours_lt, alpha=0.20, zorder=2)
-    ax_train.fill_between(steps, b_v2 - 0.00016, b_v2 + 0.00016, color=c_base_lt, alpha=0.22, zorder=2)
-    ax_train.plot(steps, o_ds, color=c_ours, lw=1.15, marker="^", markersize=2.2, label="Ours (DS)", zorder=4)
-    ax_train.plot(steps, o_v2, color=c_ours_lt, lw=0.95, ls="--", marker="o", markersize=2.0, label="Ours (V2-Lite)", zorder=4)
-    ax_train.plot(steps, b_ds, color=c_base, lw=0.95, ls="--", marker="^", markersize=2.0, label="Base (DS)", zorder=4)
-    ax_train.plot(steps, b_v2, color=c_base_lt, lw=1.05, marker="o", markersize=2.0, label="Base (V2-Lite)", zorder=4)
-    ax_train.annotate("", xy=(310, 0.00332), xytext=(155, 0.00205),
-                      arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=1.85, mutation_scale=10), zorder=6)
-    ax_train.annotate("", xy=(275, 0.00108), xytext=(155, 0.00195),
-                      arrowprops=dict(arrowstyle="-|>", color="#2B4C6F", lw=1.85, mutation_scale=10), zorder=6)
-    ax_train.text(
-        378, 0.00188, "Routing Variance\nGrowth vs. Collapse", ha="center", va="center",
-        fontsize=font_size - 0.3, fontweight="bold", fontstyle="italic", color=EXP_PALETTE["ink"],
-        bbox=dict(boxstyle="round,pad=0.16", fc="#FAF6EE", ec="#D8C9A8", lw=0.55, alpha=0.94), zorder=7,
-    )
-    ax_train.set_xlim(0, 505)
-    ax_train.set_ylim(0.00005, 0.00385)
-    ax_train.set_yticks([0.0005, 0.0015, 0.0025, 0.0035])
-    ax_train.set_xlabel("Training Step", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_train.set_ylabel("Weight Variance", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_train.text(0.50, 1.03, "Routing Diversity (Training)", transform=ax_train.transAxes,
-                  ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"])
-    ax_train.legend(loc="lower right", ncol=2, frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
-                    fontsize=font_size - 1.05, handlelength=1.3, columnspacing=0.5, borderpad=0.18)
-    ax_train.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
-    ax_train.spines["top"].set_visible(False)
-    ax_train.spines["right"].set_visible(False)
-    ax_train.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
+        if ann.get("spectrum_bars") and len(spec_items) >= 2:
+            bw_s = max(0.6, 0.72 * float(np.median(np.diff(dims)))) if n_dims > 1 else 1.0
+            ax_spec.bar(dims, spec_items[0][1], width=bw_s, color="#EBD6DA", edgecolor="none", alpha=0.80, zorder=1)
+            ax_spec.bar(dims, spec_items[1][1], width=bw_s, color="#DDE5EC", edgecolor="none", alpha=0.88, zorder=2)
 
-    return {"experts": 64, "steps": 500}
+        lstyles_s = ("-", "-.", "--", ":")
+        for idx, (lbl, arr) in enumerate(spec_items):
+            ax_spec.plot(
+                dims, arr, color=_color_for(lbl, idx),
+                lw=1.10 if idx == 0 else 0.95,
+                ls=lstyles_s[idx % len(lstyles_s)], label=lbl, zorder=4,
+            )
+        if "spectrum_gain_indices" in ann and len(spec_items) >= 2:
+            s_top, s_bot = spec_items[0][1], spec_items[1][1]
+            for idx_a in ann["spectrum_gain_indices"]:
+                if 0 <= int(idx_a) < n_dims:
+                    ax_spec.annotate(
+                        "", xy=(dims[idx_a], s_top[idx_a] - 0.0003),
+                        xytext=(dims[idx_a], s_bot[idx_a] + 0.0002),
+                        arrowprops=dict(arrowstyle="-|>", color="#7C1D2E", lw=1.55, mutation_scale=9), zorder=5,
+                    )
+        if "spectrum_text" in ann:
+            tx, ty, tstr = ann["spectrum_text"]
+            ax_spec.text(
+                tx, ty, str(tstr), ha="center", va="center",
+                fontsize=font_size - 0.2, fontweight="bold", fontstyle="italic", color="#7C1D2E",
+                bbox=dict(boxstyle="round,pad=0.18", fc="#FAF4F5", ec="#D4B5BA", lw=0.55, alpha=0.94), zorder=6,
+            )
+        if "spectrum_xlim" in ann:
+            ax_spec.set_xlim(*ann["spectrum_xlim"])
+        else:
+            pad_d = 0.02 * max(1.0, float(dims.max() - dims.min()))
+            ax_spec.set_xlim(float(dims.min()) - pad_d, float(dims.max()) + pad_d)
+        if "spectrum_ylim" in ann:
+            ax_spec.set_ylim(*ann["spectrum_ylim"])
+        else:
+            max_sv = max(float(arr.max()) for _, arr in spec_items)
+            ax_spec.set_ylim(0.0, max_sv * 1.15)
+        ax_spec.set_xlabel("Feature Dimension (Sorted)", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+        ax_spec.set_ylabel("Variance", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+        ax_spec.text(
+            0.50, 1.03, "Routing Output Diverse", transform=ax_spec.transAxes,
+            ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"],
+        )
+        ax_spec.legend(
+            loc="upper right", frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
+            fontsize=font_size - 0.8, borderpad=0.22,
+        )
+        ax_spec.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
+        ax_spec.spines["top"].set_visible(False)
+        ax_spec.spines["right"].set_visible(False)
+        ax_spec.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
+
+    # 3. Training Step Weight Variance Dynamics
+    if ax_train is not None and steps is not None and series_dict:
+        st_arr = np.asarray(steps, dtype=float)
+        if st_arr.ndim != 1 or len(st_arr) == 0 or not np.all(np.isfinite(st_arr)):
+            raise ValueError("plot_moe_routing_dynamics: `steps` must be a non-empty finite 1D array.")
+        n_steps_out = int(len(st_arr))
+
+        if reference_hline is not None:
+            ax_train.axhline(float(reference_hline), color="#4B5563", lw=0.70, ls="--", zorder=1)
+
+        parsed_train: List[Tuple[str, np.ndarray, Optional[Tuple[np.ndarray, np.ndarray]], Dict[str, Any]]] = []
+        for idx, (s_name, s_spec) in enumerate(series_dict.items()):
+            extra_kw: Dict[str, Any] = {}
+            band_i: Optional[Tuple[np.ndarray, np.ndarray]] = None
+            if isinstance(s_spec, Mapping):
+                _validate_empirical_provenance("plot_moe_routing_dynamics", payload=s_spec)
+                vals = np.asarray(s_spec.get("values", s_spec.get("y")), dtype=float)
+                if "std" in s_spec and s_spec["std"] is not None:
+                    sd = np.asarray(s_spec["std"], dtype=float)
+                    band_i = (vals - sd, vals + sd)
+                for k_opt in ("color", "ls", "lw", "marker"):
+                    if k_opt in s_spec and s_spec[k_opt] is not None:
+                        extra_kw[k_opt] = s_spec[k_opt]
+            else:
+                vals = np.asarray(s_spec, dtype=float)
+            if vals.ndim != 1 or len(vals) != n_steps_out or not np.all(np.isfinite(vals)):
+                raise ValueError(
+                    f"plot_moe_routing_dynamics: `series_dict[{s_name!r}]` must be a finite 1D array matching `len(steps)` ({n_steps_out})."
+                )
+            if series_bands and s_name in series_bands:
+                lo_b, hi_b = series_bands[s_name]
+                band_i = (np.asarray(lo_b, dtype=float), np.asarray(hi_b, dtype=float))
+            parsed_train.append((str(s_name), vals, band_i, extra_kw))
+
+        style_presets = [
+            ("-", "^", 1.15),
+            ("--", "o", 0.95),
+            ("--", "^", 0.95),
+            ("-", "o", 1.05),
+        ]
+        for idx, (s_name, vals, band_i, extra_kw) in enumerate(parsed_train):
+            col = str(extra_kw.get("color", _color_for(s_name, idx)))
+            ls_d, mk_d, lw_d = style_presets[idx % len(style_presets)]
+            if band_i is not None:
+                ax_train.fill_between(st_arr, band_i[0], band_i[1], color=col, alpha=0.20, zorder=2)
+            ax_train.plot(
+                st_arr, vals,
+                color=col,
+                lw=float(extra_kw.get("lw", lw_d)),
+                ls=str(extra_kw.get("ls", ls_d)),
+                marker=str(extra_kw.get("marker", mk_d)),
+                markersize=2.0,
+                label=s_name,
+                zorder=4,
+            )
+
+        for xy_dst, xy_src, acol in ann.get("train_arrows", ()):
+            ax_train.annotate(
+                "", xy=tuple(xy_dst), xytext=tuple(xy_src),
+                arrowprops=dict(arrowstyle="-|>", color=str(acol), lw=1.85, mutation_scale=10), zorder=6,
+            )
+        if "train_text" in ann:
+            tx, ty, tstr = ann["train_text"]
+            ax_train.text(
+                tx, ty, str(tstr), ha="center", va="center",
+                fontsize=font_size - 0.3, fontweight="bold", fontstyle="italic", color=EXP_PALETTE["ink"],
+                bbox=dict(boxstyle="round,pad=0.16", fc="#FAF6EE", ec="#D8C9A8", lw=0.55, alpha=0.94), zorder=7,
+            )
+        if "train_xlim" in ann:
+            ax_train.set_xlim(*ann["train_xlim"])
+        else:
+            ax_train.set_xlim(min(0.0, float(st_arr.min())), float(st_arr.max()) * 1.02)
+        if "train_ylim" in ann:
+            ax_train.set_ylim(*ann["train_ylim"])
+        else:
+            all_tv = np.concatenate([v for _, v, _, _ in parsed_train])
+            v_lo, v_hi = float(all_tv.min()), float(all_tv.max())
+            pad_tv = 0.14 * max(1e-6, v_hi - v_lo)
+            ax_train.set_ylim(max(0.0, v_lo - pad_tv) if v_lo >= 0 else v_lo - pad_tv, v_hi + pad_tv)
+        if "train_yticks" in ann:
+            ax_train.set_yticks(list(ann["train_yticks"]))
+        ax_train.set_xlabel("Training Step", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+        ax_train.set_ylabel("Weight Variance", fontsize=font_size, fontweight="bold", color=EXP_PALETTE["ink"])
+        ax_train.text(
+            0.50, 1.03, "Routing Diversity (Training)", transform=ax_train.transAxes,
+            ha="center", va="bottom", fontsize=font_size + 0.5, fontweight="bold", color=EXP_PALETTE["ink"],
+        )
+        ax_train.legend(
+            loc="lower right", ncol=2 if len(parsed_train) >= 3 else 1,
+            frameon=True, facecolor="#FFFFFF", edgecolor="#D1D5DB",
+            fontsize=font_size - 1.05, handlelength=1.3, columnspacing=0.5, borderpad=0.18,
+        )
+        ax_train.tick_params(labelsize=font_size - 0.5, length=2.0, width=0.55)
+        ax_train.spines["top"].set_visible(False)
+        ax_train.spines["right"].set_visible(False)
+        ax_train.grid(True, color="#E8ECF2", lw=0.45, ls="--", zorder=0)
+
+    return {
+        "experts": n_experts_out,
+        "steps": n_steps_out,
+        "provenance": resolved_prov,
+        "is_demo": bool(is_demo or resolved_prov == "synthetic_demo"),
+    }

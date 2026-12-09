@@ -1,22 +1,20 @@
 #!/usr/bin/env python3
 """
-composite_figure_toolkit.py (v17) — Pure-Vector Multi-Panel Nature / NeurIPS Hybrid
+composite_figure_toolkit.py (v20) — Hybrid-Publication & Pure-Vector Multi-Panel
 Figure Composer & Mobile / Oral-Talk Legibility Auditor for `academic-drawio-figures`.
 
 Unites Draw.io / Pure-SVG conceptual schematics (`drawio_toolkit.py`) with Matplotlib
-vector statistical, embedding, cortical, and similarity-matrix plots (`exp_plot_toolkit.py`)
-into ONE cohesive multi-panel publication figure:
-  - Unified standalone `.svg` (strictly namespaced IDs — zero clipPath/marker/gradient collisions)
-  - 100% Pure-Vector `.pdf` (`0` raster `/Image` XObjects verified via PyMuPDF + raw stream scan)
-  - 2x Retina `.png` preview via headless Chrome
+statistical, embedding, cortical, attribution, and similarity-matrix plots (`exp_plot_toolkit.py`)
+into ONE cohesive multi-panel publication figure under unified `asset_policy`:
+  - `asset_policy="hybrid_publication"` (default): editable vector text, axes, borders,
+    dividers, and schematics paired with controlled empirical/symbolic raster `<image>`
+    layers (`editable_granularity="object_level_hybrid"` when raster XObjects > 0,
+    or `"full_vector_paths"` when 0).
+  - `asset_policy="vector_only"`: strict 0-raster enforcement across Matplotlib artists,
+    SVG `<image>` tags, and PDF `/Image` XObjects.
+  - 2x Retina `.png` preview via headless Chrome.
   - Simulated Mobile (`390 px` logical / `780 px` 2x Retina WeChat & X feed) and Projector
     (`medium="talk"`) legibility auditing (`audit_mobile_and_talk_readability`).
-
-Exemplars enabled:
-  - NeuroCogMap (Nature-style Fig. 1, 3, 5): conceptual LLM->SAE pipeline + human cortical
-    parcel alignment + hallucination mechanism/intervention trajectories + clustered RSA matrix.
-  - NeurIPS Oral MoE (Fig. 1): routing optimization -> expert load balance -> token t-SNE manifold.
-  - Classic AI mechanisms + Statistical/Color honesty composites (Weissgerber, Distill, Crameri, Rougier).
 """
 
 from __future__ import annotations
@@ -58,6 +56,31 @@ except ImportError:
 PX_PER_INCH: float = 96.0
 PT_PER_INCH: float = 72.0
 PX_PER_PT: float = PX_PER_INCH / PT_PER_INCH
+
+VALID_ASSET_POLICIES: Tuple[str, ...] = ("hybrid_publication", "vector_only")
+
+
+def _resolve_asset_policy(
+    asset_policy: Optional[str] = "hybrid_publication",
+    *,
+    strict_pure_vector: Optional[bool] = None,
+    sanitize_rasters: Optional[bool] = None,
+) -> str:
+    """
+    Validate and resolve `asset_policy` (`"hybrid_publication"` | `"vector_only"`).
+
+    Backward compatibility: if `strict_pure_vector=True` or `sanitize_rasters=True`
+    is explicitly passed (without `asset_policy="vector_only"` already set), resolve
+    to `"vector_only"`.
+    """
+    norm = "hybrid_publication" if asset_policy is None else str(asset_policy).strip().lower()
+    if norm not in VALID_ASSET_POLICIES:
+        raise ValueError(
+            f"Invalid asset_policy={asset_policy!r}; expected one of {VALID_ASSET_POLICIES}."
+        )
+    if strict_pure_vector is True or sanitize_rasters is True:
+        return "vector_only"
+    return norm
 
 _FALLBACK_MEDIUM_PROFILES: Dict[str, Dict[str, Any]] = {
     "paper": {
@@ -179,18 +202,36 @@ def mpl_figure_to_vector_svg(
     tight: bool = True,
     pad_inches: float = 0.02,
     transparent: bool = True,
-    sanitize_rasters: bool = True,
+    asset_policy: str = "hybrid_publication",
+    sanitize_rasters: Optional[bool] = None,
+    strict_pure_vector: Optional[bool] = None,
     close: bool = True,
 ) -> str:
     """
-    Export a Matplotlib `Figure` to a 100% pure-vector SVG string with selectable `<text>`
-    (`svg.fonttype = 'none'`) and zero composite rasterization (`image.composite_image = False`).
+    Export a Matplotlib `Figure` to an SVG string with selectable `<text>`
+    (`svg.fonttype = 'none'`) and zero composite image merging (`image.composite_image = False`).
+
+    Under `asset_policy="hybrid_publication"` (default), `AxesImage` (`ax.imshow`) and
+    per-artist `rasterized=True` heavy scatter layers are permitted while vector text
+    and axes remain editable. Under `asset_policy="vector_only"` (or legacy
+    `sanitize_rasters=True` / `strict_pure_vector=True`), any raster artist raises `ValueError`.
     """
     import matplotlib as mpl
     import matplotlib.pyplot as plt
 
-    if sanitize_rasters:
-        # Auto-upgrade any Gouraud colorbar solids to flat vector pcolormesh before SVG export
+    policy = _resolve_asset_policy(
+        asset_policy,
+        strict_pure_vector=strict_pure_vector,
+        sanitize_rasters=sanitize_rasters,
+    )
+
+    if getattr(fig, "get_rasterized", lambda: False)():
+        raise ValueError(
+            "Whole-figure rasterization (`fig.set_rasterized(True)`) destroys editable vector "
+            "text and axes. Rasterize only specific heavy data artists (`rasterized=True`) or `ax.imshow`."
+        )
+
+    if policy == "vector_only":
         for ax in list(fig.axes):
             for coll in list(getattr(ax, "collections", [])):
                 shading = getattr(coll, "_shading", None)
@@ -199,10 +240,15 @@ def mpl_figure_to_vector_svg(
                         "Matplotlib Gouraud-shaded QuadMesh/colorbar detected (rasterizes to <image> in SVG/PDF). "
                         "Use `pcolormesh(..., shading='flat')` or stepped vector colorbar patches."
                     )
+                if getattr(coll, "get_rasterized", lambda: False)():
+                    raise ValueError(
+                        "Rasterized Matplotlib collection (`rasterized=True`) is forbidden under "
+                        "`asset_policy='vector_only'`."
+                    )
             if getattr(ax, "images", None):
                 raise ValueError(
                     "Matplotlib `AxesImage` (`ax.imshow`) detected (rasterizes to <image> in SVG/PDF). "
-                    "Use `ax.pcolormesh(..., shading='flat')` for 100% pure-vector heatmaps/matrices."
+                    "Use `ax.pcolormesh(..., shading='flat')` for `vector_only` or `asset_policy='hybrid_publication'`."
                 )
 
     buf = io.StringIO()
@@ -223,10 +269,10 @@ def mpl_figure_to_vector_svg(
         plt.close(fig)
 
     svg_text = buf.getvalue()
-    if sanitize_rasters and re.search(r"<image\b", svg_text, flags=re.IGNORECASE):
+    if policy == "vector_only" and re.search(r"<image\b", svg_text, flags=re.IGNORECASE):
         raise ValueError(
-            "Matplotlib emitted a raster `<image>` inside SVG output. Replace `imshow`/Gouraud colorbar "
-            "with `pcolormesh(..., shading='flat')` or vector patches."
+            "Matplotlib emitted a raster `<image>` inside SVG output under `asset_policy='vector_only'`. "
+            "Replace `imshow`/Gouraud colorbar with `pcolormesh(..., shading='flat')` or vector patches."
         )
     return svg_text
 
@@ -335,10 +381,14 @@ def parse_svg_box(svg_text: str) -> Tuple[float, float, Tuple[float, float, floa
     return 400.0, 260.0, (0.0, 0.0, 400.0, 260.0)
 
 
-def _coerce_panel_svg_string(source: Any) -> str:
+def _coerce_panel_svg_string(
+    source: Any,
+    *,
+    asset_policy: str = "hybrid_publication",
+) -> str:
     """Resolve `.svg` path, `.drawio` path, `DrawioBuilder`, Matplotlib `Figure`, or SVG string."""
     if hasattr(source, "savefig") and callable(getattr(source, "savefig")):
-        return mpl_figure_to_vector_svg(source)
+        return mpl_figure_to_vector_svg(source, asset_policy=asset_policy)
     if isinstance(source, DrawioBuilder):
         return drawio_to_vector_svg(source)
     if isinstance(source, Path):
@@ -363,7 +413,8 @@ def namespace_svg_fragment(
     svg_text: str,
     prefix: str,
     *,
-    strict_pure_vector: bool = True,
+    asset_policy: str = "hybrid_publication",
+    strict_pure_vector: Optional[bool] = None,
     strip_outer_white_bg: bool = True,
 ) -> Dict[str, Any]:
     """
@@ -371,15 +422,17 @@ def namespace_svg_fragment(
     `xlink:href="#..."`, `href="#..."`, `<style>`) so multiple Matplotlib and Draw.io
     panels never collide inside one unified `<svg>`.
     """
+    policy = _resolve_asset_policy(asset_policy, strict_pure_vector=strict_pure_vector)
     cleaned = re.sub(r"^\s*<\?xml[^>]*\?>\s*", "", svg_text)
     cleaned = re.sub(r"^\s*<!DOCTYPE[^>]*>\s*", "", cleaned, flags=re.IGNORECASE | re.DOTALL)
     cleaned = re.sub(r"<!--.*?-->", "", cleaned, flags=re.DOTALL)
     cleaned = re.sub(r"<metadata\b[^>]*>.*?</metadata>", "", cleaned, flags=re.IGNORECASE | re.DOTALL)
 
-    if strict_pure_vector and re.search(r"<image\b", cleaned, flags=re.IGNORECASE):
+    image_hits = len(re.findall(r"<image\b", cleaned, flags=re.IGNORECASE))
+    if policy == "vector_only" and image_hits > 0:
         raise ValueError(
-            f"Panel `{prefix}` contains an embedded raster `<image>` element! "
-            "All hybrid composite panels must be 100% pure vector."
+            f"Panel `{prefix}` contains an embedded raster `<image>` element, which is forbidden "
+            "under `asset_policy='vector_only'` (`strict_pure_vector=True`)."
         )
 
     w_px, h_px, (vx, vy, vw, vh) = parse_svg_box(cleaned)
@@ -443,6 +496,8 @@ def namespace_svg_fragment(
         "viewBox": (vx, vy, vw, vh),
         "inner_svg": inner,
         "namespaced_id_count": len(ids),
+        "image_count": image_hits,
+        "asset_policy": policy,
     }
 
 
@@ -480,15 +535,21 @@ def compose_hybrid_vector_figure(
     *,
     outer_pad_in: float = 0.04,
     png_scale: int = 2,
-    strict_pure_vector: bool = True,
+    asset_policy: str = "hybrid_publication",
+    strict_pure_vector: Optional[bool] = None,
+    min_dpi: int = 300,
     figure_header: str = "",
 ) -> Dict[str, Any]:
     """
-    Compose multiple Draw.io / SVG / Matplotlib vector panels into ONE unified multi-panel
-    pure-vector `.svg`, export a `0`-raster `.pdf` (`0` `/Image` XObjects), and render a `2x` PNG.
+    Compose multiple Draw.io / SVG / Matplotlib panels into ONE unified multi-panel
+    `.svg`, export a `.pdf` audited against `asset_policy` (`"hybrid_publication"` by default,
+    or `"vector_only"` when `asset_policy="vector_only"` / `strict_pure_vector=True`),
+    and render a `2x` PNG preview.
     """
     if not panels:
         raise ValueError("`panels` must contain at least one PanelSpec.")
+
+    policy = _resolve_asset_policy(asset_policy, strict_pure_vector=strict_pure_vector)
 
     prof = _resolve_medium_profile(medium)
     badge_pt = float(prof.get("badge_pt", 9.0))
@@ -560,11 +621,11 @@ def compose_hybrid_vector_figure(
     for idx, p in enumerate(panels):
         safe_id = re.sub(r"[^A-Za-z0-9_]+", "", p.panel_id) or f"idx{idx}"
         prefix = f"p{idx}_{safe_id}"
-        raw_svg = _coerce_panel_svg_string(p.svg_path_or_str)
+        raw_svg = _coerce_panel_svg_string(p.svg_path_or_str, asset_policy=policy)
         frag = namespace_svg_fragment(
             raw_svg,
             prefix,
-            strict_pure_vector=strict_pure_vector,
+            asset_policy=policy,
             strip_outer_white_bg=p.strip_child_white_bg and (p.bg is None),
         )
 
@@ -685,8 +746,19 @@ def compose_hybrid_vector_figure(
     # Validate XML well-formedness immediately
     root_el = ET.fromstring(master_svg)
     img_tags = sum(1 for el in root_el.iter() if el.tag.split("}")[-1].lower() == "image")
-    if strict_pure_vector and img_tags > 0:
-        raise AssertionError(f"Composed SVG unexpectedly contains {img_tags} raster <image> tags!")
+    vec_tags = sum(
+        1
+        for el in root_el.iter()
+        if el.tag.split("}")[-1].lower() in ("text", "path", "line", "polyline", "polygon", "circle", "ellipse", "foreignobject")
+    )
+    if policy == "vector_only" and img_tags > 0:
+        raise AssertionError(
+            f"Composed SVG contains {img_tags} raster <image> tags under asset_policy='vector_only'!"
+        )
+    if policy == "hybrid_publication" and img_tags > 0 and vec_tags == 0:
+        raise AssertionError(
+            "Composed hybrid SVG contains raster <image> tags but zero editable vector text/axes elements!"
+        )
 
     out_svg_p = Path(out_svg)
     out_svg_p.parent.mkdir(parents=True, exist_ok=True)
@@ -702,6 +774,10 @@ def compose_hybrid_vector_figure(
         "panel_count": len(panels),
         "panels": panel_meta,
         "svg_images": img_tags,
+        "asset_policy": policy,
+        "raster_xobject_count": img_tags,
+        "editable_granularity": "object_level_hybrid" if img_tags > 0 else "full_vector_paths",
+        "passed": True,
     }
 
     if out_png is not None or out_pdf is not None:
@@ -774,7 +850,7 @@ def compose_hybrid_vector_figure(
                 tmp_pdf_html.unlink(missing_ok=True)
 
             result["pdf_path"] = str(pdf_p)
-            result.update(verify_zero_raster_pdf(pdf_p, strict=strict_pure_vector))
+            result.update(verify_pdf_asset_policy(pdf_p, asset_policy=policy, min_dpi=min_dpi, strict=True))
 
     return result
 
@@ -816,6 +892,129 @@ def verify_zero_raster_pdf(pdf_path: Union[Path, str], *, strict: bool = True) -
     }
 
 
+def verify_pdf_asset_policy(
+    pdf_path: Union[Path, str],
+    asset_policy: str = "hybrid_publication",
+    min_dpi: int = 300,
+    *,
+    strict: bool = False,
+    strict_dpi: bool = False,
+) -> Dict[str, Any]:
+    """
+    Verify a PDF against `asset_policy` (`"hybrid_publication"` | `"vector_only"`).
+
+    - `"vector_only"`: enforces 1 page and `0` raster `/Image` XObjects.
+    - `"hybrid_publication"`: permits controlled raster `/Image` XObjects (e.g. real photos,
+      empirical overlays, high-density rasterized scatter layers, symbolic PNG icons) while
+      verifying that vector text/axes remain intact (`fonts > 0`, `text_spans > 0`, or
+      multi-element vector `drawings`) and inspecting effective image DPI against `min_dpi`.
+    """
+    policy = _resolve_asset_policy(asset_policy)
+    p = Path(pdf_path)
+    raw = p.read_bytes()
+    if not raw.startswith(b"%PDF-"):
+        raise AssertionError(f"{p.name}: invalid PDF header")
+    raw_img = len(re.findall(rb"/Subtype\s*/Image\b", raw))
+
+    dpi_details: List[Dict[str, Any]] = []
+    low_dpi_warnings: List[str] = []
+    text_spans = 0
+
+    doc = fitz.open(str(p))
+    try:
+        pages = len(doc)
+        if pages >= 1:
+            pg = doc[0]
+            fitz_img = len(pg.get_images(full=True))
+            drawings = len(pg.get_drawings())
+            fonts = len(pg.get_fonts())
+            rect_pt = (round(float(pg.rect.width), 2), round(float(pg.rect.height), 2))
+            for blk in pg.get_text("dict").get("blocks", []):
+                if blk.get("type") != 0:
+                    continue
+                for ln in blk.get("lines", []):
+                    for sp in ln.get("spans", []):
+                        if str(sp.get("text", "")).strip():
+                            text_spans += 1
+            if hasattr(pg, "get_image_info"):
+                for idx_im, info in enumerate(pg.get_image_info(xrefs=True)):
+                    bbox = info.get("bbox", (0.0, 0.0, 0.0, 0.0))
+                    bw_pt = max(0.0, float(bbox[2]) - float(bbox[0]))
+                    bh_pt = max(0.0, float(bbox[3]) - float(bbox[1]))
+                    px_w = int(info.get("width", 0) or 0)
+                    px_h = int(info.get("height", 0) or 0)
+                    if bw_pt > 0.5 and bh_pt > 0.5 and px_w > 0 and px_h > 0:
+                        eff_dpi = round(min(px_w / (bw_pt / PT_PER_INCH), px_h / (bh_pt / PT_PER_INCH)), 1)
+                    else:
+                        eff_dpi = float(min(info.get("xres", 0) or 0, info.get("yres", 0) or 0))
+                    dpi_details.append(
+                        {
+                            "index": idx_im,
+                            "xref": info.get("xref"),
+                            "pixel_size": (px_w, px_h),
+                            "bbox_pt": tuple(round(float(v), 2) for v in bbox),
+                            "effective_dpi": eff_dpi,
+                        }
+                    )
+                    if min_dpi and eff_dpi > 0 and eff_dpi < float(min_dpi):
+                        low_dpi_warnings.append(f"LOW_ASSET_DPI(image_{idx_im}:{eff_dpi:.1f}<{int(min_dpi)})")
+        else:
+            fitz_img = 0
+            drawings = 0
+            fonts = 0
+            rect_pt = (0.0, 0.0)
+    finally:
+        doc.close()
+
+    raster_count = max(fitz_img, raw_img)
+    pure_ok = (pages == 1) and (fitz_img == 0) and (raw_img == 0)
+    if raster_count == 0:
+        vector_intact = (pages == 1) and (drawings > 0 or fonts > 0 or text_spans > 0)
+    else:
+        vector_intact = (pages == 1) and (fonts > 0 or text_spans > 0 or drawings > 1)
+
+    issues: List[str] = []
+    if pages != 1:
+        issues.append(f"EXPECTED_SINGLE_PAGE(got={pages})")
+    if policy == "vector_only" and raster_count > 0:
+        issues.append(f"RASTER_XOBJECT_FORBIDDEN_IN_VECTOR_ONLY(count={raster_count})")
+    if policy == "hybrid_publication" and not vector_intact:
+        issues.append("NO_VECTOR_TEXT_OR_AXES_INTACT")
+    if strict_dpi and low_dpi_warnings:
+        issues.extend(low_dpi_warnings)
+
+    passed = len(issues) == 0
+    if strict and not passed:
+        raise AssertionError(
+            f"{p.name}: PDF asset_policy={policy!r} verification failed "
+            f"(pages={pages}, raster_xobject_count={raster_count}, issues={issues})"
+        )
+
+    eff_dpis = [d["effective_dpi"] for d in dpi_details if d["effective_dpi"] > 0]
+    editable_granularity = "object_level_hybrid" if raster_count > 0 else "full_vector_paths"
+    return {
+        "asset_policy": policy,
+        "raster_xobject_count": raster_count,
+        "editable_granularity": editable_granularity,
+        "passed": passed,
+        "vector_text_or_axes_intact": vector_intact,
+        "pure_vector_ok": pure_ok,
+        "pdf_bytes": len(raw),
+        "pdf_pages": pages,
+        "pdf_rect_pt": rect_pt,
+        "pdf_drawings": drawings,
+        "pdf_fonts": fonts,
+        "pdf_text_spans": text_spans,
+        "pdf_images": fitz_img,
+        "raw_image_xobjects": raw_img,
+        "min_dpi": int(min_dpi),
+        "min_effective_dpi": min(eff_dpis) if eff_dpis else None,
+        "image_dpi_details": dpi_details,
+        "warnings": low_dpi_warnings,
+        "issues": issues,
+    }
+
+
 # ==============================================================================
 # MOBILE FEED (`390 px`) & ORAL PROJECTOR (`medium="talk"`) LEGIBILITY AUDITOR
 # ==============================================================================
@@ -833,6 +1032,7 @@ def audit_mobile_and_talk_readability(
     medium: str = "social_mobile",
     *,
     viewport_px: Optional[int] = None,
+    asset_policy: str = "hybrid_publication",
 ) -> Dict[str, Any]:
     """
     Audit simulated mobile-feed (`390 px` logical CSS width / `780 px` 2x Retina WeChat & X preview)
@@ -1039,6 +1239,14 @@ def audit_mobile_and_talk_readability(
         warnings.append(f"extreme_aspect_ratio({aspect_ratio:.2f} not in [{ar_lo},{ar_hi}])")
         suggestions.append("Reflow ultra-wide banner or ultra-tall strip into a balanced 16:10 to 4:5 grid.")
 
+    policy = _resolve_asset_policy(asset_policy)
+    policy_report: Optional[Dict[str, Any]] = None
+    if pdf_candidate is not None:
+        policy_report = verify_pdf_asset_policy(pdf_candidate, asset_policy=policy)
+        if not policy_report["passed"]:
+            warnings.extend(policy_report["issues"])
+            suggestions.append(f"Satisfy PDF asset_policy={policy!r} check ({policy_report['issues']}).")
+
     passed = len(warnings) == 0
     if passed and (eff_med_px is None or eff_med_px >= thresholds["min_median_css_px"] * 1.35):
         grade = "A_native_glanceable"
@@ -1049,9 +1257,10 @@ def audit_mobile_and_talk_readability(
     else:
         grade = "F_illegible"
 
-    return {
+    out_rep: Dict[str, Any] = {
         "file": p.name,
         "medium": med_key,
+        "asset_policy": policy,
         "viewport_logical_px": target_vp,
         "passed": passed,
         "grade": grade,
@@ -1067,6 +1276,10 @@ def audit_mobile_and_talk_readability(
         "effective_p10_css_px": eff_p10_px,
         "effective_min_css_px": eff_min_px,
     }
+    if policy_report is not None:
+        out_rep["editable_granularity"] = policy_report["editable_granularity"]
+        out_rep["raster_xobject_count"] = policy_report["raster_xobject_count"]
+    return out_rep
 
 
 # ==============================================================================
@@ -1089,8 +1302,32 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         help="Target viewing medium",
     )
 
-    p_ver = sub.add_parser("verify-pdf", help="Verify 1-page 0-raster pure-vector PDF")
+    p_aud.add_argument(
+        "--asset-policy",
+        default="hybrid_publication",
+        choices=VALID_ASSET_POLICIES,
+        help="Asset granularity policy (`hybrid_publication` or `vector_only`)",
+    )
+
+    p_ver = sub.add_parser("verify-pdf", help="Verify 1-page PDF against pure-vector or hybrid asset policy")
     p_ver.add_argument("paths", nargs="+", type=Path, help="PDF paths to inspect")
+    p_ver.add_argument(
+        "--asset-policy",
+        default="vector_only",
+        choices=VALID_ASSET_POLICIES,
+        help="Asset policy (`vector_only` default for verify-pdf; pass `hybrid_publication` for hybrid plates)",
+    )
+    p_ver.add_argument("--min-dpi", type=int, default=300, help="Advisory print DPI target for raster XObjects")
+
+    p_pol = sub.add_parser("verify-asset-policy", help="Verify PDF under v20 asset_policy (default: hybrid_publication)")
+    p_pol.add_argument("paths", nargs="+", type=Path, help="PDF paths to inspect")
+    p_pol.add_argument(
+        "--asset-policy",
+        default="hybrid_publication",
+        choices=VALID_ASSET_POLICIES,
+        help="Asset policy (`hybrid_publication` or `vector_only`)",
+    )
+    p_pol.add_argument("--min-dpi", type=int, default=300, help="Advisory print DPI target for raster XObjects")
 
     p_bal = sub.add_parser("audit-balance", help="Two-sided Goldilocks spatial-balance audit (anti-sparse & anti-cramped)")
     p_bal.add_argument("paths", nargs="+", type=Path, help="PDF or PNG figure paths")
@@ -1105,7 +1342,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
     if args.cmd == "audit-readability":
         any_fail = False
         for fp in args.paths:
-            rep = audit_mobile_and_talk_readability(fp, medium=args.medium)
+            rep = audit_mobile_and_talk_readability(fp, medium=args.medium, asset_policy=args.asset_policy)
             if not rep["passed"]:
                 any_fail = True
             print(json.dumps(rep, ensure_ascii=False))
@@ -1113,9 +1350,21 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
 
     if args.cmd == "verify-pdf":
         for fp in args.paths:
-            rep = verify_zero_raster_pdf(fp, strict=True)
+            if args.asset_policy == "vector_only":
+                rep = verify_zero_raster_pdf(fp, strict=True)
+            else:
+                rep = verify_pdf_asset_policy(fp, asset_policy=args.asset_policy, min_dpi=args.min_dpi, strict=True)
             print(json.dumps({"file": fp.name, **rep}, ensure_ascii=False))
         return 0
+
+    if args.cmd == "verify-asset-policy":
+        any_fail = False
+        for fp in args.paths:
+            rep = verify_pdf_asset_policy(fp, asset_policy=args.asset_policy, min_dpi=args.min_dpi)
+            if not rep["passed"]:
+                any_fail = True
+            print(json.dumps({"file": fp.name, **rep}, ensure_ascii=False))
+        return 1 if any_fail else 0
 
     if args.cmd == "audit-balance":
         from exp_plot_toolkit import audit_spatial_balance

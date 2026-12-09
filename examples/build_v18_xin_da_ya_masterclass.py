@@ -36,6 +36,8 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 EXAMPLES_DIR = SKILL_DIR / "examples"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+if str(EXAMPLES_DIR) not in sys.path:
+    sys.path.insert(0, str(EXAMPLES_DIR))
 
 from palette_themes import (
     EXP_PALETTE,
@@ -51,6 +53,7 @@ from exp_plot_toolkit import (
     plot_raincloud_or_dot_box,
 )
 import scientific_idioms as si
+from demo_scientific_idioms import demo_rougier_paper_vs_talk_dynamical
 
 
 def _hdr(fig: plt.Figure, x: float, y: float, letter: str, title: str, fs: float = 8.0) -> None:
@@ -223,7 +226,12 @@ def build_plate5_xin_da_ya_masterclass() -> Dict[str, int]:
 
     ax_rp = fig.add_axes([0.054, 0.302, 0.284, 0.190])
     ax_rt = fig.add_axes([0.398, 0.302, 0.284, 0.190])
-    si.plot_rougier_paper_vs_talk_dynamical(ax_rp, ax_rt, n_trajectories=210, seed=14, font_size=5.5)
+    si.plot_rougier_paper_vs_talk_dynamical(
+        ax_rp,
+        ax_rt,
+        demo_rougier_paper_vs_talk_dynamical(n_trajectories=210, seed=14),
+        font_size=5.5,
+    )
 
     # f: Grounded Area vs. Radius Honesty Comparison Card (eliminating sparse white void!)
     ax_ar = fig.add_axes([0.712, 0.296, 0.274, 0.198])

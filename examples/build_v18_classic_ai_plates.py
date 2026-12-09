@@ -31,6 +31,8 @@ SCRIPTS_DIR = SKILL_DIR / "scripts"
 EXAMPLES_DIR = SKILL_DIR / "examples"
 if str(SCRIPTS_DIR) not in sys.path:
     sys.path.insert(0, str(SCRIPTS_DIR))
+if str(EXAMPLES_DIR) not in sys.path:
+    sys.path.insert(0, str(EXAMPLES_DIR))
 
 from palette_themes import set_paper_theme
 from drawio_toolkit import (
@@ -49,6 +51,7 @@ from composite_figure_toolkit import (
     verify_zero_raster_pdf,
 )
 import scientific_idioms as si
+from demo_scientific_idioms import demo_gradcam_attribution_grid
 
 
 # ==============================================================================
@@ -383,7 +386,12 @@ def build_plate4b_clip_and_gradcam() -> Dict[str, object]:
     for r in range(2):
         for c in range(4):
             axes_gc[r, c] = fig_gc.add_axes([0.055 + c * 0.212, 0.50 - r * 0.415, 0.192, 0.375])
-    si.plot_gradcam_attribution_grid(axes_gc, cmap="batlow", font_size=5.8, include_input_col=True)
+    si.plot_gradcam_attribution_grid(
+        axes_gc,
+        demo_gradcam_attribution_grid(include_input_col=True),
+        cmap="batlow",
+        font_size=5.8,
+    )
     ax_gcb = fig_gc.add_axes([0.905, 0.11, 0.018, 0.74])
     si.draw_standalone_vector_colorbar(
         ax_gcb, "batlow", 0.0, 1.0, label="Attribution Intensity",
